@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         Muse Chat 美化：宽屏 + Timeline + 自定义字体
+// @name         Muse Chat 美化：宽屏 + Timeline + 自定义字体 + 自定义背景
 // @namespace    local.muse.beautify
-// @version      0.9.0
-// @description  美化 Muse Chat：自定义正文与代码字体（本机字体 + 在线 WebFont + 字号/行高/字间距 + 实时预览）、宽屏聊天列、阅读排版增强、DeepSeek 式右侧 Timeline。基于实测 DOM：[data-hatch-chat-column] / #hatch-chat-scroll / [data-message-role=user]。
+// @version      0.10.0
+// @description  美化 Muse Chat：自定义背景（精选渐变 / 纯色 / 网络图片 / 本地上传 + 模糊与遮罩 + 毛玻璃卡片）、自定义正文与代码字体、宽屏聊天列、阅读排版增强、DeepSeek 式右侧 Timeline。基于实测 DOM：[data-hatch-chat-column] / #hatch-chat-scroll / [data-message-role=user]。
 // @author       Herberht (local)
 // @match        *://muse.ai/*
 // @match        *://*.muse.ai/*
@@ -14,12 +14,15 @@
   'use strict';
 
   /* ------------------------------------------------------------------ *
-   * v0.9 升级说明（基于实测 DOM：[data-hatch-chat-column] / #hatch-chat-scroll）
-   *   1. 自定义字体：正文/代码双通道预设 + 自定义本机字体名 + 可选在线 WebFont +
+   * v0.10 升级说明（基于实测 DOM：[data-hatch-chat-column] / #hatch-chat-scroll）
+   *   1. 自定义背景：支持关闭 / 8 款精选渐变预设 / 纯色取色器 / 图片壁纸（网络 URL +
+   *      本地上传至 IndexedDB，不占 localStorage 配额）；支持作用域（仅聊天区 / 全局）、
+   *      遮罩浓度与色调、高斯模糊、填充方式、对齐位置、消息/输入区毛玻璃卡片保护与实时预览，
+   *      快捷键 Alt+B 直达。
+   *   2. 自定义字体：正文/代码双通道预设 + 自定义本机字体名 + 可选在线 WebFont +
    *      字号/行高/字间距 + 作用域切换 + 实时预览（严格排除 KaTeX/MathJax/SVG）。
-   *   2. 阅读排版美化：优化引用块、行内/块级代码、表格、滚动条与字体抗锯齿（可开关）。
-   *   3. 性能与细节：ResizeObserver 随侧栏折叠实时重算宽度；深色模式兼容 Tailwind v4
-   *      oklch()；操作栏去重标记；Timeline 增加总数与回顶/到底快捷按钮；Alt+F 直达字体。
+   *   3. 阅读排版与性能：优化引用/代码/表格/滚动条；ResizeObserver 随侧栏折叠实时重算
+   *      宽度与背景区域；深色模式兼容 Tailwind v4 oklch()；Timeline 顶底直达。
    * ------------------------------------------------------------------ */
 
   const STORE_KEY = 'muse-chat-beautify:v1';
@@ -37,7 +40,67 @@
     letterSpacing: 0,  // 0 ~ 0.08 (em)
     loadWebFont: true,
     customFontUrl: '',
+    // 自定义背景
+    bgMode: 'off',          // 'off' | 'preset' | 'color' | 'image'
+    bgPreset: 'aurora-mist',
+    bgColor: '#f6f3ec',
+    bgImageUrl: '',
+    bgHasLocal: false,
+    bgLocalMeta: '',
+    bgScope: 'chat',        // 'chat' | 'global'
+    bgOverlay: 55,          // 0 ~ 90 (%)
+    bgOverlayTone: 'auto',  // 'auto' | 'light' | 'dark'
+    bgBlur: 0,              // 0 ~ 24 (px)
+    bgFit: 'cover',         // 'cover' | 'contain' | 'tile'
+    bgPos: 'center',        // 'center' | 'top' | 'bottom'
+    bgGlass: true,
   };
+
+  const BG_PRESETS = [
+    {
+      id: 'aurora-mist', label: '极光晨雾', tone: 'light',
+      css: 'radial-gradient(120% 90% at 10% 10%, #e0ecff 0%, transparent 55%), radial-gradient(100% 85% at 90% 18%, #fce7f3 0%, transparent 52%), radial-gradient(90% 90% at 50% 100%, #e0f2fe 0%, transparent 58%), linear-gradient(135deg, #f8fafc 0%, #eef2ff 50%, #f5f3ff 100%)',
+    },
+    {
+      id: 'warm-paper', label: '暖纸护眼', tone: 'light',
+      css: 'radial-gradient(110% 80% at 15% 15%, rgba(254,243,199,.65) 0%, transparent 60%), radial-gradient(90% 90% at 88% 85%, rgba(253,230,138,.35) 0%, transparent 58%), linear-gradient(160deg, #faf6ee 0%, #f4ede0 55%, #efe6d5 100%)',
+    },
+    {
+      id: 'celadon-breeze', label: '青瓷薄雾', tone: 'light',
+      css: 'radial-gradient(100% 80% at 12% 15%, #d1fae5 0%, transparent 55%), radial-gradient(100% 80% at 88% 80%, #ccfbf1 0%, transparent 55%), linear-gradient(145deg, #f2fbf7 0%, #eaf6f3 50%, #eef4fb 100%)',
+    },
+    {
+      id: 'sunset-silk', label: '晚霞微光', tone: 'light',
+      css: 'radial-gradient(95% 85% at 15% 18%, #ffedd5 0%, transparent 55%), radial-gradient(95% 85% at 85% 20%, #f3e8ff 0%, transparent 55%), radial-gradient(100% 80% at 55% 95%, #ffe4e6 0%, transparent 60%), linear-gradient(140deg, #fff7ed 0%, #fdf2f8 50%, #f5f3ff 100%)',
+    },
+    {
+      id: 'deep-ocean', label: '静谧深海', tone: 'dark',
+      css: 'radial-gradient(105% 85% at 15% 15%, rgba(37,99,235,.32) 0%, transparent 58%), radial-gradient(95% 80% at 85% 82%, rgba(14,165,233,.24) 0%, transparent 56%), linear-gradient(145deg, #090e1a 0%, #0f172a 52%, #0b1324 100%)',
+    },
+    {
+      id: 'midnight-nebula', label: '极夜星云', tone: 'dark',
+      css: 'radial-gradient(100% 85% at 18% 18%, rgba(124,58,237,.30) 0%, transparent 56%), radial-gradient(95% 85% at 85% 78%, rgba(59,130,246,.24) 0%, transparent 56%), linear-gradient(150deg, #0b0a16 0%, #141226 52%, #0e1320 100%)',
+    },
+    {
+      id: 'forest-ink', label: '森林墨绿', tone: 'dark',
+      css: 'radial-gradient(100% 80% at 20% 16%, rgba(16,185,129,.24) 0%, transparent 56%), radial-gradient(90% 85% at 84% 85%, rgba(20,184,166,.18) 0%, transparent 55%), linear-gradient(150deg, #081210 0%, #0d1d19 52%, #0a1414 100%)',
+    },
+    {
+      id: 'obsidian-glow', label: '曜石流光', tone: 'dark',
+      css: 'radial-gradient(90% 70% at 50% 0%, rgba(148,163,184,.18) 0%, transparent 60%), radial-gradient(80% 75% at 85% 95%, rgba(99,102,241,.16) 0%, transparent 55%), linear-gradient(160deg, #0d0e12 0%, #15171e 55%, #101218 100%)',
+    },
+  ];
+
+  const BG_COLOR_SWATCHES = [
+    { hex: '#f6f3ec', label: '暖纸米' },
+    { hex: '#edf4ec', label: '豆沙绿' },
+    { hex: '#eef3fa', label: '云雾蓝' },
+    { hex: '#f4f0fa', label: '淡紫纱' },
+    { hex: '#0f172a', label: '深夜蓝' },
+    { hex: '#14161a', label: '静谧炭' },
+    { hex: '#101f1b', label: '墨林绿' },
+    { hex: '#1a1523', label: '暮色紫' },
+  ];
 
   const FONT_PRESETS = [
     { id: 'default',     label: '网站默认（不覆盖）',     family: '', url: '' },
@@ -111,6 +174,93 @@
     ? formatFontFamily(cfg.customMono, 'monospace')
     : (MONO_PRESETS.find((p) => p.id === cfg.monoPreset)?.family || '');
 
+  /* ---------------- 本地背景图 IndexedDB 存储 ---------------- */
+  const BG_DB_NAME = 'muse-chat-beautify-db';
+  const BG_DB_STORE = 'assets';
+  const BG_DB_KEY = 'local-bg';
+  let localBgObjectUrl = '';
+  let localBgBlob = null;
+  let bgLoadError = '';
+
+  function openBgDB() {
+    return new Promise((resolve, reject) => {
+      if (typeof indexedDB === 'undefined') return reject(new Error('IndexedDB unavailable'));
+      const req = indexedDB.open(BG_DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains(BG_DB_STORE)) req.result.createObjectStore(BG_DB_STORE);
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+  async function saveLocalBgRecord(record) {
+    const db = await openBgDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(BG_DB_STORE, 'readwrite');
+      tx.objectStore(BG_DB_STORE).put(record, BG_DB_KEY);
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onerror = () => { db.close(); reject(tx.error); };
+    });
+  }
+  async function loadLocalBgRecord() {
+    const db = await openBgDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(BG_DB_STORE, 'readonly');
+      const req = tx.objectStore(BG_DB_STORE).get(BG_DB_KEY);
+      req.onsuccess = () => { db.close(); resolve(req.result || null); };
+      req.onerror = () => { db.close(); reject(req.error); };
+    });
+  }
+  async function deleteLocalBgRecord() {
+    try {
+      const db = await openBgDB();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(BG_DB_STORE, 'readwrite');
+        tx.objectStore(BG_DB_STORE).delete(BG_DB_KEY);
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onerror = () => { db.close(); reject(tx.error); };
+      });
+    } catch {}
+  }
+  const formatBytes = (n) => n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+  const readBlobAsDataUrl = (blob) => new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result || ''));
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+  async function prepareImageBlob(file) {
+    // GIF / SVG 保持原样以保留动效与矢量清晰度；静态超大图片按 2560px 等比压缩
+    if (!file || /gif|svg/i.test(file.type) || file.size <= 1.8 * 1024 * 1024) return file;
+    try {
+      const bmp = await createImageBitmap(file);
+      const maxDim = 2560;
+      const scale = Math.min(1, maxDim / Math.max(bmp.width, bmp.height));
+      if (scale === 1 && file.size <= 3.5 * 1024 * 1024) { bmp.close(); return file; }
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(bmp.width * scale));
+      canvas.height = Math.max(1, Math.round(bmp.height * scale));
+      canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
+      bmp.close();
+      const out = await new Promise((res) => canvas.toBlob(res, 'image/webp', 0.88))
+               || await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.88));
+      return (out && out.size < file.size) ? out : file;
+    } catch { return file; }
+  }
+  function setLocalBgBlob(blob) {
+    if (localBgObjectUrl && localBgObjectUrl.startsWith('blob:')) {
+      try { URL.revokeObjectURL(localBgObjectUrl); } catch {}
+    }
+    localBgBlob = blob || null;
+    localBgObjectUrl = blob ? URL.createObjectURL(blob) : '';
+  }
+  const normalizeHex = (raw, fallback = '#f6f3ec') => {
+    const s = String(raw || '').trim();
+    if (/^#[0-9a-f]{6}$/i.test(s)) return s.toLowerCase();
+    if (/^#[0-9a-f]{3}$/i.test(s)) return ('#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3]).toLowerCase();
+    return fallback;
+  };
+
   /* ---------------- 样式 ---------------- */
   const FONT_EXCLUDE = [
     'pre', 'pre *', 'code', 'code *', 'kbd', 'samp',
@@ -127,12 +277,73 @@
       --mcb-surf-subtle: rgba(15,23,42,.035); --mcb-surf-code: rgba(15,23,42,.055);
       --mcb-line-soft: rgba(15,23,42,.10);
       --mcb-scroll-thumb: rgba(15,23,42,.18); --mcb-scroll-thumb-hover: rgba(15,23,42,.32);
+      --mcb-glass-msg: rgba(255,255,255,.72); --mcb-glass-card: rgba(255,255,255,.82);
+      --mcb-glass-side: rgba(255,255,255,.68); --mcb-glass-header: rgba(255,255,255,.64);
+      --mcb-glass-border: rgba(15,23,42,.08);
     }
     html.mcb-dark {
       --mcb-accent: #8aa2ff;
       --mcb-surf-subtle: rgba(255,255,255,.045); --mcb-surf-code: rgba(255,255,255,.09);
       --mcb-line-soft: rgba(255,255,255,.12);
       --mcb-scroll-thumb: rgba(255,255,255,.20); --mcb-scroll-thumb-hover: rgba(255,255,255,.36);
+      --mcb-glass-msg: rgba(20,23,30,.66); --mcb-glass-card: rgba(24,27,35,.78);
+      --mcb-glass-side: rgba(18,20,26,.68); --mcb-glass-header: rgba(18,20,26,.58);
+      --mcb-glass-border: rgba(255,255,255,.10);
+    }
+
+    /* 自定义背景层与容器透明/毛玻璃适配 */
+    #mcb-bg-layer {
+      position: fixed; top: 0; bottom: 0; left: 0; width: 100vw;
+      z-index: -1; pointer-events: none; overflow: hidden; display: none;
+    }
+    html.mcb-bg-on #mcb-bg-layer { display: block; }
+    html.mcb-bg-on.mcb-bg-scope-chat #mcb-bg-layer {
+      left: var(--mcb-bg-left, 0px); width: var(--mcb-bg-width, 100vw);
+    }
+    #mcb-bg-media {
+      position: absolute; inset: 0;
+      background-position: center; background-repeat: no-repeat; background-size: cover;
+      transform: translateZ(0); transition: filter .2s ease;
+    }
+    #mcb-bg-media.mcb-bg-blurred { inset: -24px; }
+    #mcb-bg-img {
+      width: 100%; height: 100%; display: none; object-fit: cover; object-position: center;
+      user-select: none; -webkit-user-drag: none;
+    }
+    #mcb-bg-scrim {
+      position: absolute; inset: 0; transition: background-color .2s ease;
+    }
+    html.mcb-bg-on { background-color: transparent !important; }
+    html.mcb-bg-on body {
+      isolation: isolate; background-color: transparent !important; background-image: none !important;
+    }
+    html.mcb-bg-on [data-mcb-bg-clear="1"] {
+      background-color: transparent !important; background-image: none !important;
+    }
+    html.mcb-bg-on [data-mcb-bg-header="1"] {
+      background-color: transparent !important; background-image: none !important;
+    }
+    html.mcb-bg-on.mcb-bg-glass [data-mcb-bg-header="1"] {
+      background-color: var(--mcb-glass-header) !important;
+      backdrop-filter: blur(14px) saturate(1.3); -webkit-backdrop-filter: blur(14px) saturate(1.3);
+    }
+    html.mcb-bg-on.mcb-bg-scope-global [data-mcb-bg-side="1"] {
+      background-color: var(--mcb-glass-side) !important; background-image: none !important;
+      backdrop-filter: blur(16px) saturate(1.35); -webkit-backdrop-filter: blur(16px) saturate(1.35);
+    }
+    html.mcb-bg-on.mcb-bg-glass [data-mcb-bg-card="1"] {
+      background-color: var(--mcb-glass-card) !important;
+      backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4);
+      border-color: var(--mcb-glass-border) !important;
+      box-shadow: 0 8px 28px rgba(15,23,42,.10) !important;
+    }
+    html.mcb-bg-on.mcb-bg-glass #hatch-chat-scroll [data-message-role="assistant"] {
+      background-color: var(--mcb-glass-msg) !important;
+      backdrop-filter: blur(12px) saturate(1.25); -webkit-backdrop-filter: blur(12px) saturate(1.25);
+      border: 1px solid var(--mcb-glass-border); border-radius: 16px; padding: 14px 18px;
+    }
+    html.mcb-bg-on.mcb-bg-glass #hatch-chat-scroll [data-message-role="user"] {
+      backdrop-filter: blur(10px) saturate(1.25); -webkit-backdrop-filter: blur(10px) saturate(1.25);
     }
 
     /* 宽屏 */
@@ -296,9 +507,53 @@
     #mcb-close { appearance: none; border: 0; background: transparent; color: var(--mcb-muted); width: 24px; height: 24px; border-radius: 7px; cursor: pointer; font-size: 16px; line-height: 1; }
     #mcb-close:hover { background: var(--mcb-hover); color: var(--mcb-fg); }
 
-    .mcb-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 10px 15px 4px; padding: 3px; border-radius: 11px; background: var(--mcb-input-bg); border: 1px solid var(--mcb-border); flex: 0 0 auto; }
-    .mcb-tab { appearance: none; border: 0; background: transparent; color: var(--mcb-muted); padding: 5px 8px; border-radius: 8px; font-size: 12px; font-weight: 550; cursor: pointer; transition: background .15s ease, color .15s ease; }
+    .mcb-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 10px 15px 4px; padding: 3px; border-radius: 11px; background: var(--mcb-input-bg); border: 1px solid var(--mcb-border); flex: 0 0 auto; }
+    .mcb-tab { appearance: none; border: 0; background: transparent; color: var(--mcb-muted); padding: 5px 6px; border-radius: 8px; font-size: 12px; font-weight: 550; cursor: pointer; transition: background .15s ease, color .15s ease; }
     .mcb-tab.mcb-tab-active { background: var(--mcb-panel); color: var(--mcb-fg); box-shadow: 0 1px 4px rgba(15,20,35,.12); }
+
+    /* 背景面板控件 */
+    .mcb-bg-preview {
+      position: relative; height: 74px; border-radius: 12px; overflow: hidden;
+      border: 1px solid var(--mcb-border); margin: 4px 0 10px;
+      display: flex; align-items: center; justify-content: center;
+      background: repeating-conic-gradient(rgba(128,128,128,.12) 0% 25%, transparent 0% 50%) 50% / 14px 14px;
+    }
+    .mcb-bg-preview-media { position: absolute; inset: 0; background-position: center; background-size: cover; background-repeat: no-repeat; }
+    .mcb-bg-preview-scrim { position: absolute; inset: 0; }
+    .mcb-bg-preview-card {
+      position: relative; z-index: 1; padding: 5px 11px; border-radius: 9px; font-size: 12px; font-weight: 550;
+      color: var(--mcb-fg); border: 1px solid var(--mcb-glass-border);
+    }
+    .mcb-bg-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 2px; }
+    .mcb-bg-tile {
+      appearance: none; position: relative; height: 42px; border-radius: 10px; cursor: pointer;
+      border: 1.5px solid var(--mcb-border); padding: 0; overflow: hidden;
+      display: flex; align-items: flex-end; justify-content: center; transition: transform .14s ease, border-color .14s ease;
+    }
+    .mcb-bg-tile:hover { transform: translateY(-1px); }
+    .mcb-bg-tile.mcb-tile-on { border-color: var(--mcb-accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--mcb-accent) 26%, transparent); }
+    .mcb-bg-tile span {
+      width: 100%; font-size: 10px; line-height: 1.45; text-align: center; padding: 1px 2px;
+      background: rgba(0,0,0,.38); color: #fff; backdrop-filter: blur(4px);
+    }
+    .mcb-color-row { display: flex; align-items: center; gap: 8px; }
+    #mcb-settings input[type="color"] {
+      -webkit-appearance: none; appearance: none; width: 34px; height: 30px; flex: 0 0 auto;
+      padding: 2px; border-radius: 8px; border: 1px solid var(--mcb-border); background: var(--mcb-input-bg); cursor: pointer;
+    }
+    #mcb-settings input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+    #mcb-settings input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 5px; }
+    .mcb-swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; margin-top: 3px; }
+    .mcb-swatch {
+      appearance: none; height: 22px; border-radius: 7px; border: 1.5px solid var(--mcb-border); cursor: pointer; padding: 0;
+    }
+    .mcb-swatch.mcb-swatch-on { border-color: var(--mcb-accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--mcb-accent) 25%, transparent); }
+    .mcb-file-row { display: flex; gap: 6px; align-items: center; }
+    .mcb-file-row .mcb-btn { flex: 1; text-align: center; }
+    .mcb-bg-status { font-size: 11px; color: var(--mcb-muted); line-height: 1.45; word-break: break-all; }
+    .mcb-bg-status.mcb-err { color: #ef4444; }
+    .mcb-seg-4 { display: grid; grid-template-columns: repeat(4, 1fr); width: 100%; box-sizing: border-box; }
+    .mcb-seg-4 button { padding: 4px 4px; text-align: center; }
 
     .mcb-body { overflow-y: auto; overscroll-behavior: contain; padding: 8px 15px 14px; scrollbar-width: thin; }
     .mcb-pane[hidden] { display: none !important; }
@@ -369,7 +624,216 @@
   `;
   document.documentElement.appendChild(style);
 
-  /* ---------------- 字体与外观应用 ---------------- */
+  /* ---------------- 背景层与外观应用 ---------------- */
+  const bgLayer = document.createElement('div');
+  bgLayer.id = 'mcb-bg-layer';
+  bgLayer.setAttribute('aria-hidden', 'true');
+  bgLayer.innerHTML = `<div id="mcb-bg-media"><img id="mcb-bg-img" alt="" decoding="async"></div><div id="mcb-bg-scrim"></div>`;
+  const bgMediaEl = bgLayer.querySelector('#mcb-bg-media');
+  const bgImgEl = bgLayer.querySelector('#mcb-bg-img');
+  const bgScrimEl = bgLayer.querySelector('#mcb-bg-scrim');
+  let bgImgReqSeq = 0;
+
+  function ensureBgLayer() {
+    if (document.body && bgLayer.parentElement !== document.body) {
+      document.body.prepend(bgLayer);
+    }
+  }
+  ensureBgLayer();
+
+  function resolveBgImageSrc() {
+    if (cfg.bgHasLocal && localBgObjectUrl) return localBgObjectUrl;
+    const raw = String(cfg.bgImageUrl || '').trim();
+    return /^(https?:\/\/|data:image\/|blob:)/i.test(raw) ? raw : '';
+  }
+
+  function resolveScrimColor() {
+    const pct = clamp(Number(cfg.bgOverlay) || 0, 0, 90);
+    if (pct <= 0) return 'transparent';
+    const isDark = cfg.bgOverlayTone === 'dark'
+      || (cfg.bgOverlayTone !== 'light' && document.documentElement.classList.contains('mcb-dark'));
+    const alpha = (pct / 100).toFixed(2);
+    return isDark ? `rgba(11, 14, 21, ${alpha})` : `rgba(255, 255, 255, ${alpha})`;
+  }
+
+  function clearBgMarkers() {
+    for (const attr of ['data-mcb-bg-clear', 'data-mcb-bg-side', 'data-mcb-bg-card', 'data-mcb-bg-header']) {
+      for (const node of $$(`[${attr}]`)) node.removeAttribute(attr);
+    }
+  }
+
+  function updateBgBounds(scrollEl) {
+    const doc = document.documentElement;
+    if (!scrollEl || cfg.bgScope === 'global') {
+      doc.style.setProperty('--mcb-bg-left', '0px');
+      doc.style.setProperty('--mcb-bg-width', '100vw');
+      return;
+    }
+    const r = scrollEl.getBoundingClientRect();
+    if (r.width >= 200) {
+      doc.style.setProperty('--mcb-bg-left', `${Math.max(0, Math.round(r.left))}px`);
+      doc.style.setProperty('--mcb-bg-width', `${Math.round(r.width)}px`);
+    }
+  }
+
+  function markBgContainers() {
+    if (cfg.bgMode === 'off') { clearBgMarkers(); return; }
+    const scrollEl = findScrollContainer();
+    if (scrollEl) {
+      updateBgBounds(scrollEl);
+      const scrollRect = scrollEl.getBoundingClientRect();
+      scrollEl.dataset.mcbBgClear = '1';
+
+      // 透明化 #hatch-chat-scroll 的所有祖先容器（止于 body，排除弹窗）
+      for (let cur = scrollEl.parentElement, depth = 0; cur && cur !== document.body && cur !== document.documentElement && depth < 16; cur = cur.parentElement, depth++) {
+        if (cur.closest('#mcb-root, [role="dialog"]')) break;
+        cur.dataset.mcbBgClear = '1';
+      }
+
+      // 处理聊天主栏内与 #hatch-chat-scroll 同级的顶部栏与底部输入条外层
+      const pane = scrollEl.parentElement;
+      if (pane && pane !== document.body) {
+        for (const sib of pane.children) {
+          if (!(sib instanceof Element) || sib === scrollEl || sib.closest('#mcb-root, [role="dialog"], aside, nav')) continue;
+          if (!isVisible(sib)) continue;
+          const r = sib.getBoundingClientRect();
+          if (Math.abs(r.left - scrollRect.left) < 36 && Math.abs(r.width - scrollRect.width) < 60) {
+            if (r.bottom <= scrollRect.top + 96) sib.dataset.mcbBgHeader = '1';
+            else if (r.top >= scrollRect.bottom - 160) sib.dataset.mcbBgClear = '1';
+          }
+        }
+      }
+
+      // 消息列容器保持透明，避免遮挡背景
+      for (const col of $$('[data-hatch-chat-column]', scrollEl)) {
+        if (!col.querySelector('textarea, [contenteditable="true"], [role="textbox"]')) {
+          col.dataset.mcbBgClear = '1';
+        }
+      }
+
+      // 识别底部输入框卡片（毛玻璃保护）及其全宽外层容器（透明）
+      const composer = findComposer();
+      if (composer) {
+        let card = null;
+        for (let cur = composer.parentElement, d = 0; cur && cur !== document.body && d < 8; cur = cur.parentElement, d++) {
+          if (cur.closest('#mcb-root, [role="dialog"]')) break;
+          const r = cur.getBoundingClientRect();
+          const rad = px(getComputedStyle(cur).borderTopLeftRadius);
+          if (Number.isFinite(rad) && rad >= 10 && r.width < scrollRect.width - 16 && r.height < 380) {
+            card = cur; break;
+          }
+        }
+        if (card) {
+          card.dataset.mcbBgCard = '1';
+          for (let cur = card.parentElement, d = 0; cur && cur !== document.body && d < 8; cur = cur.parentElement, d++) {
+            if (cur.closest('#mcb-root, [role="dialog"]')) break;
+            if (cur.getBoundingClientRect().width >= scrollRect.width - 60 || cur.hasAttribute('data-hatch-chat-column')) {
+              cur.dataset.mcbBgClear = '1';
+            }
+          }
+        }
+      }
+    }
+
+    // 全局模式：侧边栏设为半透明毛玻璃
+    if (cfg.bgScope === 'global') {
+      for (const side of $$('aside, nav')) {
+        if (side.closest('#mcb-root, [role="dialog"]') || !isVisible(side)) continue;
+        const r = side.getBoundingClientRect();
+        if (r.height >= 240 && r.width >= 120 && r.width <= 460) {
+          side.dataset.mcbBgSide = '1';
+        }
+      }
+    } else {
+      for (const node of $$('[data-mcb-bg-side]')) node.removeAttribute('data-mcb-bg-side');
+    }
+  }
+
+  function applyBackground() {
+    ensureBgLayer();
+    const doc = document.documentElement;
+    const active = cfg.bgMode !== 'off';
+    doc.classList.toggle('mcb-bg-on', active);
+    doc.classList.toggle('mcb-bg-scope-chat', active && cfg.bgScope !== 'global');
+    doc.classList.toggle('mcb-bg-scope-global', active && cfg.bgScope === 'global');
+    doc.classList.toggle('mcb-bg-glass', active && !!cfg.bgGlass);
+
+    if (!active) {
+      bgMediaEl.style.background = '';
+      bgMediaEl.style.filter = '';
+      bgMediaEl.classList.remove('mcb-bg-blurred');
+      bgImgEl.style.display = 'none';
+      bgImgEl.removeAttribute('src');
+      bgScrimEl.style.backgroundColor = 'transparent';
+      bgLoadError = '';
+      clearBgMarkers();
+      return;
+    }
+
+    const blurPx = clamp(Number(cfg.bgBlur) || 0, 0, 24);
+    bgMediaEl.style.filter = blurPx > 0 ? `blur(${blurPx}px)` : '';
+    bgMediaEl.classList.toggle('mcb-bg-blurred', blurPx > 0);
+    bgScrimEl.style.backgroundColor = resolveScrimColor();
+
+    if (cfg.bgMode === 'preset') {
+      bgLoadError = '';
+      const p = BG_PRESETS.find((x) => x.id === cfg.bgPreset) || BG_PRESETS[0];
+      bgImgEl.style.display = 'none';
+      bgMediaEl.style.background = p.css;
+      bgMediaEl.style.backgroundSize = 'cover';
+      bgMediaEl.style.backgroundRepeat = 'no-repeat';
+    } else if (cfg.bgMode === 'color') {
+      bgLoadError = '';
+      bgImgEl.style.display = 'none';
+      bgMediaEl.style.background = normalizeHex(cfg.bgColor);
+    } else if (cfg.bgMode === 'image') {
+      const src = resolveBgImageSrc();
+      const posMap = { center: 'center center', top: 'center top', bottom: 'center bottom' };
+      const pos = posMap[cfg.bgPos] || 'center center';
+      if (!src) {
+        bgLoadError = '';
+        bgImgEl.style.display = 'none';
+        bgMediaEl.style.background = '';
+      } else if (cfg.bgFit === 'tile') {
+        bgImgEl.style.display = 'none';
+        const safeUrl = src.replace(/["\\]/g, '\\$&');
+        bgMediaEl.style.background = `url("${safeUrl}") ${pos} / auto repeat`;
+        const reqId = ++bgImgReqSeq;
+        const probe = new Image();
+        probe.onload = () => { if (reqId === bgImgReqSeq) { bgLoadError = ''; updateBgStatusUI?.(); } };
+        probe.onerror = () => { if (reqId === bgImgReqSeq) { bgLoadError = '图片加载失败，请检查链接或改用本地上传'; updateBgStatusUI?.(); } };
+        probe.src = src;
+      } else {
+        bgMediaEl.style.background = '';
+        bgImgEl.style.display = 'block';
+        bgImgEl.style.objectFit = cfg.bgFit === 'contain' ? 'contain' : 'cover';
+        bgImgEl.style.objectPosition = pos;
+        const reqId = ++bgImgReqSeq;
+        bgImgEl.onload = () => { if (reqId === bgImgReqSeq) { bgLoadError = ''; updateBgStatusUI?.(); } };
+        bgImgEl.onerror = async () => {
+          if (reqId !== bgImgReqSeq) return;
+          // 若 blob: URL 受 CSP 限制，自动尝试回退 data: URL
+          if (src.startsWith('blob:') && localBgBlob) {
+            try {
+              const dataUrl = await readBlobAsDataUrl(localBgBlob);
+              if (reqId === bgImgReqSeq && dataUrl) {
+                localBgObjectUrl = dataUrl;
+                bgImgEl.src = dataUrl;
+                return;
+              }
+            } catch {}
+          }
+          bgLoadError = '图片加载失败（可能链接无效或被防盗链/CSP 拦截），建议改用本地上传';
+          updateBgStatusUI?.();
+        };
+        if (bgImgEl.getAttribute('src') !== src) bgImgEl.src = src;
+      }
+    }
+    markBgContainers();
+  }
+
+  let updateBgStatusUI = null;
+
   function syncWebFonts() {
     const urls = new Set();
     if (cfg.loadWebFont) {
@@ -419,6 +883,19 @@
     hasLS ? doc.style.setProperty('--mcb-letter-spacing', `${cfg.letterSpacing}em`) : doc.style.removeProperty('--mcb-letter-spacing');
 
     syncWebFonts();
+    applyBackground();
+  }
+  // 首次开启自定义背景前先采样页面原生背景亮度，避免透明化后丢判
+  let cachedNativeDark = null;
+  {
+    const doc = document.documentElement;
+    const rawBg = getComputedStyle(document.body || doc).backgroundColor;
+    const rawDocBg = getComputedStyle(doc).backgroundColor;
+    const m = (rawBg || '').match(/^rgba?\(([^)]+)\)$/) || (rawDocBg || '').match(/^rgba?\(([^)]+)\)$/);
+    if (m) {
+      const [r, g, b, a = 1] = m[1].split(',').map(parseFloat);
+      if (a >= 0.1) cachedNativeDark = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 < 0.42;
+    }
   }
   applyAppearance();
 
@@ -476,6 +953,7 @@
     const reserve = cfg.timeline && innerWidth > 900 ? 72 : 36;
     const avail = Math.max(560, Math.floor(scrollEl.getBoundingClientRect().width - reserve));
     document.documentElement.style.setProperty('--mcb-available', `${avail}px`);
+    updateBgBounds(scrollEl);
   }
 
   function discoverAndWiden() {
@@ -600,7 +1078,7 @@
       <div id="mcb-ticks"></div>
     </nav>
 
-    <button id="mcb-fab" type="button" title="Muse 美化设置（Alt+W 宽度 · Alt+T 目录 · Alt+F 字体）" aria-label="Muse 美化设置">
+    <button id="mcb-fab" type="button" title="Muse 美化设置（Alt+W 宽度 · Alt+T 目录 · Alt+F 字体 · Alt+B 背景）" aria-label="Muse 美化设置">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
         <path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.4" fill="currentColor" stroke="none"/><circle cx="9" cy="17" r="2.4" fill="currentColor" stroke="none"/>
       </svg><span id="mcb-fab-label"></span>
@@ -608,12 +1086,13 @@
 
     <div id="mcb-settings" hidden>
       <div class="mcb-head">
-        <div class="mcb-head-title"><strong>Muse 美化</strong><span>v0.9</span></div>
+        <div class="mcb-head-title"><strong>Muse 美化</strong><span>v0.10</span></div>
         <button id="mcb-close" type="button" aria-label="关闭设置">×</button>
       </div>
       <div class="mcb-tabs" role="tablist">
-        <button class="mcb-tab mcb-tab-active" data-tab="layout" type="button" role="tab">布局与美化</button>
-        <button class="mcb-tab" data-tab="font" type="button" role="tab">自定义字体</button>
+        <button class="mcb-tab mcb-tab-active" data-tab="layout" type="button" role="tab">布局</button>
+        <button class="mcb-tab" data-tab="font" type="button" role="tab">字体</button>
+        <button class="mcb-tab" data-tab="bg" type="button" role="tab">背景</button>
       </div>
       <div class="mcb-body">
         <div class="mcb-pane" data-pane="layout">
@@ -631,7 +1110,7 @@
             <button class="mcb-btn" id="mcb-diag" type="button">复制诊断信息</button>
             <button class="mcb-btn" id="mcb-reset" type="button">全部恢复默认</button>
           </div>
-          <div class="mcb-hint"><kbd>Alt</kbd>+<kbd>W</kbd> 切宽度 · <kbd>Alt</kbd>+<kbd>T</kbd> 目录 · <kbd>Alt</kbd>+<kbd>F</kbd> 字体</div>
+          <div class="mcb-hint"><kbd>Alt</kbd>+<kbd>W</kbd> 宽度 · <kbd>Alt</kbd>+<kbd>T</kbd> 目录 · <kbd>Alt</kbd>+<kbd>F</kbd> 字体 · <kbd>Alt</kbd>+<kbd>B</kbd> 背景</div>
         </div>
 
         <div class="mcb-pane" data-pane="font" hidden>
@@ -685,6 +1164,99 @@
             <button class="mcb-btn" id="mcb-font-reset" type="button" style="width:100%;">重置字体设置</button>
           </div>
           <div class="mcb-hint">滑块拉至最左端恢复「网站默认」；本机已装字体零延迟生效。</div>
+        </div>
+
+        <div class="mcb-pane" data-pane="bg" hidden>
+          <div class="mcb-bg-preview" aria-label="背景实时预览">
+            <div class="mcb-bg-preview-media" id="mcb-bg-preview-media"></div>
+            <div class="mcb-bg-preview-scrim" id="mcb-bg-preview-scrim"></div>
+            <div class="mcb-bg-preview-card" id="mcb-bg-preview-card">Muse 背景与文字对比预览</div>
+          </div>
+          <div class="mcb-col">
+            <div class="mcb-seg mcb-seg-4" id="mcb-bg-mode-seg">
+              <button type="button" data-bg-mode="off">关闭</button>
+              <button type="button" data-bg-mode="preset">渐变</button>
+              <button type="button" data-bg-mode="color">纯色</button>
+              <button type="button" data-bg-mode="image">图片</button>
+            </div>
+          </div>
+
+          <div id="mcb-bg-preset-wrap" class="mcb-col" hidden>
+            <label>精选渐变预设</label>
+            <div class="mcb-bg-grid" id="mcb-bg-grid">
+              ${BG_PRESETS.map((p) => `<button class="mcb-bg-tile" type="button" data-bg-preset="${p.id}" title="${p.label}" style="background:${p.css}"><span>${p.label}</span></button>`).join('')}
+            </div>
+          </div>
+
+          <div id="mcb-bg-color-wrap" class="mcb-col" hidden>
+            <label for="mcb-bg-color-hex">自定义背景颜色</label>
+            <div class="mcb-color-row">
+              <input id="mcb-bg-color-picker" type="color" aria-label="选择背景色">
+              <input id="mcb-bg-color-hex" type="text" placeholder="#f6f3ec" maxlength="9">
+            </div>
+            <div class="mcb-swatches" id="mcb-bg-swatches">
+              ${BG_COLOR_SWATCHES.map((s) => `<button class="mcb-swatch" type="button" data-swatch="${s.hex}" title="${s.label} (${s.hex})" style="background:${s.hex}"></button>`).join('')}
+            </div>
+          </div>
+
+          <div id="mcb-bg-image-wrap" class="mcb-col" hidden>
+            <label for="mcb-bg-url">图片链接（HTTPS URL）</label>
+            <input id="mcb-bg-url" type="text" placeholder="粘贴图片直链 https://... 或下方本地上传">
+            <div class="mcb-file-row">
+              <button class="mcb-btn" id="mcb-bg-upload-btn" type="button">上传本地图片</button>
+              <button class="mcb-btn" id="mcb-bg-clear-local" type="button" hidden>清除本地图</button>
+              <input id="mcb-bg-file" type="file" accept="image/*" hidden>
+            </div>
+            <div class="mcb-bg-status" id="mcb-bg-status"></div>
+            <div class="mcb-row">
+              <span>填充方式</span>
+              <div class="mcb-seg" id="mcb-bg-fit-seg">
+                <button type="button" data-fit="cover">铺满</button>
+                <button type="button" data-fit="contain">完整</button>
+                <button type="button" data-fit="tile">平铺</button>
+              </div>
+            </div>
+            <div class="mcb-row">
+              <span>图片对齐</span>
+              <div class="mcb-seg" id="mcb-bg-pos-seg">
+                <button type="button" data-pos="top">顶部</button>
+                <button type="button" data-pos="center">居中</button>
+                <button type="button" data-pos="bottom">底部</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="mcb-bg-controls" hidden>
+            <div class="mcb-row">
+              <span>作用范围</span>
+              <div class="mcb-seg" id="mcb-bg-scope-seg">
+                <button type="button" data-bg-scope="chat">仅聊天区</button>
+                <button type="button" data-bg-scope="global">全局页面</button>
+              </div>
+            </div>
+            <div class="mcb-col">
+              <div class="mcb-col-head"><span>阅读遮罩浓度</span><span class="mcb-badge" id="mcb-bg-overlay-val">55%</span></div>
+              <input id="mcb-bg-overlay-range" type="range" min="0" max="90" step="5">
+            </div>
+            <div class="mcb-row">
+              <span>遮罩色调</span>
+              <div class="mcb-seg" id="mcb-bg-tone-seg">
+                <button type="button" data-tone="auto">自动</button>
+                <button type="button" data-tone="light">柔白</button>
+                <button type="button" data-tone="dark">暗幕</button>
+              </div>
+            </div>
+            <div class="mcb-col">
+              <div class="mcb-col-head"><span>背景模糊</span><span class="mcb-badge" id="mcb-bg-blur-val">0px</span></div>
+              <input id="mcb-bg-blur-range" type="range" min="0" max="24" step="1">
+            </div>
+            <div class="mcb-row"><label for="mcb-bg-glass-toggle">消息与输入区毛玻璃卡片</label><input id="mcb-bg-glass-toggle" type="checkbox"></div>
+          </div>
+
+          <div class="mcb-row" style="margin-top:11px;">
+            <button class="mcb-btn" id="mcb-bg-reset" type="button" style="width:100%;">重置背景设置</button>
+          </div>
+          <div class="mcb-hint">本地图片存于浏览器 IndexedDB，不占 localStorage 配额；推荐调高遮罩或开启毛玻璃保证阅读清晰。</div>
         </div>
       </div>
     </div>`;
@@ -802,12 +1374,28 @@
     if (doc.classList.contains('dark') || attr === 'dark') dark = true;
     else if (doc.classList.contains('light') || attr === 'light') dark = false;
     else {
-      const lum = colorLuminance(getComputedStyle(document.body).backgroundColor)
-               ?? colorLuminance(getComputedStyle(doc).backgroundColor);
-      dark = lum !== null ? lum < 0.42 : matchMedia('(prefers-color-scheme: dark)').matches;
+      let lum = null;
+      if (!doc.classList.contains('mcb-bg-on')) {
+        lum = colorLuminance(getComputedStyle(document.body).backgroundColor)
+           ?? colorLuminance(getComputedStyle(doc).backgroundColor);
+        if (lum !== null) cachedNativeDark = lum < 0.42;
+      } else {
+        const probeEl = $('aside, nav');
+        if (probeEl && !probeEl.hasAttribute('data-mcb-bg-side')) {
+          lum = colorLuminance(getComputedStyle(probeEl).backgroundColor);
+        }
+      }
+      if (lum !== null) dark = lum < 0.42;
+      else if (cachedNativeDark !== null) dark = cachedNativeDark;
+      else dark = matchMedia('(prefers-color-scheme: dark)').matches;
     }
+    const prev = doc.classList.contains('mcb-dark');
     root.classList.toggle('mcb-dark', dark);
     doc.classList.toggle('mcb-dark', dark);
+    if (prev !== dark && cfg.bgMode !== 'off') {
+      bgScrimEl.style.backgroundColor = resolveScrimColor();
+      updateBgPreview?.();
+    }
   }
 
   /* ---------------- 诊断 ---------------- */
@@ -823,11 +1411,21 @@
   };
   function diagnostics() {
     const scrollEl = findScrollContainer(), logEl = findMessageLog();
+    const bgRect = bgLayer.getBoundingClientRect();
     return {
-      version: '0.9.0', url: location.href, viewport: { w: innerWidth, h: innerHeight }, cfg,
+      version: '0.10.0', url: location.href, viewport: { w: innerWidth, h: innerHeight }, cfg,
       resolvedFonts: {
         body: resolveBodyFont() || '(default)', mono: resolveMonoFont() || '(default)',
         loadedLinks: $$('link[data-mcb-font-link]', document.head).map((l) => l.href),
+      },
+      background: {
+        mode: cfg.bgMode, scope: cfg.bgScope, glass: cfg.bgGlass,
+        overlay: `${cfg.bgOverlay}% (${cfg.bgOverlayTone})`, blur: `${cfg.bgBlur}px`,
+        hasLocal: cfg.bgHasLocal, localMeta: cfg.bgLocalMeta || undefined,
+        loadError: bgLoadError || undefined,
+        clearedContainers: $$('[data-mcb-bg-clear]').length,
+        glassCards: $$('[data-mcb-bg-card]').length,
+        layerRect: { left: Math.round(bgRect.left), w: Math.round(bgRect.width), h: Math.round(bgRect.height) },
       },
       composer: describe(findComposer()), scrollContainer: describe(scrollEl),
       chatColumns: $$('[data-hatch-chat-column]').length, timelineVisible: !timelineEl.hidden,
@@ -848,6 +1446,26 @@
     lsRange: $('#mcb-ls-range', root), lsVal: $('#mcb-ls-val', root),
     webFont: $('#mcb-webfont-toggle', root), fontUrl: $('#mcb-font-url', root),
     previewText: $('#mcb-preview-text', root), previewCode: $('#mcb-preview-code', root),
+    // 背景控件
+    bgPreviewMedia: $('#mcb-bg-preview-media', root),
+    bgPreviewScrim: $('#mcb-bg-preview-scrim', root),
+    bgPreviewCard: $('#mcb-bg-preview-card', root),
+    bgPresetWrap: $('#mcb-bg-preset-wrap', root),
+    bgColorWrap: $('#mcb-bg-color-wrap', root),
+    bgImageWrap: $('#mcb-bg-image-wrap', root),
+    bgControls: $('#mcb-bg-controls', root),
+    bgColorPicker: $('#mcb-bg-color-picker', root),
+    bgColorHex: $('#mcb-bg-color-hex', root),
+    bgUrl: $('#mcb-bg-url', root),
+    bgFile: $('#mcb-bg-file', root),
+    bgUploadBtn: $('#mcb-bg-upload-btn', root),
+    bgClearLocal: $('#mcb-bg-clear-local', root),
+    bgStatus: $('#mcb-bg-status', root),
+    bgOverlayRange: $('#mcb-bg-overlay-range', root),
+    bgOverlayVal: $('#mcb-bg-overlay-val', root),
+    bgBlurRange: $('#mcb-bg-blur-range', root),
+    bgBlurVal: $('#mcb-bg-blur-val', root),
+    bgGlass: $('#mcb-bg-glass-toggle', root),
   };
 
   const switchTab = (name) => {
@@ -865,6 +1483,52 @@
     el.previewCode.style.fontFamily = resolveMonoFont() || 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
   }
 
+  function updateBgPreview() {
+    const blur = clamp(Number(cfg.bgBlur) || 0, 0, 24);
+    el.bgPreviewMedia.style.filter = blur > 0 ? `blur(${Math.min(10, blur * 0.5)}px)` : '';
+    el.bgPreviewScrim.style.backgroundColor = cfg.bgMode === 'off' ? 'transparent' : resolveScrimColor();
+    if (cfg.bgMode === 'off') {
+      el.bgPreviewMedia.style.background = '';
+      el.bgPreviewCard.textContent = '当前：网站原生背景';
+    } else if (cfg.bgMode === 'preset') {
+      const p = BG_PRESETS.find((x) => x.id === cfg.bgPreset) || BG_PRESETS[0];
+      el.bgPreviewMedia.style.background = p.css;
+      el.bgPreviewCard.textContent = `渐变：${p.label}`;
+    } else if (cfg.bgMode === 'color') {
+      el.bgPreviewMedia.style.background = normalizeHex(cfg.bgColor);
+      el.bgPreviewCard.textContent = `纯色：${normalizeHex(cfg.bgColor)}`;
+    } else {
+      const src = resolveBgImageSrc();
+      if (src) {
+        const safeUrl = src.replace(/["\\]/g, '\\$&');
+        el.bgPreviewMedia.style.background = `url("${safeUrl}") center / ${cfg.bgFit === 'contain' ? 'contain' : cfg.bgFit === 'tile' ? 'auto' : 'cover'} ${cfg.bgFit === 'tile' ? 'repeat' : 'no-repeat'}`;
+        el.bgPreviewCard.textContent = cfg.bgHasLocal ? '本地图片壁纸预览' : '网络图片壁纸预览';
+      } else {
+        el.bgPreviewMedia.style.background = '';
+        el.bgPreviewCard.textContent = '请粘贴图片链接或上传本地图';
+      }
+    }
+    el.bgPreviewCard.style.backgroundColor = (cfg.bgMode !== 'off' && cfg.bgGlass) ? 'var(--mcb-glass-msg)' : 'transparent';
+    el.bgPreviewCard.style.backdropFilter = (cfg.bgMode !== 'off' && cfg.bgGlass) ? 'blur(10px)' : 'none';
+  }
+
+  updateBgStatusUI = () => {
+    el.bgClearLocal.hidden = !cfg.bgHasLocal;
+    if (bgLoadError) {
+      el.bgStatus.textContent = bgLoadError;
+      el.bgStatus.classList.add('mcb-err');
+    } else if (cfg.bgHasLocal) {
+      el.bgStatus.textContent = `当前使用本地图：${cfg.bgLocalMeta || '已缓存至浏览器'}（优先于链接）`;
+      el.bgStatus.classList.remove('mcb-err');
+    } else if (cfg.bgImageUrl) {
+      el.bgStatus.textContent = '当前使用网络图片链接';
+      el.bgStatus.classList.remove('mcb-err');
+    } else {
+      el.bgStatus.textContent = '支持 PNG / JPG / WebP / GIF；本地上传零外链依赖';
+      el.bgStatus.classList.remove('mcb-err');
+    }
+  };
+
   function syncSettingsUI() {
     el.range.value = String(cfg.width);
     el.widthVal.textContent = el.fabLabel.textContent = `${cfg.width}px`;
@@ -880,6 +1544,30 @@
     el.lsRange.value = String(cfg.letterSpacing || 0);
     el.lsVal.textContent = cfg.letterSpacing > 0 ? `${Number(cfg.letterSpacing).toFixed(2)}em` : '默认';
     el.webFont.checked = !!cfg.loadWebFont; el.fontUrl.value = cfg.customFontUrl || '';
+
+    // 同步背景面板
+    $$('#mcb-bg-mode-seg button', root).forEach((b) => b.classList.toggle('mcb-seg-on', b.dataset.bgMode === cfg.bgMode));
+    el.bgPresetWrap.hidden = cfg.bgMode !== 'preset';
+    el.bgColorWrap.hidden = cfg.bgMode !== 'color';
+    el.bgImageWrap.hidden = cfg.bgMode !== 'image';
+    el.bgControls.hidden = cfg.bgMode === 'off';
+    $$('#mcb-bg-grid .mcb-bg-tile', root).forEach((t) => t.classList.toggle('mcb-tile-on', t.dataset.bgPreset === cfg.bgPreset));
+    const hex = normalizeHex(cfg.bgColor);
+    el.bgColorPicker.value = hex;
+    if (document.activeElement !== el.bgColorHex) el.bgColorHex.value = hex;
+    $$('#mcb-bg-swatches .mcb-swatch', root).forEach((s) => s.classList.toggle('mcb-swatch-on', s.dataset.swatch.toLowerCase() === hex));
+    if (document.activeElement !== el.bgUrl) el.bgUrl.value = cfg.bgImageUrl || '';
+    $$('#mcb-bg-fit-seg button', root).forEach((b) => b.classList.toggle('mcb-seg-on', b.dataset.fit === cfg.bgFit));
+    $$('#mcb-bg-pos-seg button', root).forEach((b) => b.classList.toggle('mcb-seg-on', b.dataset.pos === cfg.bgPos));
+    $$('#mcb-bg-scope-seg button', root).forEach((b) => b.classList.toggle('mcb-seg-on', b.dataset.bgScope === cfg.bgScope));
+    el.bgOverlayRange.value = String(clamp(Number(cfg.bgOverlay) || 0, 0, 90));
+    el.bgOverlayVal.textContent = `${clamp(Number(cfg.bgOverlay) || 0, 0, 90)}%`;
+    $$('#mcb-bg-tone-seg button', root).forEach((b) => b.classList.toggle('mcb-seg-on', b.dataset.tone === cfg.bgOverlayTone));
+    el.bgBlurRange.value = String(clamp(Number(cfg.bgBlur) || 0, 0, 24));
+    el.bgBlurVal.textContent = `${clamp(Number(cfg.bgBlur) || 0, 0, 24)}px`;
+    el.bgGlass.checked = !!cfg.bgGlass;
+    updateBgStatusUI();
+    updateBgPreview();
     updatePreview();
   }
 
@@ -909,10 +1597,124 @@
     });
     commit();
   });
+
+  // 背景面板交互
+  $$('#mcb-bg-mode-seg button', root).forEach((b) => b.addEventListener('click', () => {
+    cfg.bgMode = b.dataset.bgMode;
+    bgLoadError = '';
+    commit();
+  }));
+  $$('#mcb-bg-grid .mcb-bg-tile', root).forEach((t) => t.addEventListener('click', () => {
+    cfg.bgMode = 'preset';
+    cfg.bgPreset = t.dataset.bgPreset;
+    commit();
+  }));
+  el.bgColorPicker.addEventListener('input', () => {
+    cfg.bgMode = 'color';
+    cfg.bgColor = el.bgColorPicker.value;
+    el.bgColorHex.value = cfg.bgColor;
+    commit();
+  });
+  el.bgColorHex.addEventListener('input', debounce(() => {
+    const v = el.bgColorHex.value.trim();
+    if (/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v)) {
+      cfg.bgMode = 'color';
+      cfg.bgColor = normalizeHex(v);
+      commit();
+    }
+  }, 150));
+  $$('#mcb-bg-swatches .mcb-swatch', root).forEach((s) => s.addEventListener('click', () => {
+    cfg.bgMode = 'color';
+    cfg.bgColor = s.dataset.swatch;
+    commit();
+  }));
+  el.bgUrl.addEventListener('input', debounce(() => {
+    cfg.bgImageUrl = el.bgUrl.value.trim();
+    bgLoadError = '';
+    // 若用户主动粘贴新 URL 且当前正处于图片模式，自动取消本地图优先标记（但不删已存本地图）或优先展示输入
+    if (cfg.bgImageUrl && cfg.bgHasLocal) {
+      cfg.bgHasLocal = false;
+    }
+    saveCfg(); applyBackground(); updateBgStatusUI(); updateBgPreview();
+  }, 300));
+  el.bgUploadBtn.addEventListener('click', () => el.bgFile.click());
+  el.bgFile.addEventListener('change', async () => {
+    const file = el.bgFile.files?.[0];
+    el.bgFile.value = '';
+    if (!file) return;
+    if (!/^image\//i.test(file.type)) {
+      bgLoadError = '请选择图片文件（PNG / JPG / WebP / GIF）';
+      updateBgStatusUI();
+      return;
+    }
+    el.bgStatus.textContent = '正在处理并缓存图片…';
+    el.bgStatus.classList.remove('mcb-err');
+    try {
+      const processed = await prepareImageBlob(file);
+      const meta = `${file.name} · ${formatBytes(processed.size)}`;
+      await saveLocalBgRecord({ blob: processed, name: file.name, size: processed.size });
+      setLocalBgBlob(processed);
+      cfg.bgMode = 'image';
+      cfg.bgHasLocal = true;
+      cfg.bgLocalMeta = meta;
+      bgLoadError = '';
+      commit();
+    } catch {
+      // IndexedDB 不可用（如隐私模式）时退化为内存会话内生效
+      try {
+        const processed = await prepareImageBlob(file);
+        setLocalBgBlob(processed);
+        cfg.bgMode = 'image';
+        cfg.bgHasLocal = true;
+        cfg.bgLocalMeta = `${file.name}（仅本次会话）`;
+        bgLoadError = '';
+        commit();
+      } catch {
+        bgLoadError = '图片读取失败，请更换文件重试';
+        updateBgStatusUI();
+      }
+    }
+  });
+  el.bgClearLocal.addEventListener('click', async () => {
+    await deleteLocalBgRecord();
+    setLocalBgBlob(null);
+    cfg.bgHasLocal = false;
+    cfg.bgLocalMeta = '';
+    bgLoadError = '';
+    commit();
+  });
+  $$('#mcb-bg-fit-seg button', root).forEach((b) => b.addEventListener('click', () => { cfg.bgFit = b.dataset.fit; commit(); }));
+  $$('#mcb-bg-pos-seg button', root).forEach((b) => b.addEventListener('click', () => { cfg.bgPos = b.dataset.pos; commit(); }));
+  $$('#mcb-bg-scope-seg button', root).forEach((b) => b.addEventListener('click', () => { cfg.bgScope = b.dataset.bgScope; commit(); }));
+  el.bgOverlayRange.addEventListener('input', () => { cfg.bgOverlay = clamp(Number(el.bgOverlayRange.value), 0, 90); commit(); });
+  $$('#mcb-bg-tone-seg button', root).forEach((b) => b.addEventListener('click', () => { cfg.bgOverlayTone = b.dataset.tone; commit(); }));
+  el.bgBlurRange.addEventListener('input', () => { cfg.bgBlur = clamp(Number(el.bgBlurRange.value), 0, 24); commit(); });
+  el.bgGlass.addEventListener('change', () => { cfg.bgGlass = el.bgGlass.checked; commit(); });
+
+  $('#mcb-bg-reset', root).addEventListener('click', async () => {
+    await deleteLocalBgRecord();
+    setLocalBgBlob(null);
+    bgLoadError = '';
+    Object.assign(cfg, {
+      bgMode: DEFAULTS.bgMode, bgPreset: DEFAULTS.bgPreset, bgColor: DEFAULTS.bgColor,
+      bgImageUrl: '', bgHasLocal: false, bgLocalMeta: '',
+      bgScope: DEFAULTS.bgScope, bgOverlay: DEFAULTS.bgOverlay, bgOverlayTone: DEFAULTS.bgOverlayTone,
+      bgBlur: DEFAULTS.bgBlur, bgFit: DEFAULTS.bgFit, bgPos: DEFAULTS.bgPos, bgGlass: DEFAULTS.bgGlass,
+    });
+    commit();
+  });
+
   $('#mcb-fab', root).addEventListener('click', () => { settingsEl.hidden = !settingsEl.hidden; if (!settingsEl.hidden) syncSettingsUI(); });
   $('#mcb-close', root).addEventListener('click', () => { settingsEl.hidden = true; });
   document.addEventListener('click', (e) => { if (!settingsEl.hidden && !root.contains(e.target)) settingsEl.hidden = true; });
-  $('#mcb-reset', root).addEventListener('click', () => { cfg = { ...DEFAULTS }; commit(); refresh(); });
+  $('#mcb-reset', root).addEventListener('click', async () => {
+    await deleteLocalBgRecord();
+    setLocalBgBlob(null);
+    bgLoadError = '';
+    cfg = { ...DEFAULTS };
+    commit();
+    refresh();
+  });
   $('#mcb-diag', root).addEventListener('click', async (e) => {
     const text = JSON.stringify(diagnostics(), null, 2);
     console.log('[Muse 美化] 诊断信息\n', text);
@@ -939,9 +1741,15 @@
       if (!settingsEl.hidden && $('.mcb-tab[data-tab="font"]', root).classList.contains('mcb-tab-active')) settingsEl.hidden = true;
       else openSettings('font');
     }
+    if (e.code === 'KeyB') {
+      e.preventDefault();
+      if (!settingsEl.hidden && $('.mcb-tab[data-tab="bg"]', root).classList.contains('mcb-tab-active')) settingsEl.hidden = true;
+      else openSettings('bg');
+    }
   });
   if (typeof GM_registerMenuCommand === 'function') {
-    GM_registerMenuCommand('字体与美化设置 (Alt+F)', () => openSettings('font'));
+    GM_registerMenuCommand('自定义字体设置 (Alt+F)', () => openSettings('font'));
+    GM_registerMenuCommand('自定义背景设置 (Alt+B)', () => openSettings('bg'));
     GM_registerMenuCommand('切换聊天宽度 (Alt+W)', cycleWidth);
     GM_registerMenuCommand('开关 Timeline (Alt+T)', toggleTimelineAction);
   }
@@ -991,7 +1799,7 @@
   }, { passive: true });
 
   /* ---------------- 生命周期 ---------------- */
-  function refresh() { syncTheme(); discoverAndWiden(); markActionBars(); renderTimeline(); }
+  function refresh() { syncTheme(); discoverAndWiden(); markBgContainers(); markActionBars(); renderTimeline(); }
   const refreshDebounced = debounce(refresh, 750);
   const refreshFast = debounce(refresh, 240);
 
@@ -1006,7 +1814,7 @@
     checkRouteChange();
     const relevant = mutations.some((m) => {
       const t = m.target instanceof Element ? m.target : m.target.parentElement;
-      if (!t || t.closest('#mcb-root')) return false;
+      if (!t || t.closest('#mcb-root') || t.closest('#mcb-bg-layer')) return false;
       if (t.closest('[role="log"]')) return true;
       return [...m.addedNodes].some((n) => n instanceof Element && (n.matches?.('[data-message-item], [role="log"]') || n.querySelector?.('[data-message-item]')));
     });
@@ -1023,6 +1831,23 @@
   addEventListener('resize', refreshDebounced);
   addEventListener('popstate', checkRouteChange);
   setInterval(checkRouteChange, 1000);
+
+  // 异步恢复 IndexedDB 中缓存的本地背景图
+  if (cfg.bgHasLocal) {
+    loadLocalBgRecord().then((rec) => {
+      if (rec?.blob) {
+        setLocalBgBlob(rec.blob);
+        if (!cfg.bgLocalMeta && rec.name) cfg.bgLocalMeta = `${rec.name} · ${formatBytes(rec.size || rec.blob.size)}`;
+        applyBackground();
+        syncSettingsUI();
+      } else {
+        cfg.bgHasLocal = false;
+        cfg.bgLocalMeta = '';
+        saveCfg();
+        syncSettingsUI();
+      }
+    }).catch(() => {});
+  }
 
   syncSettingsUI();
   applyAppearance();
