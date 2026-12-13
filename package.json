@@ -1,10 +1,19 @@
 {
-  "name": "muse-chat-beautify",
+  "name": "muse-enhance",
   "version": "0.14.0",
   "private": true,
   "type": "module",
-  "description": "Muse Chat 美化油猴脚本：宽屏 + Timeline + 字体 + 背景 + Phycat 渲染",
+  "license": "MIT",
+  "description": "Muse Enhance：Muse Chat 对话美化与效率增强油猴脚本（主流 AI 主题预设、毛玻璃气泡、Phycat 排版、代码块与 Timeline 目录）",
   "author": "RainbowRain9",
+  "homepage": "https://github.com/RainbowRain9/muse-enhance#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/RainbowRain9/muse-enhance.git"
+  },
+  "bugs": {
+    "url": "https://github.com/RainbowRain9/muse-enhance/issues"
+  },
   "scripts": {
     "dev": "vite",
     "import:legacy": "node scripts/import-legacy.mjs",
@@ -13,7 +22,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "check:meta": "node .agents/skills/scriptcat-userscript/scripts/check.mjs dist/muse-chat-beautify.user.js",
+    "check:meta": "node .agents/skills/scriptcat-userscript/scripts/check.mjs dist/muse-enhance.user.js",
     "verify": "pnpm typecheck && pnpm test && pnpm build && pnpm check:meta"
   },
   "devDependencies": {

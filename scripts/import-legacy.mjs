@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
 const rootDir = resolve(import.meta.dirname, '..');
-const sourcePath = resolve(rootDir, 'muse-chat-beautify.user.js');
+const sourcePath = resolve(rootDir, 'muse-enhance.user.js');
 const targetPath = resolve(rootDir, 'src/legacy/boot-runtime.js');
 
 if (!existsSync(sourcePath)) {

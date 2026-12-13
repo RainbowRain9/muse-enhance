@@ -1,9 +1,16 @@
 // ==UserScript==
-// @name         Muse Chat 美化：宽屏 + Timeline + 字体 + 背景 + Phycat 渲染
-// @namespace    local.muse.beautify
+// @name         Muse Enhance — Muse 对话美化与效率增强
+// @namespace    https://github.com/RainbowRain9/muse-enhance
 // @version      0.14.0
 // @author       RainbowRain9
-// @description  美化 Muse Chat：无缝嵌入原版设置左侧 Tab 栏（零遮挡，右侧面板含 5 大分栏 + 贴边实时预览 + JSON 备份）、代码块增强（行号、折叠、换行、复制）、自定义消息框与毛玻璃材质（AI/用户双通道 + 随背景取色）、Phycat Markdown 渲染、自定义背景（渐变/纯色/本地上传）、自定义字体、宽屏聊天列、跟随聊天区左右停靠的可搜索 Timeline。
+// @description  Muse Enhance：无缝嵌入原版设置左侧 Tab 栏（零遮挡，5 大分栏 + 贴边实时预览 + JSON 备份）、主流 AI 主题预设包（Claude/Gemini/Codex/ChatGPT 全局还原）、双通道毛玻璃气泡、Phycat Markdown 渲染、代码块增强（行号、折叠、换行、复制）、自定义背景与字体、宽屏与可搜索 Timeline。
+// @license      MIT
+// @homepage     https://github.com/RainbowRain9/muse-enhance#readme
+// @homepageURL  https://github.com/RainbowRain9/muse-enhance
+// @source       https://github.com/RainbowRain9/muse-enhance.git
+// @supportURL   https://github.com/RainbowRain9/muse-enhance/issues
+// @downloadURL  https://raw.githubusercontent.com/RainbowRain9/muse-enhance/main/muse-enhance.user.js
+// @updateURL    https://raw.githubusercontent.com/RainbowRain9/muse-enhance/main/muse-enhance.user.js
 // @match        *://muse.ai/*
 // @match        *://*.muse.ai/*
 // @match        *://museai.com/*
