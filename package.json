@@ -1,6 +1,6 @@
 {
   "name": "muse-chat-beautify",
-  "version": "0.13.5",
+  "version": "0.14.0",
   "private": true,
   "type": "module",
   "description": "Muse Chat 美化油猴脚本：宽屏 + Timeline + 字体 + 背景 + Phycat 渲染",

@@ -3,7 +3,7 @@ import { version as APP_VERSION } from '../package.json';
 import { FeatureRegistry } from './core/plugin-registry';
 import { loadConfig } from './core/storage';
 import { FEATURE_PLUGINS } from './features';
-import { bootLegacyRuntime } from './legacy/boot-runtime.js';
+import { bootLegacyRuntime, type LegacyRuntimeHandle } from './legacy/boot-runtime.js';
 import type { FeatureContext } from './types/config';
 import { mountSettingsV2, type SettingsV2Handle } from './ui/settings-v2';
 
@@ -22,12 +22,21 @@ if (window.top === window.self) {
   registry.runInit(ctx);
 
   let settingsV2: SettingsV2Handle | null = null;
+  let legacyRuntime: LegacyRuntimeHandle | undefined;
   let cycleWidthFn: (() => void) | null = null;
   let toggleTimelineFn: (() => void) | null = null;
 
   const ensureV2Mounted = () => {
     if (!settingsV2) {
-      settingsV2 = mountSettingsV2(APP_VERSION, config, () => registry.runAppearance(ctx));
+      settingsV2 = mountSettingsV2(
+        APP_VERSION,
+        config,
+        () => registry.runAppearance(ctx),
+        () => {
+          legacyRuntime?.applyAppearance();
+          legacyRuntime?.syncSettingsUI();
+        },
+      );
       if (settingsV2) {
         console.info(`[Muse 美化] v${APP_VERSION} 设置面板 v2 已挂载 (入口: ${settingsV2.getTriggerTarget()})`);
       }
@@ -35,7 +44,7 @@ if (window.top === window.self) {
     return settingsV2;
   };
 
-  bootLegacyRuntime({
+  legacyRuntime = bootLegacyRuntime({
     config,
     registerMenuCommand: (name, fn) => {
       if (name.includes('宽度')) cycleWidthFn = fn;

@@ -7,6 +7,7 @@ import settingsV2Css from '../styles/settings-v2.css?inline';
 import type { SettingsTabId } from '../types/config';
 import { EntryTriggerController, normalizeEntryMode } from './entry-trigger';
 import { NativeSettingsHost } from './native-settings-host';
+import { createThemeBundleControls } from './theme-bundles';
 
 interface TabMeta {
   id: SettingsTabId;
@@ -19,7 +20,7 @@ const V2_TABS: readonly TabMeta[] = [
   {
     id: 'appearance',
     label: '外观主题',
-    subtitle: '背景画布、渐变/壁纸与阅读遮罩氛围',
+    subtitle: '整套主题预设、背景画布与阅读遮罩氛围',
     icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>`,
   },
   {
@@ -107,6 +108,7 @@ export function mountSettingsV2(
   version = APP_VERSION,
   cfg = loadConfig(),
   onAppearance?: () => void,
+  applyAppearance?: () => void,
 ): SettingsV2Handle | null {
   const root = document.getElementById('mcb-root');
   const settingsEl = document.getElementById('mcb-settings');
@@ -179,7 +181,7 @@ export function mountSettingsV2(
 
   // 重建统一面板骨架：标题栏 + 顶部 5 大实装分栏 Tab + 分组卡片滚动区
   settingsEl.innerHTML = `
-    <header class="mcb-v2-header">
+    <div class="mcb-v2-header">
       <div class="mcb-v2-header-left">
         <h3>美化设置</h3>
         <span class="mcb-v2-ver">v${version}</span>
@@ -192,7 +194,7 @@ export function mountSettingsV2(
           ${CLOSE_ICON_SVG}
         </button>
       </div>
-    </header>
+    </div>
     <div class="mcb-v2-top-tabs-wrap">
       <div class="mcb-v2-top-tabs" role="tablist" aria-label="美化设置分栏">
         ${V2_TABS.map(
@@ -217,6 +219,16 @@ export function mountSettingsV2(
 
   // ---- Tab 1: 外观主题 ----
   const pAppearance = panelOf('appearance');
+  const themes = createThemeBundleControls(cfg, () => {
+    saveConfig(cfg);
+    if (applyAppearance) applyAppearance();
+    else onAppearance?.();
+  });
+  pAppearance.appendChild(makeGroup('主题预设包', [themes.controls]));
+  const themeNote = document.createElement('div');
+  themeNote.className = 'mcb-v2-subnote';
+  themeNote.textContent = '主题联动背景、气泡、Phycat 与字体；切换前自动备份，自定义主题仅保存在本机。';
+  pAppearance.appendChild(themeNote);
   if (bgPreview) pAppearance.appendChild(makeGroup(null, [bgPreview], 'mcb-v2-card-preview'));
   pAppearance.appendChild(makeGroup('背景画布', [bgModeCol, bgPresetWrap, bgColorWrap, bgImageWrap]));
   if (bgControls) pAppearance.appendChild(makeGroup('遮罩与氛围', [bgControls]));
@@ -346,6 +358,7 @@ export function mountSettingsV2(
 
   const syncGeneralControls = () => {
     timeline.sync();
+    themes.sync();
     const mode = normalizeEntryMode(cfg.entryMode);
     entrySegBtns.forEach((b) => {
       const selected = b.dataset.entry === mode;
@@ -496,6 +509,19 @@ export function mountSettingsV2(
   settingsEl.querySelectorAll<HTMLButtonElement>('.mcb-v2-tab-btn').forEach((btn) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.v2Tab || 'appearance'));
   });
+
+  // 旧版控件改动后，主题卡片需要及时从「已应用」切回「自定义搭配」。
+  let themeSyncRaf = 0;
+  const scheduleThemeSync = () => {
+    if (themeSyncRaf) return;
+    themeSyncRaf = requestAnimationFrame(() => {
+      themeSyncRaf = 0;
+      themes.sync();
+    });
+  };
+  settingsEl.addEventListener('click', scheduleThemeSync);
+  settingsEl.addEventListener('input', scheduleThemeSync);
+  settingsEl.addEventListener('change', scheduleThemeSync);
 
   if (gotoMsgBtn) {
     gotoMsgBtn.addEventListener(

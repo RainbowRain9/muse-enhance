@@ -9,6 +9,9 @@ export function bootLegacyRuntime(hooks = {}) {
   const GM_registerMenuCommand = typeof __mcbRegisterMenu === 'function'
     ? __mcbRegisterMenu
     : (typeof globalThis.GM_registerMenuCommand === 'function' ? globalThis.GM_registerMenuCommand : undefined);
+  // 设置面板 v2 需要主动触发旧版外观重算（主题预设包、备份恢复等）。
+  let runtimeApplyAppearance = () => {};
+  let runtimeSyncSettingsUI = () => {};
 
 (() => {
   'use strict';
@@ -3016,6 +3019,9 @@ export function bootLegacyRuntime(hooks = {}) {
     updatePreview();
   }
 
+  runtimeApplyAppearance = applyAppearance;
+  runtimeSyncSettingsUI = syncSettingsUI;
+
   const commit = () => { saveCfg(); applyAppearance(); syncSettingsUI(); };
   el.range.addEventListener('input', () => { cfg.width = clamp(Number(el.range.value), MIN_W, MAX_W); commit(); });
   $$('#mcb-width-chips .mcb-chip', root).forEach((c) => c.addEventListener('click', () => { cfg.width = clamp(Number(c.dataset.w), MIN_W, MAX_W); commit(); }));
@@ -3477,4 +3483,9 @@ export function bootLegacyRuntime(hooks = {}) {
 
   boot();
 })();
+
+  return {
+    applyAppearance: () => runtimeApplyAppearance(),
+    syncSettingsUI: () => runtimeSyncSettingsUI(),
+  };
 }

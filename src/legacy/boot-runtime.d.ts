@@ -7,4 +7,9 @@ export interface LegacyHooks {
   registerMenuCommand?: (name: string, fn: () => void) => void;
 }
 
-export function bootLegacyRuntime(hooks?: LegacyHooks): void;
+export interface LegacyRuntimeHandle {
+  applyAppearance: () => void;
+  syncSettingsUI: () => void;
+}
+
+export function bootLegacyRuntime(hooks?: LegacyHooks): LegacyRuntimeHandle;
