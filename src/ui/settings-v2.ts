@@ -1,4 +1,11 @@
 import { version as APP_VERSION } from '../../package.json';
+import {
+  applyBuiltInTheme,
+  getBuiltInTheme,
+  resolveEffectiveTone,
+  resolveThemePatch,
+  themePaletteMatches,
+} from '../config/theme-bundles';
 import { exportConfigToJson, parseImportedConfig } from '../core/config-io';
 import { loadConfig, saveConfig } from '../core/storage';
 import { createCodeBlockControls } from '../features/code-block/settings';
@@ -98,6 +105,7 @@ export interface SettingsV2Handle {
   toggle: (tab?: string) => void;
   switchTab: (tab: string) => void;
   setPeek: (peek: boolean) => void;
+  sync: () => void;
   refreshHost: () => void;
   getActiveTab: () => SettingsTabId;
   getTriggerTarget: () => string;
@@ -219,15 +227,21 @@ export function mountSettingsV2(
 
   // ---- Tab 1: 外观主题 ----
   const pAppearance = panelOf('appearance');
-  const themes = createThemeBundleControls(cfg, () => {
+  const commitTheme = () => {
     saveConfig(cfg);
     if (applyAppearance) applyAppearance();
     else onAppearance?.();
-  });
+    syncBubbleThemeBanner();
+  };
+  const themes = createThemeBundleControls(
+    cfg,
+    commitTheme,
+    () => document.documentElement.classList.contains('mcb-dark'),
+  );
   pAppearance.appendChild(makeGroup('主题预设包', [themes.controls]));
   const themeNote = document.createElement('div');
   themeNote.className = 'mcb-v2-subnote';
-  themeNote.textContent = '主题联动背景、气泡、Phycat 与字体；切换前自动备份，自定义主题仅保存在本机。';
+  themeNote.textContent = '每套主题均内置浅/深双模并可跟随系统自动切换；切换前自动备份，自定义主题仅保存在本机。';
   pAppearance.appendChild(themeNote);
   if (bgPreview) pAppearance.appendChild(makeGroup(null, [bgPreview], 'mcb-v2-card-preview'));
   pAppearance.appendChild(makeGroup('背景画布', [bgModeCol, bgPresetWrap, bgColorWrap, bgImageWrap]));
@@ -241,7 +255,47 @@ export function mountSettingsV2(
   // ---- Tab 2: 气泡材质 ----
   const pBubbles = panelOf('bubbles');
   if (msgPreview) pBubbles.appendChild(makeGroup(null, [msgPreview], 'mcb-v2-card-preview'));
-  pBubbles.appendChild(makeGroup('对话布局与预设', [bubblesRow, msgPresetCol]));
+  const bubbleThemeBanner = document.createElement('div');
+  bubbleThemeBanner.className = 'mcb-v2-theme-banner';
+  bubbleThemeBanner.id = 'mcb-v2-bubble-theme-banner';
+  bubbleThemeBanner.hidden = true;
+  bubbleThemeBanner.innerHTML = `
+    <span class="mcb-v2-theme-banner-text" id="mcb-v2-bubble-theme-text"></span>
+    <button type="button" class="mcb-v2-theme-banner-btn" id="mcb-v2-bubble-theme-reset" hidden>还原主题默认质感</button>`;
+  const bubbleThemeText = bubbleThemeBanner.querySelector<HTMLElement>('#mcb-v2-bubble-theme-text')!;
+  const bubbleThemeReset = bubbleThemeBanner.querySelector<HTMLButtonElement>('#mcb-v2-bubble-theme-reset')!;
+
+  function syncBubbleThemeBanner(): void {
+    const bound = cfg.activeThemeId ? getBuiltInTheme(cfg.activeThemeId) : undefined;
+    if (!bound || bound.id === 'default' || (!themePaletteMatches(cfg, bound.light) && !themePaletteMatches(cfg, bound.dark))) {
+      bubbleThemeBanner.hidden = true;
+      return;
+    }
+    const tone = resolveEffectiveTone(cfg.themeMode || 'auto', document.documentElement.classList.contains('mcb-dark'));
+    const basePatch = resolveThemePatch(bound, tone);
+    const materialChanged = cfg.msgPreset !== basePatch.msgPreset
+      || cfg.msgAiMode !== basePatch.msgAiMode
+      || cfg.msgBlur !== basePatch.msgBlur
+      || cfg.msgBorder !== basePatch.msgBorder
+      || cfg.msgShadow !== basePatch.msgShadow;
+    bubbleThemeBanner.hidden = false;
+    bubbleThemeText.textContent = materialChanged
+      ? `当前配色：${bound.label}（已叠加自定义气泡质感）`
+      : `当前配色：${bound.label}（切换下方质感不清除主题配色）`;
+    bubbleThemeReset.hidden = !materialChanged;
+  }
+
+  bubbleThemeReset.addEventListener('click', () => {
+    const bound = cfg.activeThemeId ? getBuiltInTheme(cfg.activeThemeId) : undefined;
+    if (!bound) return;
+    const tone = resolveEffectiveTone(cfg.themeMode || 'auto', document.documentElement.classList.contains('mcb-dark'));
+    applyBuiltInTheme(cfg, bound, tone, false);
+    commitTheme();
+    themes.sync();
+  });
+
+  pBubbles.appendChild(bubbleThemeBanner);
+  pBubbles.appendChild(makeGroup('对话布局与质感', [bubblesRow, msgPresetCol]));
   if (msgSecs[0]) pBubbles.appendChild(makeGroup('AI 回复消息框', [msgSecs[0]]));
   if (msgSecs[1]) pBubbles.appendChild(makeGroup('我的提问气泡', [msgSecs[1]]));
   if (msgSecs[2]) pBubbles.appendChild(makeGroup('毛玻璃材质与立体感', [msgSecs[2]]));
@@ -510,13 +564,17 @@ export function mountSettingsV2(
     btn.addEventListener('click', () => switchTab(btn.dataset.v2Tab || 'appearance'));
   });
 
-  // 旧版控件改动后，主题卡片需要及时从「已应用」切回「自定义搭配」。
+  // 旧版控件改动后，主题卡片需要及时从「已应用」切回「自定义搭配」，并刷新气泡页主题提示。
   let themeSyncRaf = 0;
+  const syncThemeUi = () => {
+    themes.sync();
+    syncBubbleThemeBanner();
+  };
   const scheduleThemeSync = () => {
     if (themeSyncRaf) return;
     themeSyncRaf = requestAnimationFrame(() => {
       themeSyncRaf = 0;
-      themes.sync();
+      syncThemeUi();
     });
   };
   settingsEl.addEventListener('click', scheduleThemeSync);
@@ -686,6 +744,7 @@ export function mountSettingsV2(
   triggerCtrl.update();
   window.addEventListener('resize', scheduleNativeSync, { passive: true });
   syncGeneralControls();
+  syncThemeUi();
 
   return {
     open,
@@ -693,10 +752,15 @@ export function mountSettingsV2(
     toggle,
     switchTab: (t: string) => switchTab(t),
     setPeek,
+    sync: () => {
+      syncThemeUi();
+      if (!settingsEl.hidden) syncGeneralControls();
+    },
     refreshHost: () => {
       nativeHost.sync();
       triggerCtrl.update();
       codeBlock.sync();
+      syncThemeUi();
       if (!settingsEl.hidden) syncGeneralControls();
     },
     getActiveTab: () => activeTab,

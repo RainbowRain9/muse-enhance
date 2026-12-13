@@ -4,6 +4,7 @@ export interface LegacyHooks {
   config?: MuseConfig;
   onRefresh?: (getChat: () => ChatSnapshot) => void;
   onAppearance?: () => void;
+  onThemeToneChange?: (dark: boolean) => void;
   registerMenuCommand?: (name: string, fn: () => void) => void;
 }
 

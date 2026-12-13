@@ -109,6 +109,8 @@ export function parseImportedConfig(rawText: string): { ok: true; patch: Partial
       if (key === 'bgMode' && !VALID_BG_MODES.has(value)) continue;
       if ((key === 'fontScope' || key === 'bgScope') && !VALID_SCOPES.has(value)) continue;
       if (key === 'phycatTheme' && !VALID_PHYCAT_THEMES.has(value)) continue;
+      if (key === 'themeMode' && value !== 'auto' && value !== 'light' && value !== 'dark') continue;
+      if (key === 'activeThemeId' && value.length > 64) continue;
       if (['bgColor', 'msgAiColor', 'msgAiColor2', 'msgUserColor', 'msgUserColor2'].includes(key)) {
         patch[key] = normalizeHex(value, defVal);
       } else {

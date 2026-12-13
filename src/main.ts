@@ -1,7 +1,8 @@
 import { GM_registerMenuCommand } from '$';
 import { version as APP_VERSION } from '../package.json';
+import { syncActiveThemeForTone } from './config/theme-bundles';
 import { FeatureRegistry } from './core/plugin-registry';
-import { loadConfig } from './core/storage';
+import { loadConfig, saveConfig } from './core/storage';
 import { FEATURE_PLUGINS } from './features';
 import { bootLegacyRuntime, type LegacyRuntimeHandle } from './legacy/boot-runtime.js';
 import type { FeatureContext } from './types/config';
@@ -44,6 +45,24 @@ if (window.top === window.self) {
     return settingsV2;
   };
 
+  let syncingTone = false;
+  const handleToneChange = (dark: boolean) => {
+    if (syncingTone) return;
+    syncingTone = true;
+    try {
+      const switched = syncActiveThemeForTone(config, dark);
+      if (switched) {
+        saveConfig(config);
+        legacyRuntime?.applyAppearance();
+        legacyRuntime?.syncSettingsUI();
+        registry.runAppearance(ctx);
+      }
+      settingsV2?.sync();
+    } finally {
+      syncingTone = false;
+    }
+  };
+
   legacyRuntime = bootLegacyRuntime({
     config,
     registerMenuCommand: (name, fn) => {
@@ -60,7 +79,10 @@ if (window.top === window.self) {
       ensureV2Mounted();
       registry.runAppearance(ctx);
     },
+    onThemeToneChange: handleToneChange,
   });
+
+  handleToneChange(ctx.isDark());
 
   if (document.body) {
     ensureV2Mounted();

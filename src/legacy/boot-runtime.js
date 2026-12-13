@@ -2,6 +2,7 @@
 /* eslint-disable */
 import { version as APP_VERSION } from '../../package.json';
 import { DEFAULTS, MIN_WIDTH as MIN_W, MAX_WIDTH as MAX_W, WIDTH_PRESETS } from '../config/defaults';
+import { SURFACE_MATERIALS, applyMaterialOverlay } from '../config/theme-bundles';
 import { loadConfig, saveConfig } from '../core/storage';
 
 export function bootLegacyRuntime(hooks = {}) {
@@ -166,14 +167,7 @@ export function bootLegacyRuntime(hooks = {}) {
     },
   ];
 
-  const MSG_PRESETS = [
-    { id: 'auto',    label: '跟随默认', desc: '开背景时自动适配柔和毛玻璃', patch: { msgAiMode: 'auto', msgAiOpacity: 64, msgUserMode: 'auto', msgUserOpacity: 20, msgBlur: 14, msgSaturate: 135, msgRadius: 16, msgBorder: 'subtle', msgShadow: 'soft' } },
-    { id: 'frosted', label: '冰透玻璃', desc: '均衡半透磨砂 + 高光边缘',   patch: { msgAiMode: 'auto', msgAiOpacity: 60, msgUserMode: 'auto', msgUserOpacity: 24, msgBlur: 16, msgSaturate: 145, msgRadius: 16, msgBorder: 'luminous', msgShadow: 'soft' } },
-    { id: 'crystal', label: '液态晶透', desc: '超通透强模糊 + 镜面高光',   patch: { msgAiMode: 'auto', msgAiOpacity: 36, msgUserMode: 'auto', msgUserOpacity: 18, msgBlur: 24, msgSaturate: 175, msgRadius: 18, msgBorder: 'luminous', msgShadow: 'float' } },
-    { id: 'tinted',  label: '随背景色', desc: '提取背景主色生成同色系玻璃', patch: { msgAiMode: 'auto', msgAiOpacity: 58, msgUserMode: 'auto', msgUserOpacity: 28, msgBlur: 16, msgSaturate: 150, msgRadius: 16, msgBorder: 'luminous', msgShadow: 'soft' } },
-    { id: 'paper',   label: '温润实卡', desc: '高可读柔光卡片，适合壁纸',   patch: { msgAiMode: 'auto', msgAiOpacity: 90, msgUserMode: 'auto', msgUserOpacity: 30, msgBlur: 8,  msgSaturate: 115, msgRadius: 14, msgBorder: 'subtle', msgShadow: 'soft' } },
-    { id: 'minimal', label: '无框通透', desc: 'AI 去底色融于背景，保留提问胶囊', patch: { msgAiMode: 'transparent', msgAiOpacity: 0, msgUserMode: 'auto', msgUserOpacity: 22, msgBlur: 14, msgSaturate: 140, msgRadius: 18, msgBorder: 'luminous', msgShadow: 'none' } },
-  ];
+  const MSG_PRESETS = SURFACE_MATERIALS;
 
   const MSG_AI_SWATCHES = [
     { hex: '#ffffff', label: '霜雪白' },
@@ -391,6 +385,7 @@ export function bootLegacyRuntime(hooks = {}) {
     '.katex', '.katex *', '.MathJax', '.MathJax *', 'mjx-container', 'mjx-container *',
     'svg', 'svg *', '.material-icons', '.material-symbols-outlined',
     '#mcb-root', '#mcb-root *', '.mcb-code-bar', '.mcb-code-bar *',
+    '#mcb-native-embed', '#mcb-native-embed *',
   ].join(', ');
 
   const style = document.createElement('style');
@@ -463,6 +458,32 @@ export function bootLegacyRuntime(hooks = {}) {
     html.mcb-msg-sync-composer.mcb-header-fg [data-mcb-bg-header="1"] {
       color: var(--mcb-header-fg) !important;
     }
+    /* 输入胶囊外围的停靠壳层/装饰渐变蒙版：整体透明，避免矩形底与边框残留 */
+    html.mcb-bg-on [data-mcb-composer-dock="1"] {
+      background-color: transparent !important; background-image: none !important;
+      border-color: transparent !important; box-shadow: none !important;
+      backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+    }
+    html.mcb-bg-on [data-mcb-composer-dock="1"]::before,
+    html.mcb-bg-on [data-mcb-composer-dock="1"]::after {
+      background-color: transparent !important; background-image: none !important; box-shadow: none !important;
+    }
+    /* 「回到底部/查看更多」悬浮胶囊：沿用输入框毛玻璃材质 */
+    html.mcb-bg-on.mcb-bg-glass [data-mcb-scroll-bottom="1"],
+    html.mcb-msg-sync-composer [data-mcb-scroll-bottom="1"] {
+      background: var(--mcb-composer-bg, var(--mcb-glass-card)) !important;
+      backdrop-filter: var(--mcb-msg-backdrop, blur(14px) saturate(1.3)) !important;
+      -webkit-backdrop-filter: var(--mcb-msg-backdrop, blur(14px) saturate(1.3)) !important;
+      border: 1px solid var(--mcb-composer-border, var(--mcb-glass-border)) !important;
+      box-shadow: var(--mcb-composer-shadow, 0 8px 28px rgba(15,23,42,.10)) !important;
+      color: var(--mcb-comp-fg, inherit) !important;
+    }
+    html.mcb-bg-on.mcb-bg-glass [data-mcb-scroll-bottom="1"]:hover,
+    html.mcb-msg-sync-composer [data-mcb-scroll-bottom="1"]:hover {
+      background: color-mix(in srgb, var(--mcb-accent) 16%, var(--mcb-composer-bg, var(--mcb-glass-card))) !important;
+      border-color: color-mix(in srgb, var(--mcb-accent) 42%, var(--mcb-composer-border, var(--mcb-glass-border))) !important;
+      color: var(--mcb-accent) !important;
+    }
     html.mcb-bg-on.mcb-bg-scope-global [data-mcb-bg-side="1"] {
       background-color: var(--mcb-side-bg, var(--mcb-glass-side)) !important; background-image: none !important;
       border-color: var(--mcb-side-border, var(--mcb-glass-border)) !important;
@@ -519,6 +540,35 @@ export function bootLegacyRuntime(hooks = {}) {
     }
     html.mcb-msg-ai-fg [data-mcb-msg-surface="assistant"] :is(p, li, td, th, dd, dt, h1, h2, h3, h4, h5, h6, span, div):not(pre, code, pre *, code *, mark, .mcb-phycat-mark, strong, em, a, .mcb-callout, .mcb-callout *, button, button *) {
       color: inherit;
+    }
+    /* AI 生成中的 ••• 加载胶囊：与 AI 消息表面共用材质 */
+    html.mcb-msg-ai-on [data-mcb-loading-bubble="1"] {
+      background: var(--mcb-ai-bg) !important;
+      backdrop-filter: var(--mcb-ai-backdrop) !important;
+      -webkit-backdrop-filter: var(--mcb-ai-backdrop) !important;
+      border: 1px solid var(--mcb-ai-border) !important;
+      border-radius: var(--mcb-msg-radius, 16px) !important;
+      box-shadow: var(--mcb-ai-shadow) !important;
+      transition: background .2s ease, border-color .2s ease, box-shadow .2s ease;
+    }
+    html.mcb-msg-ai-fg [data-mcb-loading-bubble="1"],
+    html.mcb-msg-ai-fg [data-mcb-loading-bubble="1"] * {
+      color: var(--mcb-ai-fg) !important;
+    }
+    /* AI 无框模式：给三点一层柔和半透胶囊，深浅主题都保持可读 */
+    html.mcb-msg-ai-on.mcb-msg-ai-transparent [data-mcb-loading-bubble="1"] {
+      background: rgba(255, 255, 255, .58) !important;
+      border-color: rgba(15, 23, 42, .08) !important;
+      box-shadow: 0 6px 22px rgba(15, 23, 42, .08) !important;
+      backdrop-filter: blur(14px) saturate(1.25) !important;
+      -webkit-backdrop-filter: blur(14px) saturate(1.25) !important;
+      color: var(--mcb-ai-fg, #0f172a) !important;
+    }
+    html.mcb-dark.mcb-msg-ai-on.mcb-msg-ai-transparent [data-mcb-loading-bubble="1"] {
+      background: rgba(34, 36, 44, .60) !important;
+      border-color: rgba(255, 255, 255, .12) !important;
+      box-shadow: 0 8px 26px rgba(0, 0, 0, .28) !important;
+      color: var(--mcb-ai-fg, #f8fafc) !important;
     }
     html.mcb-msg-user-on [data-mcb-msg-surface="user"] {
       background: var(--mcb-user-bg) !important;
@@ -934,8 +984,10 @@ export function bootLegacyRuntime(hooks = {}) {
       --mcb-panel: rgba(255,255,255,.92); --mcb-border: rgba(20,24,32,.10);
       --mcb-hover: rgba(20,24,32,.06); --mcb-input-bg: rgba(15,23,42,.04);
       color-scheme: light; color: var(--mcb-fg);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      font-family: var(--mcb-font-body, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif);
     }
+    #mcb-root :is(button, input, select, textarea),
+    #mcb-native-embed :is(button, input, select, textarea) { font-family: inherit; }
     #mcb-root.mcb-dark {
       --mcb-fg: #e8eaed; --mcb-muted: #9aa3af; --mcb-line: #4b5563;
       --mcb-panel: rgba(28,30,35,.94); --mcb-border: rgba(255,255,255,.12);
@@ -997,17 +1049,17 @@ export function bootLegacyRuntime(hooks = {}) {
       max-width: 82%; padding: 6px 11px; font-size: 11.5px; line-height: 1.45;
       color: var(--mcb-fg); transition: background .18s ease, border-color .18s ease, box-shadow .18s ease, border-radius .18s ease;
     }
-    .mcb-msg-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 2px; }
+    .mcb-msg-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-top: 2px; }
     .mcb-msg-preset {
-      appearance: none; display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
-      padding: 6px 8px; border-radius: 9px; border: 1.5px solid var(--mcb-border);
+      appearance: none; display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+      padding: 8px 10px; border-radius: 10px; border: 1.5px solid var(--mcb-border);
       background: var(--mcb-input-bg); color: var(--mcb-fg); cursor: pointer; text-align: left;
       transition: border-color .15s ease, transform .14s ease, background .15s ease;
     }
     .mcb-msg-preset:hover { transform: translateY(-1px); background: var(--mcb-hover); }
     .mcb-msg-preset.mcb-msg-on { border-color: var(--mcb-accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--mcb-accent) 22%, transparent); }
-    .mcb-msg-preset b { font-size: 11.5px; font-weight: 600; line-height: 1.25; }
-    .mcb-msg-preset small { font-size: 9.5px; color: var(--mcb-muted); line-height: 1.25; }
+    .mcb-msg-preset b { font-size: 12px; font-weight: 600; line-height: 1.3; }
+    .mcb-msg-preset small { font-size: 10.5px; color: var(--mcb-muted); line-height: 1.35; }
     .mcb-msg-sec {
       border: 1px solid var(--mcb-border); border-radius: 11px; padding: 8px 10px; margin: 8px 0;
       background: color-mix(in srgb, var(--mcb-input-bg) 72%, transparent);
@@ -1149,6 +1201,9 @@ export function bootLegacyRuntime(hooks = {}) {
     html.mcb-bubbles #hatch-chat-scroll [data-message-role="assistant"] { align-self: flex-start; max-width: min(96%, 1080px); }
     html.mcb-bubbles #hatch-chat-scroll [data-message-grouped-with-previous] { margin-top: 1px; }
     html.mcb-bubbles #hatch-chat-scroll [data-message-grouped-with-next] { margin-bottom: 1px; }
+    /* 外层行作为消息表面时按内容收缩，短消息不再被拉成通栏；宽表格/代码仍受 max-width 约束。 */
+    html.mcb-bubbles [data-message-role][data-mcb-msg-surface] { width: fit-content !important; max-width: 100% !important; }
+    html.mcb-bubbles [data-message-role="user"][data-mcb-msg-surface] { max-width: min(80%, 900px) !important; }
     html.mcb-bubbles :is([data-mcb-actions], [data-message-item] [data-slot*="action" i], [data-message-item] [role="toolbar"]):not([data-mcb-code-toolbar], [data-mcb-code-toolbar] *) {
       position: static !important; transform: none !important; order: 999 !important;
       flex: 0 0 100% !important; display: flex !important; gap: 2px; margin-top: 6px !important; justify-content: flex-start;
@@ -1248,7 +1303,13 @@ export function bootLegacyRuntime(hooks = {}) {
   ].join(', ');
 
   function clearBgMarkers() {
-    for (const attr of ['data-mcb-bg-clear', 'data-mcb-bg-clear-pseudo', 'data-mcb-bg-side', 'data-mcb-bg-card', 'data-mcb-bg-header']) {
+    for (const attr of ['data-mcb-bg-clear', 'data-mcb-bg-clear-pseudo', 'data-mcb-bg-side', 'data-mcb-bg-card', 'data-mcb-bg-header', 'data-mcb-composer-dock']) {
+      for (const node of $$(`[${attr}]`)) node.removeAttribute(attr);
+    }
+  }
+
+  function clearTransientUiMarkers() {
+    for (const attr of ['data-mcb-loading-bubble', 'data-mcb-scroll-bottom']) {
       for (const node of $$(`[${attr}]`)) node.removeAttribute(attr);
     }
   }
@@ -1318,8 +1379,60 @@ export function bootLegacyRuntime(hooks = {}) {
     el.dataset.mcbBgClear = '1';
   }
 
+  function findComposerCard(composer, paneRect) {
+    const scan = (opts) => {
+      for (let cur = composer.parentElement, d = 0; cur && cur !== document.body && d < 10; cur = cur.parentElement, d++) {
+        if (cur.closest('#mcb-root, [role="dialog"]')) break;
+        const r = cur.getBoundingClientRect();
+        const cs = getComputedStyle(cur);
+        const rad = px(cs.borderTopLeftRadius);
+        const hasFrame = Number.isFinite(rad) && rad >= opts.minRadius
+          && (hasPaintedBgFromStyle(cs) || px(cs.borderTopWidth) > 0);
+        const heightOk = opts.inclusiveMax ? r.height <= opts.maxHeight : r.height < opts.maxHeight;
+        const widthOk = !opts.maxWidth || r.width <= opts.maxWidth;
+        if (hasFrame && r.height > 0 && heightOk && widthOk) return cur;
+      }
+      return null;
+    };
+    // 优先紧贴输入控件的圆角胶囊（圆角 >=12、高 <=220），再回退到旧的宽泛启发式
+    return scan({ minRadius: 12, maxHeight: 220, inclusiveMax: true })
+      || scan({ minRadius: 8, maxHeight: 420, maxWidth: paneRect.width + 4 });
+  }
+
+  function markComposerDock(composerCard, paneEl, paneRect) {
+    if (!composerCard) return;
+    composerCard.dataset.mcbBgCard = '1';
+    const spansBottom = (r) => r.width >= paneRect.width * 0.6 || r.bottom >= innerHeight - 120;
+    const isStop = (el) => el === document.body || el === document.documentElement || el === paneEl || el.hasAttribute('data-hatch-chat-content');
+    // 从胶囊父层逐层向上标记停靠壳层；anchor 本身要标记，content/pane/body 端点不标记
+    for (let cur = composerCard.parentElement, d = 0; cur && d < 16; cur = cur.parentElement, d++) {
+      if (cur.closest('#mcb-root, [role="dialog"]')) break;
+      const isAnchor = cur.hasAttribute('data-hatch-chat-composer-anchor');
+      if (!isAnchor && isStop(cur)) break;
+      const cr = cur.getBoundingClientRect();
+      if (spansBottom(cr)) {
+        cur.dataset.mcbComposerDock = '1';
+        markClear(cur);
+      }
+      if (isAnchor) break;
+    }
+    // 与胶囊同级、不承载交互的装饰层（渐变蒙版/光晕）也一并透明化
+    const parent = composerCard.parentElement;
+    if (!parent) return;
+    for (const sib of parent.children) {
+      if (!(sib instanceof Element) || sib === composerCard || sib.tagName !== 'DIV') continue;
+      if (sib.closest('#mcb-root, [role="dialog"]')) continue;
+      if (sib.hasAttribute('data-mcb-bg-card') || sib.hasAttribute('data-mcb-bg-side') || sib.hasAttribute('data-mcb-bg-header')) continue;
+      const cs = getComputedStyle(sib);
+      const hasContent = !!sib.querySelector('button, input, textarea, select, a, img, video, canvas, iframe, [contenteditable="true"], [role="textbox"], [role="button"], [role="img"]');
+      if (cs.pointerEvents === 'none' || (!hasContent && !cleanText(sib))) {
+        sib.dataset.mcbComposerDock = '1';
+      }
+    }
+  }
+
   function markBgContainers() {
-    if (cfg.bgMode === 'off') { clearBgMarkers(); return; }
+    if (cfg.bgMode === 'off') { clearBgMarkers(); clearTransientUiMarkers(); return; }
     const scrollEl = findScrollContainer();
     const pane = findChatPane(scrollEl);
     const paneRect = pane.rect;
@@ -1339,19 +1452,7 @@ export function bootLegacyRuntime(hooks = {}) {
 
     // 2) 优先识别底部输入框卡片（毛玻璃保护）及其外层透明化
     const composer = findComposer();
-    let composerCard = null;
-    if (composer) {
-      for (let cur = composer.parentElement, d = 0; cur && cur !== document.body && d < 10; cur = cur.parentElement, d++) {
-        if (cur.closest('#mcb-root, [role="dialog"]')) break;
-        const r = cur.getBoundingClientRect();
-        const cs = getComputedStyle(cur);
-        const rad = px(cs.borderTopLeftRadius);
-        const hasFrame = (Number.isFinite(rad) && rad >= 8) && (hasPaintedBgFromStyle(cs) || px(cs.borderTopWidth) > 0);
-        if (hasFrame && r.width <= paneRect.width + 4 && r.height < 420) {
-          composerCard = cur; break;
-        }
-      }
-    }
+    let composerCard = composer ? findComposerCard(composer, paneRect) : null;
     if (!composerCard) {
       const footerHost = pane.el?.parentElement || scrollEl?.parentElement || document;
       for (const footer of $$('footer', footerHost)) {
@@ -1362,16 +1463,7 @@ export function bootLegacyRuntime(hooks = {}) {
         }
       }
     }
-    if (composerCard) {
-      composerCard.dataset.mcbBgCard = '1';
-      for (let cur = composerCard.parentElement, d = 0; cur && cur !== document.body && cur !== document.documentElement && d < 12; cur = cur.parentElement, d++) {
-        if (cur.closest('#mcb-root, [role="dialog"]')) break;
-        const cr = cur.getBoundingClientRect();
-        if (cr.width >= paneRect.width - 80 || cur.hasAttribute('data-hatch-chat-column')) {
-          markClear(cur);
-        }
-      }
-    }
+    if (composerCard) markComposerDock(composerCard, pane.el, paneRect);
 
     // 3) 结构化透明：聊天滚动容器、主栏及其所有祖先与内部列包装层
     const roots = [...new Set([scrollEl, pane.el].filter(Boolean))];
@@ -1399,7 +1491,7 @@ export function bootLegacyRuntime(hooks = {}) {
     // 透明化通往消息列与 [data-hatch-chat-column] 的所有中间包装容器
     const chatScope = scrollEl || pane.el || document;
     for (const target of [...$$('[data-hatch-chat-column], [role="log"]', chatScope)]) {
-      if (target === composerCard || target.contains(composerCard) && target.getBoundingClientRect().height < 420 && target.getBoundingClientRect().width < paneRect.width - 40) continue;
+      if (target === composerCard) continue;
       markClear(target);
       for (let cur = target.parentElement, d = 0; cur && cur !== scrollEl && cur !== pane.el && cur !== document.body && d < 10; cur = cur.parentElement, d++) {
         if (cur === composerCard) break;
@@ -1414,7 +1506,7 @@ export function bootLegacyRuntime(hooks = {}) {
     if (typeof document.elementsFromPoint === 'function' && scanRect.width >= 120 && scanRect.height >= 120) {
       const seen = new Set();
       const xRatios = [0.06, 0.25, 0.5, 0.75, 0.94];
-      const yRatios = [0.06, 0.30, 0.58, 0.86];
+      const yRatios = [0.06, 0.30, 0.58, 0.86, 0.93, 0.98];
       for (const xr of xRatios) {
         const x = clamp(Math.round(scanRect.left + scanRect.width * xr), 4, Math.max(4, innerWidth - 5));
         for (const yr of yRatios) {
@@ -1498,6 +1590,7 @@ export function bootLegacyRuntime(hooks = {}) {
       bgLoadError = '';
       sampledBgImageRgb = null;
       clearBgMarkers();
+      clearTransientUiMarkers();
       applyMessageStyle();
       return;
     }
@@ -1757,6 +1850,7 @@ export function bootLegacyRuntime(hooks = {}) {
     const doc = document.documentElement;
     const t = resolveMessageStyleTokens();
     doc.classList.toggle('mcb-msg-ai-on', t.aiOn);
+    doc.classList.toggle('mcb-msg-ai-transparent', t.aiTransparent);
     doc.classList.toggle('mcb-msg-ai-fg', t.aiOn && !!t.aiFg);
     doc.classList.toggle('mcb-msg-user-on', t.userOn);
     doc.classList.toggle('mcb-msg-user-fg', t.userOn && !!t.userFg);
@@ -1818,11 +1912,15 @@ export function bootLegacyRuntime(hooks = {}) {
 
       const remembered = el.dataset.mcbNativeBubble === role;
       const cs = getComputedStyle(el);
-      const painted = remembered || hasPaintedBgFromStyle(cs);
-      if (!painted) return false;
-
       const rad = px(cs.borderTopLeftRadius);
       const hasRadius = remembered || (Number.isFinite(rad) && rad >= 8);
+      // 纯媒体气泡：AI 图片消息没有底色，只有带圆角的媒体容器，也应识别为内层气泡
+      const mediaBubble = !!el.querySelector('img, video, canvas')
+        && r.width < rowRect.width * 0.9
+        && hasRadius;
+      const painted = remembered || hasPaintedBgFromStyle(cs) || mediaBubble;
+      if (!painted) return false;
+
       if (!hasRadius && r.width > rowRect.width * 0.96) return false;
       if (!remembered && role === 'assistant' && rowTextLen > 24 && cleanText(el).length < 4 && !el.querySelector('img, svg, canvas, video')) return false;
       return true;
@@ -1834,41 +1932,215 @@ export function bootLegacyRuntime(hooks = {}) {
   }
 
   function markMessageSurfaces() {
-    for (const role of ['assistant', 'user']) {
-      for (const row of $$(`[data-message-role="${role}"]`)) {
-        if (row.closest('#mcb-root')) continue;
-        const innerBubbles = findInnerMessageBubbles(row, role);
-        const targets = innerBubbles.length ? innerBubbles : [row];
+    // 只处理最外层角色节点：嵌套的 [data-message-role] 由外层统一计算，避免父子重复标记。
+    const rows = $$('[data-message-role]').filter((row) => {
+      if (row.closest('#mcb-root')) return false;
+      const role = row.dataset.messageRole;
+      if (role !== 'assistant' && role !== 'user') return false;
+      return !row.parentElement?.closest('[data-message-role]');
+    });
 
-        // 若已定位到真正的内层气泡，务必移除外层整行上的表面标记，避免在气泡外再套一层大框
-        if (innerBubbles.length) {
-          if (row.dataset.mcbMsgSurface === role) row.removeAttribute('data-mcb-msg-surface');
-          if (row.dataset.mcbMsgPad) row.removeAttribute('data-mcb-msg-pad');
+    for (const row of rows) {
+      const role = row.dataset.messageRole;
+      const rowRect = row.getBoundingClientRect();
+      // 未布局/不可见的行不写任何标记；旧实现回退到整行会把短消息拉成通栏大框。
+      if (rowRect.width < 40 || rowRect.height < 18) continue;
+      const rowCs = getComputedStyle(row);
+      if (rowCs.display === 'none' || rowCs.visibility === 'hidden' || rowCs.opacity === '0') continue;
+
+      const innerBubbles = findInnerMessageBubbles(row, role);
+      // 「气泡 + 操作栏」布局壳不是气泡：找不到内层气泡时不要回退标记整行。
+      const targets = innerBubbles.length
+        ? innerBubbles
+        : (row.querySelector('[data-mcb-actions]') ? [] : [row]);
+      const targetSet = new Set(targets);
+
+      // 清理本行及后代上不属于当前 targets 的表面标记，避免父子同时套框。
+      for (const el of [row, ...row.querySelectorAll('[data-mcb-msg-surface], [data-mcb-msg-pad], [data-mcb-msg-inner-clear]')]) {
+        if (targetSet.has(el)) continue;
+        el.removeAttribute('data-mcb-msg-surface');
+        el.removeAttribute('data-mcb-msg-pad');
+        el.removeAttribute('data-mcb-msg-inner-clear');
+      }
+      if (!targets.length) continue;
+
+      for (const target of targets) {
+        // 目标自身及其后代的内层透明标记每轮重算，避免残留。
+        target.removeAttribute('data-mcb-msg-inner-clear');
+        for (const el of target.querySelectorAll('[data-mcb-msg-inner-clear]')) el.removeAttribute('data-mcb-msg-inner-clear');
+        target.removeAttribute('data-mcb-msg-pad');
+        if (target !== row) target.dataset.mcbNativeBubble = role;
+        target.dataset.mcbMsgSurface = role;
+        const cs = getComputedStyle(target);
+        if (px(cs.paddingLeft) < 4 && px(cs.paddingTop) < 4) {
+          target.dataset.mcbMsgPad = '1';
         }
-
-        for (const target of targets) {
-          if (target !== row) target.dataset.mcbNativeBubble = role;
-          target.dataset.mcbMsgSurface = role;
-          const cs = getComputedStyle(target);
-          if (px(cs.paddingLeft) < 4 && px(cs.paddingTop) < 4) {
-            target.dataset.mcbMsgPad = '1';
-          }
-          // 若气泡内部仍存在无边框全覆盖不透明内层包装，透明化以防遮挡毛玻璃
-          if (role === 'assistant') {
-            const tRect = target.getBoundingClientRect();
-            if (tRect.width >= 120 && tRect.height >= 36) {
-              for (const child of target.children) {
-                if (!(child instanceof Element) || child.matches('pre, code, table, blockquote, button, [role="toolbar"], [data-mcb-actions]')) continue;
-                const r = child.getBoundingClientRect();
-                const ccs = getComputedStyle(child);
-                if (r.width >= tRect.width * 0.9 && r.height >= tRect.height * 0.85 && px(ccs.borderTopWidth) === 0 && hasPaintedBgFromStyle(ccs)) {
-                  child.dataset.mcbMsgInnerClear = '1';
-                }
+        // 若气泡内部仍存在无边框全覆盖不透明内层包装，透明化以防遮挡毛玻璃
+        if (role === 'assistant') {
+          const tRect = target.getBoundingClientRect();
+          if (tRect.width >= 120 && tRect.height >= 36) {
+            for (const child of target.children) {
+              if (!(child instanceof Element) || child.matches('pre, code, table, blockquote, button, [role="toolbar"], [data-mcb-actions]')) continue;
+              const r = child.getBoundingClientRect();
+              const ccs = getComputedStyle(child);
+              if (r.width >= tRect.width * 0.9 && r.height >= tRect.height * 0.85 && px(ccs.borderTopWidth) === 0 && hasPaintedBgFromStyle(ccs)) {
+                child.dataset.mcbMsgInnerClear = '1';
               }
             }
           }
         }
       }
+    }
+  }
+
+  /* ---------------- AI 加载气泡与「回到底部」悬浮按钮 ---------------- */
+  const LOADING_SEMANTIC_SEL = '[role="status"], [aria-busy="true"], [data-typing], [data-loading], [data-streaming]';
+  const LOADING_EXCLUDE_SEL = '#mcb-root, #mcb-bg-layer, #mcb-native-embed, pre, code, table, blockquote, button, textarea, input, select, [contenteditable="true"], [role="button"], [role="textbox"], [data-mcb-code-toolbar], [data-mcb-actions]';
+  const LOADING_TEXT_RE = /^[\s.·•…,，、。!?！？:：;；\-–—]*$/;
+  const LOADING_PHRASE_RE = /^(?:loading|generating|thinking|working|please\s*wait|正在生成|正在思考|加载中|生成中|请稍候)[\s.…·•]*$/i;
+
+  function isAnimatedDot(el) {
+    const cls = typeof el.className === 'string' ? el.className : '';
+    return /(?:^|\s)animate-(?:bounce|pulse)(?:\s|$)/.test(cls);
+  }
+
+  function isDotCluster(el) {
+    const kids = [...el.children];
+    if (kids.length < 2 || kids.length > 4) return false;
+    const small = kids.filter((k) => {
+      const r = k.getBoundingClientRect();
+      return r.width > 0 && r.width <= 12 && r.height > 0 && r.height <= 12;
+    });
+    if (small.length < 2) return false;
+    return small.length === kids.length || isAnimatedDot(el) || kids.some(isAnimatedDot);
+  }
+
+  function findDotCluster(root) {
+    for (const el of [root, ...$$('span, div, i, b, em', root)]) {
+      if (isDotCluster(el)) return el;
+    }
+    return null;
+  }
+
+  function hasLoadingFrame(el) {
+    const cs = getComputedStyle(el);
+    const rad = px(cs.borderTopLeftRadius);
+    return hasPaintedBgFromStyle(cs) || px(cs.borderTopWidth) > 0 || (Number.isFinite(rad) && rad >= 8);
+  }
+
+  function pickLoadingCapsule(seed, boundary) {
+    // 从圆点/文字节点向上取最近的已绘制或圆角包装；无包装时退回 seed 本身
+    for (let cur = seed; cur && cur !== boundary; cur = cur.parentElement) {
+      const r = cur.getBoundingClientRect();
+      if (r.width < 8 || r.width > 220 || r.height < 8 || r.height > 64) break;
+      if (hasLoadingFrame(cur)) return cur;
+    }
+    const r = seed.getBoundingClientRect();
+    if (r.width >= 8 && r.width <= 220 && r.height >= 8 && r.height <= 64) return seed;
+    return null;
+  }
+
+  function findLoadingCapsule(root) {
+    const cluster = findDotCluster(root);
+    if (cluster) return pickLoadingCapsule(cluster, root.parentElement);
+    // 语义状态节点没有圆点时，取内部最内层的小尺寸元素，再向上找胶囊
+    const fitting = [root, ...$$('div, span, section, article', root)].filter((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.width < 8 || r.width > 220 || r.height < 8 || r.height > 64) return false;
+      if (!isVisible(el)) return false;
+      if (el.querySelector('p, img, video, canvas, pre, table, blockquote, button, input, textarea, select, [contenteditable="true"], [role="button"], [role="textbox"]')) return false;
+      return true;
+    });
+    if (!fitting.length) return null;
+    const innermost = fitting.filter((el) => !fitting.some((o) => o !== el && el.contains(o)));
+    const seed = innermost[innermost.length - 1];
+    return seed ? pickLoadingCapsule(seed, root.parentElement) : null;
+  }
+
+  function markLoadingBubbles() {
+    for (const el of $$('[data-mcb-loading-bubble]')) el.removeAttribute('data-mcb-loading-bubble');
+    const scope = $('#hatch-chat-scroll') || $('[role="log"]');
+    if (!scope) return;
+    const roots = new Set();
+
+    // 1) 语义优先：role=status / aria-busy / data-typing|loading|streaming
+    for (const el of $$(LOADING_SEMANTIC_SEL, scope)) {
+      if (el === scope) continue;
+      if (el.closest(LOADING_EXCLUDE_SEL)) continue;
+      if (!isVisible(el)) continue;
+      const text = cleanText(el);
+      if (text && !LOADING_TEXT_RE.test(text) && !LOADING_PHRASE_RE.test(text)) continue;
+      roots.add(el);
+    }
+
+    // 2) 几何/结构兜底：只扫描最近几行，避免历史消息全量开销
+    const log = scope.matches('[role="log"]') ? scope : ($('[role="log"]', scope) || scope);
+    const rowPool = $$('[data-message-item]', scope);
+    const directRows = [...log.children].filter((el) => el instanceof Element && !el.querySelector('[data-message-item]'));
+    const rows = [...new Set([...rowPool.slice(-4), ...directRows.slice(-4)])];
+    for (const row of rows) {
+      const rowRect = row.getBoundingClientRect();
+      for (const el of $$('div, span', row)) {
+        if (el.closest(LOADING_EXCLUDE_SEL)) continue;
+        if (el.childElementCount < 2 || el.childElementCount > 4) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width < 8 || r.width > 220 || r.height < 8 || r.height > 64) continue;
+        if (r.left > rowRect.left + Math.min(160, rowRect.width * 0.35)) continue;
+        const text = cleanText(el);
+        if (text && !LOADING_TEXT_RE.test(text) && !LOADING_PHRASE_RE.test(text)) continue;
+        if (!isDotCluster(el)) continue;
+        roots.add(el);
+      }
+    }
+
+    for (const root of roots) {
+      const capsule = findLoadingCapsule(root);
+      if (!capsule || capsule === document.body || capsule === document.documentElement) continue;
+      if (capsule.closest('[data-mcb-msg-surface]')) continue;
+      if (capsule.querySelector('p, img, video, canvas, pre, table, blockquote, [data-mcb-msg-surface], [data-message-role], button, input, textarea, select, [contenteditable="true"], [role="button"], [role="textbox"]')) continue;
+      capsule.dataset.mcbLoadingBubble = '1';
+    }
+  }
+
+  function hasDownwardIcon(el) {
+    const svg = el.querySelector('svg');
+    if (!svg) return false;
+    const hint = [
+      el.getAttribute('aria-label'), el.title, el.className,
+      svg.getAttribute('class'), svg.getAttribute('aria-label'),
+      svg.querySelector('title')?.textContent,
+      ...[...svg.querySelectorAll('path, polyline, line')].map((n) => `${n.getAttribute('class') || ''} ${n.getAttribute('d') || ''} ${n.getAttribute('points') || ''}`),
+    ].filter(Boolean).join(' ');
+    return /down|arrow|chevron|bottom|向下|底部/i.test(hint);
+  }
+
+  function markFloatingChatControls() {
+    for (const el of $$('[data-mcb-scroll-bottom]')) el.removeAttribute('data-mcb-scroll-bottom');
+    const scope = $('#hatch-chat-scroll') || $('[role="log"]');
+    const composer = findComposer();
+    if (!scope || !composer) return;
+    const pane = findChatPane(scope);
+    const composerCard = findComposerCard(composer, pane.rect);
+    const anchorRect = (composerCard || composer).getBoundingClientRect();
+    if (anchorRect.width < 40 || anchorRect.height < 10) return;
+    const labelRe = /查看更多|跳到底部|回到底部|新消息|scroll\s*to\s*bottom|jump\s*to\s*bottom/i;
+    for (const el of $$('button, [role="button"], a', document)) {
+      if (el.closest('#mcb-root, #mcb-bg-layer, #mcb-native-embed, [role="dialog"], [role="alertdialog"], [aria-modal="true"], aside, nav, header')) continue;
+      if (el.closest('[data-mcb-bg-card], [data-mcb-code-toolbar], [data-mcb-actions], [data-message-item], pre, code')) continue;
+      if (!isVisible(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 18 || r.height < 18 || r.width > 220 || r.height > 72) continue;
+      const label = `${cleanText(el)} ${el.getAttribute('aria-label') || ''} ${el.title || ''} ${el.querySelector('[aria-label]')?.getAttribute('aria-label') || ''}`.trim();
+      const semantic = labelRe.test(label);
+      const gap = anchorRect.top - r.bottom;
+      const centerX = (r.left + r.right) / 2;
+      const centered = Math.abs(centerX - (pane.rect.left + pane.rect.width / 2)) <= pane.rect.width * 0.22;
+      const rightAligned = pane.rect.right - r.right <= 140 && r.left >= pane.rect.left + pane.rect.width * 0.45;
+      const rad = px(getComputedStyle(el).borderTopLeftRadius);
+      const capsule = Number.isFinite(rad) && rad >= 8;
+      const geometric = gap >= 8 && gap <= 160 && (centered || rightAligned) && capsule && hasDownwardIcon(el);
+      if (!semantic && !geometric) continue;
+      el.dataset.mcbScrollBottom = '1';
     }
   }
 
@@ -2563,9 +2835,9 @@ export function bootLegacyRuntime(hooks = {}) {
           </div>
 
           <div class="mcb-col">
-            <label>一键风格预设</label>
+            <label>气泡质感（保留当前主题配色）</label>
             <div class="mcb-msg-grid" id="mcb-msg-presets">
-              ${MSG_PRESETS.map((p) => `<button class="mcb-msg-preset" type="button" data-msg-preset="${p.id}" title="${p.desc}"><b>${p.label}</b><small>${p.desc.slice(0, 10)}</small></button>`).join('')}
+              ${MSG_PRESETS.map((p) => `<button class="mcb-msg-preset" type="button" data-msg-preset="${p.id}" title="${p.desc}"><b>${p.label}</b><small>${p.desc}</small></button>`).join('')}
             </div>
           </div>
 
@@ -2760,6 +3032,7 @@ export function bootLegacyRuntime(hooks = {}) {
       || (cfg.phycat && !doc.classList.contains('mcb-phycat'));
     if (classesWiped) {
       doc.classList.toggle('mcb-dark', dark);
+      hooks.onThemeToneChange?.(dark);
       applyAppearance();
       updateBgPreview?.();
       updateMsgPreview?.();
@@ -2768,6 +3041,7 @@ export function bootLegacyRuntime(hooks = {}) {
     if (prev !== dark) {
       // 页面主题观察器也监听 class，避免对相同状态反复写回。
       doc.classList.toggle('mcb-dark', dark);
+      hooks.onThemeToneChange?.(dark);
       applyPhycatTheme();
       if (cfg.bgMode !== 'off') {
         bgScrimEl.style.backgroundColor = resolveScrimColor();
@@ -2813,6 +3087,7 @@ export function bootLegacyRuntime(hooks = {}) {
         clearedContainers: $$('[data-mcb-bg-clear]').length,
         clearedPseudos: $$('[data-mcb-bg-clear-pseudo]').length,
         glassCards: $$('[data-mcb-bg-card]').length,
+        composerDock: $$('[data-mcb-composer-dock]').length,
         layerRect: { left: Math.round(bgRect.left), w: Math.round(bgRect.width), h: Math.round(bgRect.height) },
         paneRect: { left: Math.round(paneRect.left), w: Math.round(paneRect.width), h: Math.round(paneRect.height) },
         opaqueBlockers: cfg.bgMode !== 'off' ? probeOpaqueBlockers() : [],
@@ -3256,8 +3531,7 @@ export function bootLegacyRuntime(hooks = {}) {
   $$('#mcb-msg-presets .mcb-msg-preset', root).forEach((b) => b.addEventListener('click', () => {
     const p = MSG_PRESETS.find((x) => x.id === b.dataset.msgPreset);
     if (!p) return;
-    cfg.msgPreset = p.id;
-    Object.assign(cfg, p.patch);
+    applyMaterialOverlay(cfg, p.id);
     commit();
   }));
   $$('#mcb-msg-ai-mode button', root).forEach((b) => b.addEventListener('click', () => {
@@ -3441,8 +3715,39 @@ export function bootLegacyRuntime(hooks = {}) {
 
   /* ---------------- hover 操作栏定位 ---------------- */
   const ACTION_LABEL = /react|reaction|reply|more|表情|回复|更多/i;
+  // 操作栏容器只允许包裹按钮；出现任一消息内容节点即说明已越过操作栏。
+  const ACTION_CONTENT_SEL = 'p, img, video, canvas, pre, table, blockquote, [data-message-role], [data-mcb-msg-surface], [data-mcb-native-bubble]';
+
+  function clearActionBarMarkers(scope = document) {
+    for (const el of $$('[data-mcb-actions]', scope)) el.removeAttribute('data-mcb-actions');
+    for (const el of $$('[data-mcb-actions-mode]', scope)) el.removeAttribute('data-mcb-actions-mode');
+    for (const el of $$('[data-mcb-actions-parent]', scope)) el.removeAttribute('data-mcb-actions-parent');
+    for (const el of $$('[data-mcb-action-done]', scope)) el.removeAttribute('data-mcb-action-done');
+  }
+
+  function isPureActionWrapper(el, row) {
+    if (!el || el === row) return false;
+    if (el.matches(ACTION_CONTENT_SEL) || el.querySelector(ACTION_CONTENT_SEL)) return false;
+    // 文本长度只作次要条件：结构上已无正文节点时，长文本同样说明这层是消息内容而非包装。
+    if (cleanText(el).length >= 30) return false;
+    // 几何兜底只对已布局元素生效，避免 happy-dom / display:none 下 rect 全 0 时误判。
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && (r.width > 360 || r.height > 72)) return false;
+    return true;
+  }
+
   function markActionBars(targetRow = null) {
-    if (!cfg.bubbles) return;
+    if (!cfg.bubbles) { clearActionBarMarkers(); return; }
+    // 历史版本会把短消息/纯图消息的整行误标为操作栏，全量扫描时先消毒并让对应行重算。
+    if (!targetRow) {
+      for (const el of $$('[data-mcb-actions]')) {
+        if (!el.querySelector('p, img, video, pre, table, blockquote')) continue;
+        el.removeAttribute('data-mcb-actions');
+        el.removeAttribute('data-mcb-actions-mode');
+        el.removeAttribute('data-mcb-actions-parent');
+        el.closest('[data-message-item]')?.removeAttribute('data-mcb-action-done');
+      }
+    }
     const rows = targetRow ? [targetRow] : $$('#hatch-chat-scroll [data-message-item]');
     for (const row of rows) {
       if (!targetRow && row.dataset.mcbActionDone === '1') continue;
@@ -3459,7 +3764,12 @@ export function bootLegacyRuntime(hooks = {}) {
       const containers = new Set();
       for (const btn of buttons) {
         let cur = btn.parentElement, top = null;
-        while (cur && cur !== row && !cur.querySelector('pre') && cleanText(cur).length < 30) { top = cur; cur = cur.parentElement; }
+        // 逐层向上收敛：一旦出现消息内容或到达行根节点就停止，最外层纯包装才是操作栏。
+        while (cur && cur !== row) {
+          if (!isPureActionWrapper(cur, row)) break;
+          top = cur;
+          cur = cur.parentElement;
+        }
         if (top) containers.add(top);
       }
       if (containers.size) row.dataset.mcbActionDone = '1';
@@ -3499,12 +3809,19 @@ export function bootLegacyRuntime(hooks = {}) {
     safeRun('markBgContainers', markBgContainers);
     safeRun('markActionBars', markActionBars);
     safeRun('markMessageSurfaces', markMessageSurfaces);
+    safeRun('markLoadingBubbles', markLoadingBubbles);
+    safeRun('markFloatingChatControls', markFloatingChatControls);
     safeRun('enhancePhycatContent', enhancePhycatContent);
     safeRun('featureRefresh', () => hooks.onRefresh?.(getChat));
   }
   const refreshDebounced = debounce(refresh, 750);
   const refreshFast = debounce(refresh, 240);
   const bgRescanDebounced = debounce(() => { if (cfg.bgMode !== 'off') safeRun('markBgContainers', markBgContainers); }, 280);
+  // 流式输出期间只做轻量状态扫描，避免每个 token 都触发全量 refresh
+  const uiScanDebounced = debounce(() => {
+    safeRun('markLoadingBubbles', markLoadingBubbles);
+    safeRun('markFloatingChatControls', markFloatingChatControls);
+  }, 80);
 
   let lastHref = location.href;
   function checkRouteChange() {
@@ -3528,6 +3845,13 @@ export function bootLegacyRuntime(hooks = {}) {
         if (m.addedNodes.length && [...m.addedNodes].every((n) =>
           n instanceof Element && (n.classList.contains('mcb-callout-title') || n.dataset?.mcbGen === '1' || n.dataset?.mcbCalloutSrc === '1' || n.dataset?.mcbMarkDelim === '1')
         )) return false;
+        const mayHaveLoading = (m.addedNodes.length && [...m.addedNodes].some((n) =>
+          n instanceof Element && (
+            n.matches?.(LOADING_SEMANTIC_SEL) || n.matches?.('[data-message-item], [role="log"]')
+            || n.querySelector?.(`${LOADING_SEMANTIC_SEL}, [data-message-item]`)
+          )
+        )) || !!t.closest('[role="status"], [aria-busy="true"], [data-typing], [data-loading]');
+        if (mayHaveLoading) uiScanDebounced();
         return true;
       }
       if (cfg.bgMode !== 'off' && m.addedNodes.length && !t.closest('[data-message-item]')) {
@@ -3542,6 +3866,7 @@ export function bootLegacyRuntime(hooks = {}) {
   }).observe(document.documentElement, { childList: true, subtree: true });
 
   new MutationObserver(() => safeRun('syncTheme', syncTheme)).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => safeRun('syncTheme', syncTheme));
 
   addEventListener('resize', refreshDebounced);
   addEventListener('popstate', checkRouteChange);

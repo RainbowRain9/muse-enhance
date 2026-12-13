@@ -10,13 +10,20 @@
   --tl-wash: color-mix(in srgb, var(--tl-tint) 11%, transparent);
   --tl-strong: color-mix(in srgb, var(--tl-tint) 60%, var(--tl-ink));
   --tl-line: color-mix(in srgb, var(--tl-ink) 10%, transparent);
+  /* 层级只负责压过 Muse 顶栏与设置抽屉；全屏灯箱不靠降 z-index 躲避（降下来会被顶栏/弹层盖住），
+     而由 index.ts 的 isBlockingOverlayOpen() 检测到阻塞浮层后整体隐藏。 */
+  --mcb-z-timeline: 2147482999;
   position: fixed;
   transform: translateY(-50%);
-  z-index: 2147482999;
+  z-index: var(--mcb-z-timeline);
   width: var(--tl-rail);
   direction: ltr;
   color: var(--tl-ink);
-  font: 400 13px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-weight: 400;
+  font-size: 13px;
+  line-height: 1.5;
+  /* 跟随自定义正文字体：--mcb-font-body 由设置写在 <html> 上，未设置时回落到系统字体。 */
+  font-family: var(--mcb-font-body, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif);
   letter-spacing: .01em;
 }
 html.mcb-phycat #mcb-timeline { --tl-tint: var(--phycat-primary, var(--mcb-accent)); }

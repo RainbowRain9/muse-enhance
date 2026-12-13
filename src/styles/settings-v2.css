@@ -15,6 +15,11 @@
   --mcb-hover: rgba(20, 24, 32, 0.06);
   --mcb-input-bg: rgba(15, 23, 42, 0.045);
 
+  /* 入口按钮层级：保持既有置顶值，不靠降级避让灯箱/原生全屏；
+     遮挡时由 entry-trigger 的 overlay 检测直接隐藏按钮。
+     #mcb-backdrop (2147483001) 与 #mcb-settings (2147483002) 仍在其上。 */
+  --mcb-z-trigger: 2147483000;
+
   --v2-bg: #ffffff;
   --v2-card-bg: #f4f5f7;
   --v2-card-elev: #ffffff;
@@ -34,7 +39,13 @@
 
   color-scheme: light;
   color: var(--v2-fg);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: var(--mcb-font-body, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif);
+}
+
+/* 表单控件默认走 UA 系统字体，不会继承；显式继承以跟随自定义正文字体。 */
+#mcb-root.mcb-v2 :is(button, input, select, textarea),
+#mcb-native-embed :is(button, input, select, textarea) {
+  font-family: inherit;
 }
 
 #mcb-root.mcb-v2.mcb-dark,
@@ -193,7 +204,7 @@ html.mcb-dark .mcb-native-nav-btn.is-active svg {
 /* ---------------- 可选主界面快捷入口（默认关闭，不占界面） ---------------- */
 #mcb-root.mcb-v2 .mcb-trigger {
   position: fixed;
-  z-index: 2147483000;
+  z-index: var(--mcb-z-trigger, 2147483000);
   appearance: none;
   border: 0;
   cursor: pointer;
@@ -723,6 +734,103 @@ html.mcb-dark .mcb-native-nav-btn.is-active svg {
 
 /* ---------------- v0.14 主题预设包 ---------------- */
 #mcb-settings .mcb-theme-bundles { padding: 4px 0 2px; }
+#mcb-settings .mcb-theme-mode-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 2px 2px 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--v2-divider);
+}
+#mcb-settings .mcb-theme-mode-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+#mcb-settings .mcb-theme-mode-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--v2-fg);
+}
+#mcb-settings .mcb-theme-mode-hint {
+  font-size: 11px;
+  color: var(--v2-muted);
+}
+#mcb-settings #mcb-theme-mode-seg {
+  flex: 0 0 auto;
+}
+#mcb-settings #mcb-theme-mode-seg button {
+  min-height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--v2-muted);
+}
+#mcb-settings #mcb-theme-mode-seg button.mcb-seg-on {
+  background: var(--v2-card-elev);
+  color: var(--v2-active-fg);
+  font-weight: 600;
+  box-shadow: 0 1px 4px var(--v2-border);
+}
+#mcb-settings .mcb-v2-theme-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 11px;
+  background: var(--v2-active-bg);
+  border: 1px solid color-mix(in srgb, var(--v2-active-ring) 26%, transparent);
+  color: var(--v2-active-fg);
+  font-size: 12px;
+  line-height: 1.4;
+}
+#mcb-settings .mcb-v2-theme-banner-btn {
+  appearance: none;
+  border: 1px solid color-mix(in srgb, var(--v2-active-ring) 38%, transparent);
+  background: var(--v2-card-elev);
+  color: var(--v2-active-fg);
+  padding: 3px 9px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 550;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color .14s ease, border-color .14s ease;
+}
+#mcb-settings .mcb-v2-theme-banner-btn:hover {
+  border-color: var(--v2-active-ring);
+}
+#mcb-settings .mcb-msg-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+}
+#mcb-settings .mcb-msg-preset {
+  padding: 9px 11px !important;
+  border-radius: 11px !important;
+  background: var(--v2-card-elev) !important;
+  border: 1px solid var(--v2-border) !important;
+}
+#mcb-settings .mcb-msg-preset.mcb-msg-on {
+  border-color: var(--v2-active-ring) !important;
+  background: var(--v2-active-bg) !important;
+  box-shadow: 0 0 0 1px var(--v2-active-ring) !important;
+}
+#mcb-settings .mcb-msg-preset b {
+  font-size: 12.5px !important;
+  color: var(--v2-fg) !important;
+}
+#mcb-settings .mcb-msg-preset small {
+  font-size: 11px !important;
+  color: var(--v2-muted) !important;
+  line-height: 1.4 !important;
+}
 #mcb-settings .mcb-theme-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(164px, 1fr));

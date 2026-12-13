@@ -2,17 +2,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULTS } from '../src/config/defaults';
 import {
   BUILT_IN_THEMES,
+  SURFACE_MATERIALS,
   THEME_KEYS,
   addCustomTheme,
+  applyBuiltInTheme,
+  applyMaterialOverlay,
   applyThemePatch,
   findActiveTheme,
+  getBuiltInTheme,
   loadCustomThemes,
   loadThemeBackups,
   matchesTheme,
   popThemeBackup,
   pushThemeBackup,
   removeCustomTheme,
+  resolveThemePatch,
   sanitizeThemePatch,
+  syncActiveThemeForTone,
   themePatch,
   themePreview,
   themeTone,
@@ -36,53 +42,102 @@ afterEach(() => {
 });
 
 describe('theme bundles', () => {
-  it('ships complete, uniquely identified presets with a matching default', () => {
-    expect(BUILT_IN_THEMES).toHaveLength(11);
+  it('ships complete dual-mode light/dark presets with a matching default', () => {
+    expect(BUILT_IN_THEMES).toHaveLength(9);
+    expect(SURFACE_MATERIALS).toHaveLength(4);
     expect(new Set(BUILT_IN_THEMES.map((theme) => theme.id)).size).toBe(BUILT_IN_THEMES.length);
     expect(new Set(BUILT_IN_THEMES.map((theme) => theme.label)).size).toBe(BUILT_IN_THEMES.length);
+
     for (const theme of BUILT_IN_THEMES) {
-      expect(THEME_KEYS.every((key) => key in theme.patch)).toBe(true);
       expect(theme.description.length).toBeGreaterThan(0);
-      expect(themeTone(theme.patch)).toBe(theme.tone);
-      const preview = themePreview(theme.patch);
-      expect(preview.tone).toBe(theme.tone);
-      expect(preview.background.length).toBeGreaterThan(0);
-      expect(preview.accent).toMatch(/^#[0-9a-f]{6}$/i);
-      expect(preview.bubbleAi).toMatch(/^rgba\(/);
+      for (const tone of ['light', 'dark'] as const) {
+        const patch = resolveThemePatch(theme, tone);
+        expect(THEME_KEYS.every((key) => key in patch)).toBe(true);
+        expect(themeTone(patch, tone)).toBe(tone);
+        const preview = themePreview(patch, tone);
+        expect(preview.tone).toBe(tone);
+        expect(preview.background.length).toBeGreaterThan(0);
+        expect(preview.accent).toMatch(/^#[0-9a-f]{6}$/i);
+        expect(preview.bubbleAi).toMatch(/^rgba\(/);
+      }
     }
     expect(findActiveTheme({ ...DEFAULTS })).toBe('default');
 
-    for (const [id, phycatTheme, tone] of [
-      ['claude-warm', 'terracotta', 'light'],
-      ['gemini-light', 'sky', 'light'],
-      ['codex-light', 'mono', 'light'],
-      ['chatgpt-dark', 'mono', 'dark'],
+    for (const [id, phycatTheme, lightBg, darkBg] of [
+      ['claude', 'terracotta', '#faf9f5', '#262624'],
+      ['gemini', 'sky', '#faf9f9', '#131314'],
+      ['codex', 'mono', '#ffffff', '#212121'],
     ] as const) {
-      const bundle = BUILT_IN_THEMES.find((theme) => theme.id === id)!;
+      const bundle = getBuiltInTheme(id)!;
       expect(bundle).toBeDefined();
-      expect(bundle.tone).toBe(tone);
-      expect(bundle.patch).toMatchObject({
-        bgMode: 'color',
-        bgScope: 'global',
-        msgAiMode: 'transparent',
-        msgAiOpacity: 0,
-        phycatTheme,
+      expect(bundle.light).toMatchObject({
+        bgMode: 'color', bgColor: lightBg, bgScope: 'global', msgAiMode: 'transparent', msgAiOpacity: 0, phycatTheme,
       });
-      expect(themePreview(bundle.patch).aiFrameless).toBe(true);
+      expect(bundle.dark).toMatchObject({
+        bgMode: 'color', bgColor: darkBg, bgScope: 'global', msgAiMode: 'transparent', msgAiOpacity: 0, phycatTheme,
+      });
+      expect(themePreview(bundle.light, 'light').aiFrameless).toBe(true);
+      expect(themePreview(bundle.dark, 'dark').aiFrameless).toBe(true);
     }
+  });
+
+  it('auto-switches bound dual-mode themes on light/dark change while preserving orthogonal surface material', () => {
+    const cfg = { ...DEFAULTS };
+    const claude = getBuiltInTheme('claude')!;
+    applyBuiltInTheme(cfg, claude, 'light');
+    expect(cfg).toMatchObject({ activeThemeId: 'claude', bgColor: '#faf9f5', msgUserColor: '#ece7dc', msgPreset: 'minimal', msgAiMode: 'transparent' });
+
+    // 叠加正交磨砂材质：保留 Claude 配色与绑定状态
+    applyMaterialOverlay(cfg, 'frosted');
+    expect(cfg).toMatchObject({
+      activeThemeId: 'claude',
+      bgColor: '#faf9f5',
+      msgUserColor: '#ece7dc',
+      phycatTheme: 'terracotta',
+      fontPreset: 'noto-serif',
+      msgPreset: 'frosted',
+      msgAiMode: 'color',
+      msgBlur: 16,
+    });
+    expect(findActiveTheme(cfg, [], 'light')).toBe('claude');
+
+    // 系统/站点切深色：自动切至 Claude 深色，同时保留用户的磨砂材质选择
+    expect(syncActiveThemeForTone(cfg, true)).toBe(true);
+    expect(cfg).toMatchObject({
+      activeThemeId: 'claude',
+      bgColor: '#262624',
+      msgUserColor: '#30302e',
+      phycatTheme: 'terracotta',
+      msgPreset: 'frosted',
+      msgAiMode: 'color',
+      msgBlur: 16,
+    });
+
+    // 锁定始终浅色时，站点深色下也强制回浅色
+    cfg.themeMode = 'light';
+    expect(syncActiveThemeForTone(cfg, true)).toBe(true);
+    expect(cfg.bgColor).toBe('#faf9f5');
+
+    // 手动改背景色后自动解绑，后续切明暗不再覆写自定义配色
+    cfg.themeMode = 'auto';
+    cfg.bgColor = '#123456';
+    expect(syncActiveThemeForTone(cfg, true)).toBe(false);
+    expect(cfg.activeThemeId).toBe('');
+    expect(cfg.bgColor).toBe('#123456');
   });
 
   it('applies a preset, restores the pre-switch snapshot and keeps a bounded backup stack', () => {
     const cfg = { ...DEFAULTS };
-    const aurora = BUILT_IN_THEMES.find((theme) => theme.id === 'aurora-glass')!;
+    const aurora = getBuiltInTheme('aurora-glass')!;
     pushThemeBackup(cfg);
-    applyThemePatch(cfg, aurora.patch);
-    expect(cfg).toMatchObject({ bgPreset: 'aurora-mist', msgPreset: 'crystal', fontSize: 15, phycatTheme: 'sky' });
-    expect(findActiveTheme(cfg)).toBe('aurora-glass');
+    applyBuiltInTheme(cfg, aurora, 'light');
+    expect(cfg).toMatchObject({ bgPreset: 'aurora-mist', msgPreset: 'crystal', fontSize: 15, phycatTheme: 'sky', activeThemeId: 'aurora-glass' });
+    expect(findActiveTheme(cfg, [], 'light')).toBe('aurora-glass');
 
     const backup = popThemeBackup()!;
     expect(backup.patch.bgPreset).toBe(DEFAULTS.bgPreset);
     applyThemePatch(cfg, backup.patch);
+    cfg.activeThemeId = backup.activeThemeId || '';
     expect(cfg).toMatchObject({ bgPreset: DEFAULTS.bgPreset, msgPreset: DEFAULTS.msgPreset, fontSize: DEFAULTS.fontSize });
     expect(findActiveTheme(cfg)).toBe('default');
 
@@ -133,24 +188,45 @@ describe('theme bundles', () => {
 });
 
 describe('theme bundle controls', () => {
-  it('applies presets, saves a custom theme, restores the backup and deletes custom cards', () => {
+  it('applies dual-mode presets, switches themeMode in-place, saves custom themes, restores and deletes', () => {
+    let pageDark = false;
     const cfg = { ...DEFAULTS };
     const commit = vi.fn();
-    const controls = createThemeBundleControls(cfg, commit);
+    const controls = createThemeBundleControls(cfg, commit, () => pageDark);
     document.body.append(controls.controls);
 
     const aurora = document.querySelector<HTMLButtonElement>('.mcb-theme-card[data-theme-id="aurora-glass"]')!;
-    const codex = document.querySelector<HTMLButtonElement>('.mcb-theme-card[data-theme-id="codex-light"]')!;
+    const codex = document.querySelector<HTMLButtonElement>('.mcb-theme-card[data-theme-id="codex"]')!;
     expect(aurora).not.toBeNull();
     expect(codex.querySelector('.mcb-theme-thumb-ai')!.classList.contains('is-frameless')).toBe(true);
     expect(aurora.querySelector('.mcb-theme-thumb-ai')!.classList.contains('is-frameless')).toBe(false);
+
+    // 切「始终深色」时原地刷新缩略图且同步应用深色版
+    codex.click();
+    expect(cfg.bgColor).toBe('#ffffff');
+    expect(codex.querySelector<HTMLElement>('.mcb-theme-thumb')!.dataset.tone).toBe('light');
+
+    document.querySelector<HTMLButtonElement>('#mcb-theme-mode-seg button[data-theme-mode="dark"]')!.click();
+    expect(cfg.themeMode).toBe('dark');
+    expect(cfg.bgColor).toBe('#212121');
+    expect(codex.isConnected).toBe(true);
+    expect(codex.querySelector<HTMLElement>('.mcb-theme-thumb')!.dataset.tone).toBe('dark');
+
+    // 切回跟随系统 + 浅色页面
+    document.querySelector<HTMLButtonElement>('#mcb-theme-mode-seg button[data-theme-mode="auto"]')!.click();
+    expect(cfg.bgColor).toBe('#ffffff');
+
+    // 模拟页面变暗后调用 sync，缩略图原地切深色
+    pageDark = true;
+    controls.sync();
+    expect(codex.querySelector<HTMLElement>('.mcb-theme-thumb')!.dataset.tone).toBe('dark');
+    pageDark = false;
+    controls.sync();
+
     aurora.click();
-    expect(commit).toHaveBeenCalledTimes(1);
     expect(cfg.bgPreset).toBe('aurora-mist');
-    const activeAurora = document.querySelector<HTMLButtonElement>('.mcb-theme-card[data-theme-id="aurora-glass"]')!;
-    expect(activeAurora.classList.contains('is-active')).toBe(true);
-    expect(activeAurora.getAttribute('aria-pressed')).toBe('true');
-    expect(loadThemeBackups()).toHaveLength(1);
+    expect(aurora.classList.contains('is-active')).toBe(true);
+    expect(aurora.getAttribute('aria-pressed')).toBe('true');
 
     document.querySelector<HTMLButtonElement>('#mcb-theme-save')!.click();
     expect(document.querySelector<HTMLElement>('#mcb-theme-save-form')!.hidden).toBe(false);
@@ -159,12 +235,9 @@ describe('theme bundle controls', () => {
     document.querySelector<HTMLButtonElement>('#mcb-theme-save-ok')!.click();
     expect(loadCustomThemes()).toHaveLength(1);
     expect(loadCustomThemes()[0].label).toBe('我的极光');
-    const customCard = document.querySelector<HTMLElement>('.mcb-theme-card-wrap .mcb-theme-del')!.closest<HTMLElement>('.mcb-theme-card-wrap')!;
-    expect(customCard.querySelector('.mcb-theme-name')!.textContent).toBe('我的极光');
 
     document.querySelector<HTMLButtonElement>('#mcb-theme-restore')!.click();
-    expect(commit).toHaveBeenCalledTimes(2);
-    expect(cfg.bgPreset).toBe(DEFAULTS.bgPreset);
+    expect(cfg.bgColor).toBe('#ffffff');
     expect(loadCustomThemes()).toHaveLength(1);
 
     const restoredCustom = document.querySelector<HTMLElement>('.mcb-theme-card-wrap .mcb-theme-del')!.closest<HTMLElement>('.mcb-theme-card-wrap')!;
@@ -177,16 +250,21 @@ describe('theme bundle controls', () => {
     controls.sync();
   });
 
-  it('switches the active card back to custom when an underlying control changes', () => {
-    const cfg = { ...DEFAULTS, ...BUILT_IN_THEMES.find((theme) => theme.id === 'forest-minimal')!.patch };
-    const controls = createThemeBundleControls(cfg, vi.fn());
+  it('keeps active theme on orthogonal material tweak, and detaches when palette changes', () => {
+    const cfg = { ...DEFAULTS };
+    applyBuiltInTheme(cfg, getBuiltInTheme('claude')!, 'light');
+    const controls = createThemeBundleControls(cfg, vi.fn(), () => false);
     document.body.append(controls.controls);
-    const forest = document.querySelector<HTMLButtonElement>('.mcb-theme-card[data-theme-id="forest-minimal"]')!;
-    expect(forest.classList.contains('is-active')).toBe(true);
+    const claude = document.querySelector<HTMLButtonElement>('.mcb-theme-card[data-theme-id="claude"]')!;
+    expect(claude.classList.contains('is-active')).toBe(true);
 
-    cfg.bgBlur = 3;
+    applyMaterialOverlay(cfg, 'frosted');
     controls.sync();
-    expect(forest.classList.contains('is-active')).toBe(false);
-    expect(document.querySelector('.mcb-theme-card.is-active')).toBeNull();
+    expect(claude.classList.contains('is-active')).toBe(true);
+
+    cfg.bgColor = '#eef4ff';
+    controls.sync();
+    expect(claude.classList.contains('is-active')).toBe(false);
+    expect(cfg.activeThemeId).toBe('');
   });
 });

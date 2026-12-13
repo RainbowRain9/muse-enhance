@@ -36,7 +36,10 @@ html.mcb-dark :is(.mcb-code-bar, [data-mcb-code-toolbar], pre[data-mcb-code]) {
   border-radius: 12px 12px 0 0;
   background: var(--mcb-code-head);
   color: var(--mcb-code-ink);
-  font: 500 12px/1.4 system-ui, sans-serif;
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 1.4;
+  font-family: var(--mcb-font-body, system-ui, sans-serif);
   direction: ltr;
   user-select: none;
 }

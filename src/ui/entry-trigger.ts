@@ -1,4 +1,5 @@
 import { normalizeEntryMode } from '../config/defaults';
+import { isBlockingOverlayOpen, isElementOccluded } from '../core/overlay';
 import type { EntryMode } from '../types/config';
 
 export { normalizeEntryMode };
@@ -7,6 +8,8 @@ export interface TopbarAnchorResult {
   right: number;
   top: number;
   height: number;
+  /** 命中的原生通话按钮，供遮挡检测使用。 */
+  element: HTMLElement;
 }
 
 const SPARKLES_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -30,7 +33,7 @@ export function findTopbarCallAnchor(doc: Document = document, win: Window = win
   const vw = win.innerWidth;
   if (vw < 640) return null;
 
-  const buttons = [...doc.querySelectorAll('button')].filter((el) => {
+  const buttons = [...doc.querySelectorAll<HTMLButtonElement>('button')].filter((el) => {
     if (el.closest('#mcb-root, #mcb-native-embed, [role="dialog"], [aria-modal="true"], dialog, [data-message-item]')) return false;
     if (!isElementVisible(el)) return false;
     const r = el.getBoundingClientRect();
@@ -47,6 +50,7 @@ export function findTopbarCallAnchor(doc: Document = document, win: Window = win
     right: Math.max(12, Math.round(vw - r.left + 8)),
     top: Math.round(r.top),
     height: Math.round(r.height),
+    element: buttons[0],
   };
 }
 
@@ -107,6 +111,14 @@ export class EntryTriggerController {
   update(): void {
     const mode = normalizeEntryMode(this.opts.getMode());
 
+    // 灯箱 / 原生全屏等阻塞浮层打开时让出入口，不穿透在浮层之上。
+    // activeTarget 保持当前模式，浮层关闭后的下一次 update 会恢复按钮。
+    if (mode !== 'native' && isBlockingOverlayOpen()) {
+      this.topbarBtn.hidden = true;
+      this.fallbackBtn.hidden = true;
+      return;
+    }
+
     if (mode === 'native') {
       this.topbarBtn.hidden = true;
       this.fallbackBtn.hidden = true;
@@ -116,7 +128,7 @@ export class EntryTriggerController {
 
     if (mode === 'topbar') {
       const topbarAnchor = findTopbarCallAnchor();
-      if (topbarAnchor) {
+      if (topbarAnchor && !isElementOccluded(topbarAnchor.element)) {
         this.topbarBtn.style.right = `${topbarAnchor.right}px`;
         this.topbarBtn.style.top = `${topbarAnchor.top}px`;
         this.topbarBtn.style.height = `${topbarAnchor.height}px`;
@@ -125,7 +137,7 @@ export class EntryTriggerController {
         this.activeTarget = 'topbar';
         return;
       }
-      // 未找到通话胶囊时柔和回退到 native，不强行弹出遮挡按钮
+      // 未找到通话胶囊、或它被宿主浮层遮挡时柔和回退到 native，不强行弹出遮挡按钮
       this.topbarBtn.hidden = true;
       this.fallbackBtn.hidden = true;
       this.activeTarget = 'native';

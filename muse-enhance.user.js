@@ -24,35 +24,364 @@
 	"use strict";
 	var _GM_registerMenuCommand = (() => typeof GM_registerMenuCommand != "undefined" ? GM_registerMenuCommand : void 0)();
 	var version = "0.14.0";
-	var FeatureRegistry = class {
-		plugins = new Map();
-		register(plugin) {
-			this.plugins.set(plugin.id, plugin);
-			return this;
-		}
-		list() {
-			return [...this.plugins.values()];
-		}
-		runInit(ctx) {
-			for (const plugin of this.plugins.values()) this.safeCall(plugin.id, "init", () => plugin.init?.(ctx));
-		}
-		runRefresh(ctx) {
-			for (const plugin of this.plugins.values()) this.safeCall(plugin.id, "onRefresh", () => plugin.onRefresh?.(ctx));
-		}
-		runAppearance(ctx) {
-			for (const plugin of this.plugins.values()) this.safeCall(plugin.id, "onAppearance", () => plugin.onAppearance?.(ctx));
-		}
-		disposeAll() {
-			for (const plugin of this.plugins.values()) this.safeCall(plugin.id, "dispose", () => plugin.dispose?.());
-		}
-		safeCall(id, phase, fn) {
-			try {
-				fn();
-			} catch (err) {
-				console.error(`[Muse 美化][plugin:${id}:${phase}]`, err);
+	var PHYCAT_THEMES = [
+		{
+			id: "mint",
+			label: "薄荷青",
+			light: {
+				primary: "#2bb3ba",
+				secondary: "#2acd9e",
+				bold: "#0f8a92",
+				grad: "linear-gradient(120deg, #3db8bf, #2acd9e, #3db8bf)"
+			},
+			dark: {
+				primary: "#4dd9e0",
+				secondary: "#50fa7b",
+				bold: "#5ce1e6",
+				grad: "linear-gradient(120deg, #2bb3ba, #2acd9e, #4dd9e0)"
+			}
+		},
+		{
+			id: "sakura",
+			label: "樱花粉",
+			light: {
+				primary: "#ff7096",
+				secondary: "#bd93f9",
+				bold: "#e91e63",
+				grad: "linear-gradient(120deg, #ff7096, #bd93f9, #ff7096)"
+			},
+			dark: {
+				primary: "#ff6b8b",
+				secondary: "#bd93f9",
+				bold: "#ff79c6",
+				grad: "linear-gradient(120deg, #ff5555, #bd93f9, #ff79c6)"
+			}
+		},
+		{
+			id: "sky",
+			label: "晴空蓝",
+			light: {
+				primary: "#3b82f6",
+				secondary: "#06b6d4",
+				bold: "#1d4ed8",
+				grad: "linear-gradient(120deg, #3b82f6, #06b6d4, #3b82f6)"
+			},
+			dark: {
+				primary: "#60a5fa",
+				secondary: "#38bdf8",
+				bold: "#7dd3fc",
+				grad: "linear-gradient(120deg, #2563eb, #06b6d4, #60a5fa)"
+			}
+		},
+		{
+			id: "forest",
+			label: "森语绿",
+			light: {
+				primary: "#10b981",
+				secondary: "#14b8a6",
+				bold: "#047857",
+				grad: "linear-gradient(120deg, #10b981, #14b8a6, #10b981)"
+			},
+			dark: {
+				primary: "#34d399",
+				secondary: "#5eead4",
+				bold: "#6ee7b7",
+				grad: "linear-gradient(120deg, #059669, #14b8a6, #34d399)"
+			}
+		},
+		{
+			id: "prune",
+			label: "紫梅韵",
+			light: {
+				primary: "#8b5cf6",
+				secondary: "#ec4899",
+				bold: "#6d28d9",
+				grad: "linear-gradient(120deg, #8b5cf6, #ec4899, #8b5cf6)"
+			},
+			dark: {
+				primary: "#c084fc",
+				secondary: "#f472b6",
+				bold: "#d8b4fe",
+				grad: "linear-gradient(120deg, #7c3aed, #ec4899, #c084fc)"
+			}
+		},
+		{
+			id: "amber",
+			label: "暖橘秋",
+			light: {
+				primary: "#f59e0b",
+				secondary: "#fb7185",
+				bold: "#c25e00",
+				grad: "linear-gradient(120deg, #f59e0b, #fb7185, #f59e0b)"
+			},
+			dark: {
+				primary: "#fbbf24",
+				secondary: "#fb923c",
+				bold: "#fcd34d",
+				grad: "linear-gradient(120deg, #d97706, #fb7185, #fbbf24)"
+			}
+		},
+		{
+			id: "terracotta",
+			label: "陶土橙",
+			light: {
+				primary: "#c15f3c",
+				secondary: "#d97757",
+				bold: "#9f4729",
+				grad: "linear-gradient(120deg, #c15f3c, #d97757, #c15f3c)"
+			},
+			dark: {
+				primary: "#e08a6b",
+				secondary: "#d97757",
+				bold: "#f0ab91",
+				grad: "linear-gradient(120deg, #c15f3c, #d97757, #e08a6b)"
+			}
+		},
+		{
+			id: "mono",
+			label: "极简墨灰",
+			light: {
+				primary: "#18181b",
+				secondary: "#52525b",
+				bold: "#09090b",
+				grad: "linear-gradient(120deg, #18181b, #52525b, #18181b)"
+			},
+			dark: {
+				primary: "#e4e4e7",
+				secondary: "#a1a1aa",
+				bold: "#fafafa",
+				grad: "linear-gradient(120deg, #d4d4d8, #71717a, #e4e4e7)"
 			}
 		}
-	};
+	];
+	var BG_PRESETS = [
+		{
+			id: "aurora-mist",
+			label: "极光晨雾",
+			tone: "light",
+			css: "radial-gradient(115% 88% at 10% 10%, #a5c9ff 0%, transparent 56%), radial-gradient(100% 82% at 90% 14%, #f9c6e8 0%, transparent 54%), radial-gradient(95% 88% at 52% 100%, #9ee7ff 0%, transparent 58%), linear-gradient(135deg, #e7eeff 0%, #f0e8ff 52%, #dff2ff 100%)"
+		},
+		{
+			id: "warm-paper",
+			label: "暖纸护眼",
+			tone: "light",
+			css: "radial-gradient(110% 82% at 14% 14%, rgba(247,204,132,.62) 0%, transparent 60%), radial-gradient(92% 88% at 88% 86%, rgba(238,184,116,.44) 0%, transparent 58%), linear-gradient(155deg, #f6ead4 0%, #efe0c4 54%, #e7d4b3 100%)"
+		},
+		{
+			id: "celadon-breeze",
+			label: "青瓷薄雾",
+			tone: "light",
+			css: "radial-gradient(102% 82% at 12% 14%, #95eccd 0%, transparent 56%), radial-gradient(98% 82% at 88% 82%, #9be9e2 0%, transparent 56%), radial-gradient(85% 75% at 72% 16%, #b8dcff 0%, transparent 52%), linear-gradient(145deg, #d7f3e8 0%, #ddf1ee 50%, #dbe9fa 100%)"
+		},
+		{
+			id: "sunset-silk",
+			label: "晚霞微光",
+			tone: "light",
+			css: "radial-gradient(98% 85% at 14% 16%, #ffc196 0%, transparent 56%), radial-gradient(96% 85% at 86% 18%, #d7b8ff 0%, transparent 56%), radial-gradient(102% 82% at 54% 96%, #ffb8c9 0%, transparent 60%), linear-gradient(140deg, #ffe7d1 0%, #ffdfec 50%, #eae0ff 100%)"
+		},
+		{
+			id: "deep-ocean",
+			label: "静谧深海",
+			tone: "dark",
+			css: "radial-gradient(108% 88% at 14% 14%, rgba(56,130,246,.42) 0%, transparent 58%), radial-gradient(96% 82% at 86% 82%, rgba(14,165,233,.34) 0%, transparent 56%), linear-gradient(145deg, #071022 0%, #0f1f3d 52%, #0a162e 100%)"
+		},
+		{
+			id: "midnight-nebula",
+			label: "极夜星云",
+			tone: "dark",
+			css: "radial-gradient(104% 86% at 16% 16%, rgba(139,92,246,.42) 0%, transparent 56%), radial-gradient(96% 84% at 86% 78%, rgba(59,130,246,.32) 0%, transparent 56%), radial-gradient(80% 70% at 62% 20%, rgba(236,72,153,.22) 0%, transparent 54%), linear-gradient(150deg, #0b091b 0%, #171333 52%, #0e1428 100%)"
+		},
+		{
+			id: "forest-ink",
+			label: "森林墨绿",
+			tone: "dark",
+			css: "radial-gradient(102% 82% at 18% 16%, rgba(16,185,129,.36) 0%, transparent 56%), radial-gradient(92% 85% at 84% 85%, rgba(20,184,166,.28) 0%, transparent 55%), linear-gradient(150deg, #061411 0%, #0d2520 52%, #091818 100%)"
+		},
+		{
+			id: "obsidian-glow",
+			label: "曜石流光",
+			tone: "dark",
+			css: "radial-gradient(94% 72% at 50% 0%, rgba(148,163,184,.26) 0%, transparent 60%), radial-gradient(84% 76% at 85% 95%, rgba(99,102,241,.28) 0%, transparent 56%), linear-gradient(160deg, #0b0d14 0%, #161926 55%, #10121c 100%)"
+		}
+	];
+	var FONT_PRESETS = [
+		{
+			id: "default",
+			label: "网站默认（不覆盖）",
+			family: "",
+			url: ""
+		},
+		{
+			id: "lxgw-wenkai",
+			label: "霞鹜文楷（清雅阅读）",
+			family: "\"LXGW WenKai\", \"LXGW WenKai GB\", \"LXGW WenKai Screen\", \"Kaiti SC\", serif",
+			url: "https://cdn.jsdelivr.net/npm/lxgw-wenkai-screen-webfont@1.7.0/style.css"
+		},
+		{
+			id: "noto-sans",
+			label: "思源黑体（现代清晰）",
+			family: "\"Source Han Sans SC\", \"Noto Sans SC\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif",
+			url: "https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&display=swap"
+		},
+		{
+			id: "noto-serif",
+			label: "思源宋体（书卷长文）",
+			family: "\"Source Han Serif SC\", \"Noto Serif SC\", \"Songti SC\", serif",
+			url: "https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;500;600;700&display=swap"
+		},
+		{
+			id: "pingfang",
+			label: "苹方 / 系统无衬线",
+			family: "\"PingFang SC\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+			url: ""
+		},
+		{
+			id: "harmony",
+			label: "HarmonyOS Sans（本地）",
+			family: "\"HarmonyOS Sans SC\", \"HarmonyOS Sans\", \"PingFang SC\", sans-serif",
+			url: ""
+		},
+		{
+			id: "misans",
+			label: "MiSans（本地）",
+			family: "\"MiSans\", \"PingFang SC\", sans-serif",
+			url: ""
+		},
+		{
+			id: "sarasa",
+			label: "更纱黑体（本地）",
+			family: "\"Sarasa Gothic SC\", \"Sarasa UI SC\", \"PingFang SC\", sans-serif",
+			url: ""
+		},
+		{
+			id: "yahei",
+			label: "微软雅黑（本地）",
+			family: "\"Microsoft YaHei UI\", \"Microsoft YaHei\", sans-serif",
+			url: ""
+		},
+		{
+			id: "custom",
+			label: "自定义字体名…",
+			family: "",
+			url: ""
+		}
+	];
+	var MONO_PRESETS = [
+		{
+			id: "default",
+			label: "网站默认（不覆盖）",
+			family: "",
+			url: ""
+		},
+		{
+			id: "jetbrains",
+			label: "JetBrains Mono",
+			family: "\"JetBrains Mono\", \"PingFang SC\", monospace",
+			url: "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap"
+		},
+		{
+			id: "fira",
+			label: "Fira Code",
+			family: "\"Fira Code\", \"PingFang SC\", monospace",
+			url: "https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&display=swap"
+		},
+		{
+			id: "maple",
+			label: "Maple Mono（本地）",
+			family: "\"Maple Mono NF CN\", \"Maple Mono CN\", \"Maple Mono\", monospace",
+			url: ""
+		},
+		{
+			id: "cascadia",
+			label: "Cascadia Code（本地）",
+			family: "\"Cascadia Code\", \"Cascadia Mono\", Consolas, monospace",
+			url: ""
+		},
+		{
+			id: "sfmono",
+			label: "SF Mono / Menlo（本地）",
+			family: "\"SF Mono\", Menlo, Monaco, Consolas, monospace",
+			url: ""
+		},
+		{
+			id: "custom",
+			label: "自定义代码字体…",
+			family: "",
+			url: ""
+		}
+	];
+	var GENERIC_FAMILIES = new Set([
+		"serif",
+		"sans-serif",
+		"monospace",
+		"cursive",
+		"fantasy",
+		"system-ui",
+		"ui-serif",
+		"ui-sans-serif",
+		"ui-monospace",
+		"ui-rounded",
+		"-apple-system",
+		"blinkmacsystemfont",
+		"emoji",
+		"math",
+		"fangsong"
+	]);
+	function clamp(value, min, max) {
+		return Math.min(max, Math.max(min, value));
+	}
+	function normalizeHex(raw, fallback = "#f6f3ec") {
+		const s = String(raw || "").trim();
+		if (/^#[0-9a-f]{6}$/i.test(s)) return s.toLowerCase();
+		if (/^#[0-9a-f]{3}$/i.test(s)) return `#${s[1]}${s[1]}${s[2]}${s[2]}${s[3]}${s[3]}`.toLowerCase();
+		return fallback;
+	}
+	function formatFontFamily(raw, fallback = "") {
+		const parts = String(raw || "").split(/[,，\n]+/).map((s) => s.trim()).filter(Boolean);
+		if (!parts.length) return "";
+		let hasGeneric = false;
+		const list = parts.map((name) => {
+			const clean = name.replace(/^['"]|['"]$/g, "").trim();
+			if (!clean) return "";
+			if (GENERIC_FAMILIES.has(clean.toLowerCase())) {
+				hasGeneric = true;
+				return clean;
+			}
+			const esc = clean.replace(/\\/g, "\\\\").replace(/"/g, "\\\"");
+			return /[\s\u0080-\uffff]/.test(clean) || /[^a-zA-Z0-9_-]/.test(clean) ? `"${esc}"` : esc;
+		}).filter(Boolean);
+		if (!list.length) return "";
+		if (!hasGeneric && fallback) list.push(fallback);
+		return list.join(", ");
+	}
+	function colorLuminance(colorStr) {
+		if (!colorStr) return NaN;
+		const raw = colorStr.trim();
+		const oklch = raw.match(/^oklch\(\s*([\d.]+)(%?)/i);
+		if (oklch) {
+			const val = parseFloat(oklch[1]);
+			return oklch[2] === "%" ? val / 100 : val;
+		}
+		const rgb = raw.match(/^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:[\s,/]+([\d.]+%?))?/i);
+		if (rgb) {
+			if (rgb[4] !== void 0) {
+				const a = rgb[4].endsWith("%") ? parseFloat(rgb[4]) / 100 : parseFloat(rgb[4]);
+				if (Number.isFinite(a) && a <= .01) return NaN;
+			}
+			const r = parseFloat(rgb[1]);
+			const g = parseFloat(rgb[2]);
+			const b = parseFloat(rgb[3]);
+			return (.299 * r + .587 * g + .114 * b) / 255;
+		}
+		const hex = normalizeHex(raw, "");
+		if (hex) {
+			const r = parseInt(hex.slice(1, 3), 16);
+			const g = parseInt(hex.slice(3, 5), 16);
+			const b = parseInt(hex.slice(5, 7), 16);
+			return (.299 * r + .587 * g + .114 * b) / 255;
+		}
+		return NaN;
+	}
 	var TIMELINE_DEFAULTS = {
 		timeline: true,
 		timelinePosition: "right",
@@ -145,7 +474,1002 @@
 		phycatHeading: true,
 		phycatWatermark: true,
 		entryMode: "native",
-		settingsPeek: false
+		settingsPeek: false,
+		themeMode: "auto",
+		activeThemeId: ""
+	};
+	var THEME_KEYS = [
+		"bubbles",
+		"polish",
+		"bgMode",
+		"bgPreset",
+		"bgColor",
+		"bgImageUrl",
+		"bgHasLocal",
+		"bgLocalMeta",
+		"bgScope",
+		"bgOverlay",
+		"bgToneOverlay",
+		"bgOverlayTone",
+		"bgBlur",
+		"bgFit",
+		"bgPos",
+		"bgGlass",
+		"msgPreset",
+		"msgAiMode",
+		"msgAiColor",
+		"msgAiColor2",
+		"msgAiOpacity",
+		"msgUserMode",
+		"msgUserColor",
+		"msgUserColor2",
+		"msgUserOpacity",
+		"msgBlur",
+		"msgSaturate",
+		"msgRadius",
+		"msgBorder",
+		"msgShadow",
+		"msgSyncComposer",
+		"phycat",
+		"phycatTheme",
+		"phycatCallout",
+		"phycatMark",
+		"phycatHeading",
+		"phycatWatermark",
+		"fontPreset",
+		"customFont",
+		"monoPreset",
+		"customMono",
+		"fontScope",
+		"fontSize",
+		"lineHeight",
+		"letterSpacing",
+		"loadWebFont",
+		"customFontUrl"
+	];
+	var SURFACE_MATERIALS = [
+		{
+			id: "minimal",
+			label: "无框排版",
+			desc: "AI 去底融于背景，保留提问胶囊",
+			aiFrameless: true,
+			aiOpacity: 0,
+			blur: 0,
+			saturate: 100,
+			border: "subtle",
+			shadow: "none"
+		},
+		{
+			id: "paper",
+			label: "温润实卡",
+			desc: "高可读柔光卡片，保留当前配色",
+			aiFrameless: false,
+			aiOpacity: 88,
+			blur: 8,
+			saturate: 112,
+			border: "subtle",
+			shadow: "soft"
+		},
+		{
+			id: "frosted",
+			label: "冰透磨砂",
+			desc: "均衡半透毛玻璃，保留当前配色",
+			aiFrameless: false,
+			aiOpacity: 64,
+			blur: 16,
+			saturate: 140,
+			border: "subtle",
+			shadow: "soft"
+		},
+		{
+			id: "crystal",
+			label: "液态晶透",
+			desc: "强模糊镜面高光，保留当前配色",
+			aiFrameless: false,
+			aiOpacity: 42,
+			blur: 24,
+			saturate: 168,
+			border: "luminous",
+			shadow: "float"
+		}
+	];
+	var CUSTOM_KEY = "muse-chat-beautify:themes:v1";
+	var BACKUP_KEY = "muse-chat-beautify:theme-backups:v1";
+	var MAX_CUSTOM = 24;
+	var MAX_BACKUPS = 5;
+	var MATERIAL_IDS = new Set(SURFACE_MATERIALS.map((item) => item.id));
+	var PALETTE_KEYS = [
+		"bgMode",
+		"bgPreset",
+		"bgColor",
+		"bgImageUrl",
+		"bgHasLocal",
+		"phycatTheme",
+		"fontPreset",
+		"monoPreset",
+		"msgUserMode",
+		"msgUserColor"
+	];
+	var ENUM_KEYS = {
+		bgMode: [
+			"off",
+			"preset",
+			"color",
+			"image"
+		],
+		bgScope: ["chat", "global"],
+		bgOverlayTone: [
+			"auto",
+			"light",
+			"dark"
+		],
+		bgFit: [
+			"cover",
+			"contain",
+			"tile"
+		],
+		bgPos: [
+			"center",
+			"top",
+			"bottom"
+		],
+		msgPreset: [
+			"auto",
+			"frosted",
+			"crystal",
+			"tinted",
+			"paper",
+			"minimal",
+			"custom"
+		],
+		msgAiMode: [
+			"auto",
+			"color",
+			"gradient",
+			"transparent"
+		],
+		msgUserMode: [
+			"auto",
+			"color",
+			"gradient",
+			"native"
+		],
+		msgBorder: [
+			"none",
+			"subtle",
+			"luminous"
+		],
+		msgShadow: [
+			"none",
+			"soft",
+			"float"
+		],
+		phycatTheme: PHYCAT_THEMES.map((theme) => theme.id),
+		fontPreset: FONT_PRESETS.map((font) => font.id),
+		monoPreset: MONO_PRESETS.map((font) => font.id),
+		fontScope: ["chat", "global"]
+	};
+	var COLOR_KEYS = new Set([
+		"bgColor",
+		"msgAiColor",
+		"msgAiColor2",
+		"msgUserColor",
+		"msgUserColor2"
+	]);
+	function resolveEffectiveTone(mode, pageDark) {
+		if (mode === "light") return "light";
+		if (mode === "dark") return "dark";
+		return pageDark ? "dark" : "light";
+	}
+	function resolveThemePatch(theme, tone) {
+		return tone === "dark" ? theme.dark : theme.light;
+	}
+	function getBuiltInTheme(id) {
+		return BUILT_IN_THEMES.find((theme) => theme.id === id);
+	}
+	function applyMaterialOverlay(cfg, materialId) {
+		const mat = SURFACE_MATERIALS.find((item) => item.id === materialId);
+		if (!mat) return;
+		cfg.msgPreset = mat.id;
+		if (mat.aiFrameless) {
+			cfg.msgAiMode = "transparent";
+			cfg.msgAiOpacity = 0;
+		} else {
+			if (cfg.msgAiMode === "transparent") cfg.msgAiMode = cfg.bgMode === "off" ? "auto" : "color";
+			cfg.msgAiOpacity = mat.aiOpacity;
+		}
+		cfg.msgBlur = mat.blur;
+		cfg.msgSaturate = mat.saturate;
+		cfg.msgBorder = mat.border;
+		cfg.msgShadow = mat.shadow;
+	}
+	function themePatch(cfg) {
+		const patch = {};
+		for (const key of THEME_KEYS) patch[key] = cfg[key];
+		return patch;
+	}
+	function applyThemePatch(cfg, patch) {
+		const target = cfg;
+		const source = patch;
+		for (const key of THEME_KEYS) if (key in source) target[key] = source[key];
+	}
+	function applyBuiltInTheme(cfg, theme, tone, preserveMaterial = false) {
+		const prevMaterial = preserveMaterial && MATERIAL_IDS.has(cfg.msgPreset) ? cfg.msgPreset : null;
+		const targetPatch = resolveThemePatch(theme, tone);
+		applyThemePatch(cfg, targetPatch);
+		cfg.activeThemeId = theme.id;
+		if (prevMaterial && targetPatch.msgPreset && prevMaterial !== targetPatch.msgPreset) applyMaterialOverlay(cfg, prevMaterial);
+	}
+	function matchesTheme(cfg, patch) {
+		for (const key of THEME_KEYS) {
+			if (!(key in patch)) continue;
+			if (cfg[key] !== patch[key]) return false;
+		}
+		return true;
+	}
+	function themePaletteMatches(cfg, patch) {
+		for (const key of PALETTE_KEYS) {
+			if (!(key in patch)) continue;
+			if (cfg[key] !== patch[key]) return false;
+		}
+		return true;
+	}
+	function sameThemePatch(a, b) {
+		return THEME_KEYS.every((key) => a[key] === b[key]);
+	}
+	function themeTone(patch, fallback = "light") {
+		if (patch.bgMode === "off") return fallback;
+		if (patch.bgMode === "preset") {
+			const preset = BG_PRESETS.find((item) => item.id === patch.bgPreset);
+			if (preset) return preset.tone;
+		}
+		if (patch.bgMode === "color" && patch.bgColor) return colorLuminance(patch.bgColor) < .45 ? "dark" : "light";
+		return colorLuminance(patch.msgAiColor) < .45 ? "dark" : "light";
+	}
+	function withAlpha(hex, opacity) {
+		const color = normalizeHex(hex, "#ffffff");
+		return `rgba(${parseInt(color.slice(1, 3), 16)}, ${parseInt(color.slice(3, 5), 16)}, ${parseInt(color.slice(5, 7), 16)}, ${clamp(opacity, 0, 1).toFixed(3)})`;
+	}
+	function fallbackBackground(tone) {
+		return tone === "dark" ? "linear-gradient(160deg, #16181f 0%, #20242e 100%)" : "linear-gradient(160deg, #f8f9fc 0%, #eef1f7 100%)";
+	}
+	function themePreview(patch, fallbackTone = "light") {
+		const tone = themeTone(patch, fallbackTone);
+		let background;
+		if (patch.bgMode === "preset") background = BG_PRESETS.find((item) => item.id === patch.bgPreset)?.css ?? fallbackBackground(tone);
+		else if (patch.bgMode === "color") background = normalizeHex(patch.bgColor, tone === "dark" ? "#14161a" : "#f6f3ec");
+		else if (patch.bgMode === "image") background = tone === "dark" ? "linear-gradient(135deg, #1b2130 0%, #2b2440 55%, #152235 100%)" : "linear-gradient(135deg, #dce6ff 0%, #f2e6ff 55%, #dff4ff 100%)";
+		else background = fallbackBackground(tone);
+		const phycat = PHYCAT_THEMES.find((theme) => theme.id === patch.phycatTheme) ?? PHYCAT_THEMES[0];
+		const palette = tone === "dark" ? phycat.dark : phycat.light;
+		const ai = patch.bgMode === "off" && patch.msgAiMode === "auto" ? tone === "dark" ? "#262b38" : "#ffffff" : normalizeHex(patch.msgAiColor, tone === "dark" ? "#24283b" : "#ffffff");
+		const aiFrameless = patch.msgAiMode === "transparent" || (patch.msgAiOpacity ?? 64) <= 0;
+		const user = normalizeHex(patch.msgUserColor, "#4d6bfe");
+		const user2 = normalizeHex(patch.msgUserColor2, "#8b5cf6");
+		const userOpacity = (patch.msgUserOpacity ?? 22) / 100;
+		return {
+			tone,
+			aiFrameless,
+			userRadius: clamp(Math.round(patch.msgRadius ?? 16), 6, 26),
+			background,
+			accent: palette.primary,
+			accent2: palette.secondary,
+			bubbleAi: withAlpha(ai, aiFrameless ? 0 : (patch.msgAiOpacity ?? 64) / 100),
+			bubbleUser: patch.msgUserMode === "gradient" ? `linear-gradient(135deg, ${withAlpha(user, userOpacity)}, ${withAlpha(user2, userOpacity)})` : patch.msgUserMode === "native" ? withAlpha("#8b93a7", .18) : withAlpha(user, userOpacity),
+			ink: tone === "dark" ? "#eef2ff" : "#202638",
+			muted: tone === "dark" ? "rgba(238, 242, 255, 0.62)" : "rgba(32, 38, 56, 0.58)"
+		};
+	}
+	function themeFontFamily(patch) {
+		return formatFontFamily((patch.fontPreset === "custom" ? patch.customFont : FONT_PRESETS.find((font) => font.id === patch.fontPreset)?.family) || "", "sans-serif") || "sans-serif";
+	}
+	function basePatch(overrides) {
+		return {
+			...themePatch(DEFAULTS),
+			...overrides
+		};
+	}
+	var BUILT_IN_THEMES = [
+		{
+			id: "default",
+			label: "原版增强",
+			description: "不覆盖背景与字体，随站点原生明暗自动适配气泡与毛玻璃增强。",
+			light: basePatch({}),
+			dark: basePatch({})
+		},
+		{
+			id: "claude",
+			label: "Claude",
+			description: "日间奶油暖纸 / 夜间暖炭暗黑，陶土橙强调、无框正文与思源宋体。",
+			light: basePatch({
+				bgMode: "color",
+				bgColor: "#faf9f5",
+				bgScope: "global",
+				bgToneOverlay: 0,
+				bgBlur: 0,
+				bgGlass: true,
+				msgPreset: "minimal",
+				msgAiMode: "transparent",
+				msgAiColor: "#fffdf9",
+				msgAiColor2: "#f4f0e8",
+				msgAiOpacity: 0,
+				msgUserMode: "color",
+				msgUserColor: "#ece7dc",
+				msgUserColor2: "#e4ded0",
+				msgUserOpacity: 96,
+				msgBlur: 0,
+				msgSaturate: 100,
+				msgRadius: 14,
+				msgBorder: "none",
+				msgShadow: "none",
+				msgSyncComposer: true,
+				phycatTheme: "terracotta",
+				fontPreset: "noto-serif",
+				fontSize: 15.5,
+				lineHeight: 1.78,
+				letterSpacing: .005
+			}),
+			dark: basePatch({
+				bgMode: "color",
+				bgColor: "#262624",
+				bgScope: "global",
+				bgToneOverlay: 0,
+				bgBlur: 0,
+				bgGlass: true,
+				msgPreset: "minimal",
+				msgAiMode: "transparent",
+				msgAiColor: "#2d2c29",
+				msgAiColor2: "#353430",
+				msgAiOpacity: 0,
+				msgUserMode: "color",
+				msgUserColor: "#30302e",
+				msgUserColor2: "#3a3936",
+				msgUserOpacity: 100,
+				msgBlur: 0,
+				msgSaturate: 100,
+				msgRadius: 14,
+				msgBorder: "subtle",
+				msgShadow: "none",
+				msgSyncComposer: true,
+				phycatTheme: "terracotta",
+				fontPreset: "noto-serif",
+				fontSize: 15.5,
+				lineHeight: 1.78,
+				letterSpacing: .005
+			})
+		},
+		{
+			id: "gemini",
+			label: "Gemini",
+			description: "日间柔白 / 夜间深炭画布，大圆角浅灰胶囊、Google 蓝强调与无框排版。",
+			light: basePatch({
+				bgMode: "color",
+				bgColor: "#faf9f9",
+				bgScope: "global",
+				bgToneOverlay: 0,
+				bgBlur: 0,
+				bgGlass: true,
+				msgPreset: "minimal",
+				msgAiMode: "transparent",
+				msgAiColor: "#ffffff",
+				msgAiColor2: "#f4f6fa",
+				msgAiOpacity: 0,
+				msgUserMode: "color",
+				msgUserColor: "#f2f0f0",
+				msgUserColor2: "#e9eef6",
+				msgUserOpacity: 100,
+				msgBlur: 0,
+				msgSaturate: 100,
+				msgRadius: 22,
+				msgBorder: "none",
+				msgShadow: "none",
+				msgSyncComposer: true,
+				phycatTheme: "sky",
+				fontPreset: "noto-sans",
+				fontSize: 15,
+				lineHeight: 1.72
+			}),
+			dark: basePatch({
+				bgMode: "color",
+				bgColor: "#131314",
+				bgScope: "global",
+				bgToneOverlay: 0,
+				bgBlur: 0,
+				bgGlass: true,
+				msgPreset: "minimal",
+				msgAiMode: "transparent",
+				msgAiColor: "#1e1f20",
+				msgAiColor2: "#252729",
+				msgAiOpacity: 0,
+				msgUserMode: "color",
+				msgUserColor: "#282a2c",
+				msgUserColor2: "#303336",
+				msgUserOpacity: 100,
+				msgBlur: 0,
+				msgSaturate: 100,
+				msgRadius: 22,
+				msgBorder: "none",
+				msgShadow: "none",
+				msgSyncComposer: true,
+				phycatTheme: "sky",
+				fontPreset: "noto-sans",
+				fontSize: 15,
+				lineHeight: 1.72
+			})
+		},
+		{
+			id: "codex",
+			label: "Codex / ChatGPT",
+			description: "日间纯白极简 / 夜间中性炭灰，单色墨灰强调与等宽代码排版。",
+			light: basePatch({
+				bgMode: "color",
+				bgColor: "#ffffff",
+				bgScope: "global",
+				bgToneOverlay: 0,
+				bgBlur: 0,
+				bgGlass: true,
+				msgPreset: "minimal",
+				msgAiMode: "transparent",
+				msgAiColor: "#ffffff",
+				msgAiColor2: "#f9f9f9",
+				msgAiOpacity: 0,
+				msgUserMode: "color",
+				msgUserColor: "#f1f1f1",
+				msgUserColor2: "#eaeaea",
+				msgUserOpacity: 100,
+				msgBlur: 0,
+				msgSaturate: 100,
+				msgRadius: 14,
+				msgBorder: "subtle",
+				msgShadow: "none",
+				msgSyncComposer: true,
+				phycatTheme: "mono",
+				fontPreset: "pingfang",
+				monoPreset: "jetbrains",
+				fontSize: 14.5,
+				lineHeight: 1.68
+			}),
+			dark: basePatch({
+				bgMode: "color",
+				bgColor: "#212121",
+				bgScope: "global",
+				bgToneOverlay: 0,
+				bgBlur: 0,
+				bgGlass: true,
+				msgPreset: "minimal",
+				msgAiMode: "transparent",
+				msgAiColor: "#2a2a2a",
+				msgAiColor2: "#303030",
+				msgAiOpacity: 0,
+				msgUserMode: "color",
+				msgUserColor: "#2f2f2f",
+				msgUserColor2: "#383838",
+				msgUserOpacity: 100,
+				msgBlur: 0,
+				msgSaturate: 100,
+				msgRadius: 16,
+				msgBorder: "subtle",
+				msgShadow: "none",
+				msgSyncComposer: true,
+				phycatTheme: "mono",
+				fontPreset: "pingfang",
+				monoPreset: "jetbrains",
+				fontSize: 14.5,
+				lineHeight: 1.68
+			})
+		},
+		{
+			id: "aurora-glass",
+			label: "极光液态玻璃",
+			description: "极光晨雾 / 极夜星云双模渐变，搭配高模糊通透液态玻璃气泡。",
+			light: basePatch({
+				bgMode: "preset",
+				bgPreset: "aurora-mist",
+				bgOverlay: 32,
+				bgBlur: 10,
+				bgGlass: true,
+				msgPreset: "crystal",
+				msgAiMode: "color",
+				msgAiColor: "#ffffff",
+				msgAiColor2: "#eaf3ff",
+				msgAiOpacity: 54,
+				msgUserMode: "gradient",
+				msgUserColor: "#5b8cff",
+				msgUserColor2: "#b47cff",
+				msgUserOpacity: 30,
+				msgBlur: 24,
+				msgSaturate: 165,
+				msgRadius: 20,
+				msgBorder: "luminous",
+				msgShadow: "float",
+				phycatTheme: "sky",
+				fontPreset: "pingfang",
+				fontSize: 15,
+				lineHeight: 1.75,
+				letterSpacing: .005
+			}),
+			dark: basePatch({
+				bgMode: "preset",
+				bgPreset: "midnight-nebula",
+				bgOverlay: 42,
+				bgBlur: 10,
+				bgGlass: true,
+				msgPreset: "crystal",
+				msgAiMode: "color",
+				msgAiColor: "#1b1d30",
+				msgAiColor2: "#242742",
+				msgAiOpacity: 58,
+				msgUserMode: "gradient",
+				msgUserColor: "#60a5fa",
+				msgUserColor2: "#c084fc",
+				msgUserOpacity: 32,
+				msgBlur: 24,
+				msgSaturate: 155,
+				msgRadius: 20,
+				msgBorder: "luminous",
+				msgShadow: "float",
+				phycatTheme: "sky",
+				fontPreset: "pingfang",
+				fontSize: 15,
+				lineHeight: 1.75,
+				letterSpacing: .005
+			})
+		},
+		{
+			id: "warm-paper",
+			label: "书卷暖纸",
+			description: "日间暖纸护眼 / 夜间暖墨夜读，配霞鹜文楷长文阅读排版。",
+			light: basePatch({
+				bgMode: "preset",
+				bgPreset: "warm-paper",
+				bgOverlay: 48,
+				bgBlur: 0,
+				bgGlass: true,
+				msgPreset: "paper",
+				msgAiMode: "color",
+				msgAiColor: "#fffaf0",
+				msgAiColor2: "#f7ecd8",
+				msgAiOpacity: 82,
+				msgUserMode: "color",
+				msgUserColor: "#c98a4b",
+				msgUserColor2: "#b9783f",
+				msgUserOpacity: 22,
+				msgBlur: 8,
+				msgSaturate: 108,
+				msgRadius: 14,
+				msgBorder: "subtle",
+				msgShadow: "soft",
+				phycatTheme: "amber",
+				fontPreset: "lxgw-wenkai",
+				fontSize: 16,
+				lineHeight: 1.85,
+				letterSpacing: .01
+			}),
+			dark: basePatch({
+				bgMode: "color",
+				bgColor: "#1c1916",
+				bgScope: "global",
+				bgToneOverlay: 0,
+				bgBlur: 0,
+				bgGlass: true,
+				msgPreset: "paper",
+				msgAiMode: "color",
+				msgAiColor: "#26221d",
+				msgAiColor2: "#2e2923",
+				msgAiOpacity: 88,
+				msgUserMode: "color",
+				msgUserColor: "#c98a4b",
+				msgUserColor2: "#b9783f",
+				msgUserOpacity: 24,
+				msgBlur: 8,
+				msgSaturate: 108,
+				msgRadius: 14,
+				msgBorder: "subtle",
+				msgShadow: "soft",
+				phycatTheme: "amber",
+				fontPreset: "lxgw-wenkai",
+				fontSize: 16,
+				lineHeight: 1.85,
+				letterSpacing: .01
+			})
+		},
+		{
+			id: "catppuccin",
+			label: "Catppuccin",
+			description: "日间 Latte 薰衣草浅色 / 夜间 Mocha 柔和深紫，自动随明暗切换。",
+			light: basePatch({
+				bgMode: "color",
+				bgColor: "#eff1f5",
+				bgScope: "global",
+				bgToneOverlay: 0,
+				bgBlur: 0,
+				bgGlass: true,
+				msgPreset: "frosted",
+				msgAiMode: "color",
+				msgAiColor: "#ffffff",
+				msgAiColor2: "#e6e9ef",
+				msgAiOpacity: 82,
+				msgUserMode: "color",
+				msgUserColor: "#7287fd",
+				msgUserColor2: "#8839ef",
+				msgUserOpacity: 18,
+				msgBlur: 16,
+				msgSaturate: 130,
+				msgRadius: 16,
+				msgBorder: "subtle",
+				msgShadow: "soft",
+				phycatTheme: "prune",
+				fontPreset: "noto-sans",
+				monoPreset: "jetbrains",
+				fontSize: 15,
+				lineHeight: 1.72
+			}),
+			dark: basePatch({
+				bgMode: "preset",
+				bgPreset: "midnight-nebula",
+				bgOverlay: 56,
+				bgBlur: 6,
+				bgGlass: true,
+				msgPreset: "frosted",
+				msgAiMode: "color",
+				msgAiColor: "#313244",
+				msgAiColor2: "#45475a",
+				msgAiOpacity: 78,
+				msgUserMode: "color",
+				msgUserColor: "#cba6f7",
+				msgUserColor2: "#b4befe",
+				msgUserOpacity: 26,
+				msgBlur: 18,
+				msgSaturate: 130,
+				msgRadius: 16,
+				msgBorder: "subtle",
+				msgShadow: "soft",
+				phycatTheme: "prune",
+				fontPreset: "noto-sans",
+				monoPreset: "jetbrains",
+				fontSize: 15,
+				lineHeight: 1.72
+			})
+		},
+		{
+			id: "tokyo-night",
+			label: "Tokyo Night",
+			description: "日间冷灰蓝 Day / 夜间深海蓝紫 Night，代码与长文都清晰耐看。",
+			light: basePatch({
+				bgMode: "color",
+				bgColor: "#e1e2e7",
+				bgScope: "global",
+				bgToneOverlay: 0,
+				bgBlur: 0,
+				bgGlass: true,
+				msgPreset: "frosted",
+				msgAiMode: "color",
+				msgAiColor: "#f5f6f9",
+				msgAiColor2: "#ebedf2",
+				msgAiOpacity: 86,
+				msgUserMode: "color",
+				msgUserColor: "#2e7de9",
+				msgUserColor2: "#7847bd",
+				msgUserOpacity: 18,
+				msgBlur: 16,
+				msgSaturate: 130,
+				msgRadius: 16,
+				msgBorder: "subtle",
+				msgShadow: "soft",
+				phycatTheme: "sky",
+				fontPreset: "noto-sans",
+				monoPreset: "jetbrains",
+				fontSize: 15,
+				lineHeight: 1.72
+			}),
+			dark: basePatch({
+				bgMode: "preset",
+				bgPreset: "deep-ocean",
+				bgOverlay: 54,
+				bgBlur: 8,
+				bgGlass: true,
+				msgPreset: "crystal",
+				msgAiMode: "color",
+				msgAiColor: "#24283b",
+				msgAiColor2: "#1f2335",
+				msgAiOpacity: 78,
+				msgUserMode: "color",
+				msgUserColor: "#7aa2f7",
+				msgUserColor2: "#bb9af7",
+				msgUserOpacity: 26,
+				msgBlur: 20,
+				msgSaturate: 140,
+				msgRadius: 16,
+				msgBorder: "luminous",
+				msgShadow: "float",
+				phycatTheme: "sky",
+				fontPreset: "noto-sans",
+				monoPreset: "jetbrains",
+				fontSize: 15,
+				lineHeight: 1.72
+			})
+		},
+		{
+			id: "forest-minimal",
+			label: "森语极简",
+			description: "日间青瓷薄雾 / 夜间森林墨绿，克制安静的自然绿调。",
+			light: basePatch({
+				bgMode: "preset",
+				bgPreset: "celadon-breeze",
+				bgOverlay: 50,
+				bgBlur: 0,
+				bgGlass: true,
+				msgPreset: "paper",
+				msgAiMode: "color",
+				msgAiColor: "#ffffff",
+				msgAiColor2: "#f3faf7",
+				msgAiOpacity: 68,
+				msgUserMode: "color",
+				msgUserColor: "#10b981",
+				msgUserColor2: "#14b8a6",
+				msgUserOpacity: 18,
+				msgBlur: 12,
+				msgSaturate: 120,
+				msgRadius: 12,
+				msgBorder: "none",
+				msgShadow: "none",
+				phycatTheme: "forest"
+			}),
+			dark: basePatch({
+				bgMode: "preset",
+				bgPreset: "forest-ink",
+				bgOverlay: 48,
+				bgBlur: 0,
+				bgGlass: true,
+				msgPreset: "paper",
+				msgAiMode: "color",
+				msgAiColor: "#132620",
+				msgAiColor2: "#19322a",
+				msgAiOpacity: 72,
+				msgUserMode: "color",
+				msgUserColor: "#34d399",
+				msgUserColor2: "#2dd4bf",
+				msgUserOpacity: 22,
+				msgBlur: 12,
+				msgSaturate: 120,
+				msgRadius: 12,
+				msgBorder: "subtle",
+				msgShadow: "none",
+				phycatTheme: "forest"
+			})
+		}
+	];
+	function uid(prefix) {
+		return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+	}
+	function sanitizeNumber(key, value) {
+		switch (key) {
+			case "bgOverlay":
+			case "bgToneOverlay": return clamp(Math.round(value), 0, 90);
+			case "bgBlur": return clamp(Math.round(value), 0, 24);
+			case "msgAiOpacity": return clamp(Math.round(value), 0, 100);
+			case "msgUserOpacity": return clamp(Math.round(value), 10, 100);
+			case "msgBlur": return clamp(Math.round(value), 0, 32);
+			case "msgSaturate": return clamp(Math.round(value), 100, 200);
+			case "msgRadius": return clamp(Math.round(value), 6, 26);
+			case "fontSize": return value < 13 ? 0 : clamp(value, 13, 20);
+			case "lineHeight": return value < 1.4 ? 0 : clamp(Number(value.toFixed(2)), 1.4, 2.1);
+			case "letterSpacing": return clamp(Number(value.toFixed(2)), 0, .08);
+			default: return value;
+		}
+	}
+	function sanitizeThemePatch(raw) {
+		if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+		const source = raw;
+		const patch = {};
+		let valid = 0;
+		for (const key of THEME_KEYS) {
+			if (!(key in source)) continue;
+			const value = source[key];
+			const fallback = DEFAULTS[key];
+			if (typeof fallback === "boolean") {
+				if (typeof value === "boolean") {
+					patch[key] = value;
+					valid++;
+				}
+				continue;
+			}
+			if (typeof fallback === "number") {
+				if (typeof value === "number" && Number.isFinite(value)) {
+					patch[key] = sanitizeNumber(key, value);
+					valid++;
+				}
+				continue;
+			}
+			if (typeof value !== "string" || value.length > 2048) continue;
+			if (COLOR_KEYS.has(key)) {
+				patch[key] = normalizeHex(value, String(fallback));
+				valid++;
+				continue;
+			}
+			if (key === "bgPreset") {
+				if (BG_PRESETS.some((preset) => preset.id === value)) {
+					patch[key] = value;
+					valid++;
+				}
+				continue;
+			}
+			const allowed = ENUM_KEYS[key];
+			if (allowed) {
+				if (allowed.includes(value)) {
+					patch[key] = value;
+					valid++;
+				}
+				continue;
+			}
+			patch[key] = value;
+			valid++;
+		}
+		return valid ? patch : null;
+	}
+	function readJson(key) {
+		try {
+			const raw = localStorage.getItem(key);
+			return raw ? JSON.parse(raw) : null;
+		} catch {
+			return null;
+		}
+	}
+	function writeJson(key, value) {
+		try {
+			localStorage.setItem(key, JSON.stringify(value));
+		} catch {}
+	}
+	function loadCustomThemes() {
+		const parsed = readJson(CUSTOM_KEY);
+		if (!Array.isArray(parsed)) return [];
+		const seen = new Set();
+		const list = [];
+		for (const item of parsed) {
+			if (!item || typeof item !== "object") continue;
+			const record = item;
+			const patch = sanitizeThemePatch(record.patch);
+			const label = typeof record.label === "string" ? record.label.trim().slice(0, 24) : "";
+			if (!patch || !label) continue;
+			const id = typeof record.id === "string" && record.id && !seen.has(record.id) ? record.id : uid("custom");
+			seen.add(id);
+			list.push({
+				id,
+				label,
+				createdAt: typeof record.createdAt === "string" ? record.createdAt : new Date().toISOString(),
+				tone: themeTone(patch),
+				patch
+			});
+			if (list.length >= MAX_CUSTOM) break;
+		}
+		return list;
+	}
+	function saveCustomThemes(list) {
+		writeJson(CUSTOM_KEY, list.slice(0, MAX_CUSTOM));
+	}
+	function addCustomTheme(label, cfg) {
+		const theme = {
+			id: uid("custom"),
+			label: label.trim().slice(0, 24),
+			createdAt: new Date().toISOString(),
+			tone: themeTone(themePatch(cfg)),
+			patch: themePatch(cfg)
+		};
+		saveCustomThemes([theme, ...loadCustomThemes().filter((item) => item.id !== theme.id)]);
+		return theme;
+	}
+	function removeCustomTheme(id) {
+		saveCustomThemes(loadCustomThemes().filter((item) => item.id !== id));
+	}
+	function loadThemeBackups() {
+		const parsed = readJson(BACKUP_KEY);
+		if (!Array.isArray(parsed)) return [];
+		const list = [];
+		for (const item of parsed) {
+			if (!item || typeof item !== "object") continue;
+			const record = item;
+			const patch = sanitizeThemePatch(record.patch);
+			if (!patch) continue;
+			list.push({
+				id: typeof record.id === "string" && record.id ? record.id : uid("backup"),
+				at: typeof record.at === "string" ? record.at : new Date().toISOString(),
+				label: typeof record.label === "string" && record.label ? record.label.slice(0, 32) : "切换前外观",
+				activeThemeId: typeof record.activeThemeId === "string" ? record.activeThemeId.slice(0, 64) : void 0,
+				patch
+			});
+			if (list.length >= MAX_BACKUPS) break;
+		}
+		return list;
+	}
+	function saveThemeBackups(list) {
+		writeJson(BACKUP_KEY, list.slice(0, MAX_BACKUPS));
+	}
+	function pushThemeBackup(cfg, label = "切换前外观") {
+		const patch = themePatch(cfg);
+		const list = loadThemeBackups();
+		if (list[0] && sameThemePatch(list[0].patch, patch)) return list[0];
+		const backup = {
+			id: uid("backup"),
+			at: new Date().toISOString(),
+			label: label.trim().slice(0, 32) || "切换前外观",
+			activeThemeId: cfg.activeThemeId || void 0,
+			patch
+		};
+		saveThemeBackups([backup, ...list]);
+		return backup;
+	}
+	function popThemeBackup() {
+		const [backup, ...rest] = loadThemeBackups();
+		if (!backup) return void 0;
+		saveThemeBackups(rest);
+		return backup;
+	}
+	function syncActiveThemeForTone(cfg, pageDark) {
+		if (!cfg.activeThemeId) return false;
+		const theme = getBuiltInTheme(cfg.activeThemeId);
+		if (!theme) {
+			cfg.activeThemeId = "";
+			return false;
+		}
+		if (theme.id === "default") {
+			if (!themePaletteMatches(cfg, theme.light)) cfg.activeThemeId = "";
+			return false;
+		}
+		const matchesLight = themePaletteMatches(cfg, theme.light);
+		const matchesDark = themePaletteMatches(cfg, theme.dark);
+		if (!matchesLight && !matchesDark) {
+			cfg.activeThemeId = "";
+			return false;
+		}
+		const targetTone = resolveEffectiveTone(cfg.themeMode, pageDark);
+		if (themePaletteMatches(cfg, resolveThemePatch(theme, targetTone))) return false;
+		applyBuiltInTheme(cfg, theme, targetTone, true);
+		return true;
+	}
+	function findActiveTheme(cfg, custom = loadCustomThemes(), tone = "light") {
+		if (cfg.activeThemeId) {
+			const bound = getBuiltInTheme(cfg.activeThemeId);
+			if (bound && (themePaletteMatches(cfg, bound.light) || themePaletteMatches(cfg, bound.dark))) return bound.id;
+		}
+		for (const theme of BUILT_IN_THEMES) {
+			if (matchesTheme(cfg, resolveThemePatch(theme, tone))) return theme.id;
+			if (matchesTheme(cfg, resolveThemePatch(theme, tone === "dark" ? "light" : "dark"))) return theme.id;
+		}
+		for (const theme of custom) if (matchesTheme(cfg, theme.patch)) return theme.id;
+		return null;
+	}
+	function activeThemeLabel(cfg, custom = loadCustomThemes(), tone = "light") {
+		const id = findActiveTheme(cfg, custom, tone);
+		return BUILT_IN_THEMES.find((theme) => theme.id === id)?.label ?? custom.find((theme) => theme.id === id)?.label ?? "自定义搭配";
+	}
+	var FeatureRegistry = class {
+		plugins = new Map();
+		register(plugin) {
+			this.plugins.set(plugin.id, plugin);
+			return this;
+		}
+		list() {
+			return [...this.plugins.values()];
+		}
+		runInit(ctx) {
+			for (const plugin of this.plugins.values()) this.safeCall(plugin.id, "init", () => plugin.init?.(ctx));
+		}
+		runRefresh(ctx) {
+			for (const plugin of this.plugins.values()) this.safeCall(plugin.id, "onRefresh", () => plugin.onRefresh?.(ctx));
+		}
+		runAppearance(ctx) {
+			for (const plugin of this.plugins.values()) this.safeCall(plugin.id, "onAppearance", () => plugin.onAppearance?.(ctx));
+		}
+		disposeAll() {
+			for (const plugin of this.plugins.values()) this.safeCall(plugin.id, "dispose", () => plugin.dispose?.());
+		}
+		safeCall(id, phase, fn) {
+			try {
+				fn();
+			} catch (err) {
+				console.error(`[Muse 美化][plugin:${id}:${phase}]`, err);
+			}
+		}
 	};
 	function loadConfig() {
 		try {
@@ -481,7 +1805,7 @@
 			delete this.pre.dataset.mcbWideNumbers;
 		}
 	};
-	var style_default$1 = ".mcb-code-bar,[data-mcb-code-toolbar],pre[data-mcb-code]{--mcb-code-edge:#0f172a1f;--mcb-code-head:#f1f3f6;--mcb-code-surface:#f8f9fb;--mcb-code-ink:#475569;--mcb-code-hover:#0f172a13;--mcb-code-active:#1d4ed8;--mcb-code-success:#047857;--mcb-code-error:#b91c1c;box-sizing:border-box;min-width:0;max-width:100%}html.mcb-dark :is(.mcb-code-bar,[data-mcb-code-toolbar],pre[data-mcb-code]){--mcb-code-edge:#ffffff21;--mcb-code-head:#252933;--mcb-code-surface:#1a1d24;--mcb-code-ink:#c0c8d4;--mcb-code-hover:#ffffff17;--mcb-code-active:#93c5fd;--mcb-code-success:#6ee7b7;--mcb-code-error:#fca5a5}.mcb-code-bar{border:1px solid var(--mcb-code-edge);background:var(--mcb-code-head);min-height:40px;color:var(--mcb-code-ink);-webkit-user-select:none;user-select:none;direction:ltr;border-radius:12px 12px 0 0;align-items:center;gap:4px;margin:12px 0 0;padding:5px 7px 5px 12px;font:500 12px/1.4 system-ui,sans-serif;display:flex;container-type:inline-size}.mcb-code-bar[data-folded=true]{border-radius:12px;margin-bottom:12px}.mcb-code-bar [hidden]{display:none!important}:is(div,figure,section):not([data-message-item],[data-message-role],[role=log]):has(>[data-mcb-code-toolbar]:first-child+:last-child){row-gap:0!important;padding-block:0!important}[data-mcb-code-toolbar]{border:1px solid var(--mcb-code-edge);background:var(--mcb-code-head);border-radius:12px 12px 0 0;min-height:40px;opacity:1!important;pointer-events:auto!important;flex-flow:row!important;align-items:center!important;gap:4px!important;width:100%!important;height:auto!important;margin:0!important;padding:5px 7px 5px 12px!important;display:flex!important;position:relative!important;inset:auto!important}[data-mcb-code-toolbar]>.mcb-code-bar{background:0 0;border:0;flex:1;order:-1;min-height:28px;margin:0;padding:0}[data-mcb-code-toolbar]:has(>.mcb-code-bar[data-folded=true]){border-radius:12px}[data-mcb-code-toolbar]>:not(.mcb-code-bar):is(button,[role=button],a[download],:has(button,[role=button],a[download])){flex:none!important;width:auto!important;margin:0!important;position:relative!important;inset:auto!important}.mcb-code-dots{background:#ff605c;border-radius:50%;flex:none;width:9px;height:9px;margin-right:35px;box-shadow:13px 0 #ffbd44,26px 0 #28c840}.mcb-code-language{text-overflow:ellipsis;white-space:nowrap;background:var(--mcb-code-hover);border-radius:6px;min-width:0;padding:2px 7px;font-weight:600;overflow:hidden}.mcb-code-count{white-space:nowrap;font-variant-numeric:tabular-nums;margin-inline:4px auto}.mcb-code-bar button{appearance:none;min-width:30px;height:28px;color:inherit;font:inherit;cursor:pointer;background:0 0;border:0;border-radius:7px;flex:none;justify-content:center;align-items:center;gap:5px;padding:0 7px;transition:background-color .14s,color .14s;display:inline-flex}.mcb-code-bar button:hover,.mcb-code-bar button[aria-pressed=true]{background:var(--mcb-code-hover)}.mcb-code-bar button[aria-pressed=true]{color:var(--mcb-code-active)}.mcb-code-bar button:focus-visible{outline:2px solid var(--mcb-code-active);outline-offset:1px}.mcb-code-bar button svg{flex:none;width:15px;height:15px}.mcb-code-bar[data-folded=true] .mcb-code-fold svg{transform:rotate(180deg)}.mcb-code-copy[data-result=ok]{color:var(--mcb-code-success)}.mcb-code-copy[data-result=error]{color:var(--mcb-code-error)}@media (prefers-reduced-motion:no-preference){.mcb-code-copy[data-result=ok] svg{animation:.22s ease-out mcb-code-check}@keyframes mcb-code-check{0%{opacity:.45;transform:scale(.65)}to{opacity:1;transform:scale(1)}}}@container (width<=365px){.mcb-code-bar .mcb-code-dots,.mcb-code-bar .mcb-code-fold span{display:none}}@container (width<=235px){.mcb-code-bar .mcb-code-count{display:none}.mcb-code-bar .mcb-code-wrap{margin-left:auto}.mcb-code-bar button{padding:0 4px}}pre[data-mcb-code][data-mcb-folded=true]{display:none!important}pre[data-mcb-code]{text-align:left;tab-size:4;scrollbar-width:thin;direction:ltr;position:relative;border:1px solid var(--mcb-code-edge)!important;border-top:0!important;border-radius:0 0 12px 12px!important;margin:0 0 12px!important;padding:13px 16px!important;line-height:1.65!important;overflow:auto!important}pre[data-mcb-code=native]{margin:0!important}pre[data-mcb-code]:not(.shiki,.hljs,[class*=bg-],[style*=background]){background-color:var(--mcb-code-surface)}pre[data-mcb-code]>code{box-sizing:border-box;font-size:inherit;display:block;line-height:inherit!important;margin:0!important;padding:0!important;overflow:visible!important}pre[data-mcb-code][data-mcb-wrap=false]{white-space:pre!important;overflow-wrap:normal!important}pre[data-mcb-code][data-mcb-wrap=true]{white-space:pre-wrap!important;overflow-wrap:anywhere!important;word-break:normal!important}pre[data-mcb-code][data-mcb-wrap=true]>code{width:auto!important;min-width:0!important;max-width:100%!important}pre[data-mcb-code] :is(code,code *){white-space:inherit!important;overflow-wrap:inherit!important;word-break:inherit!important}pre[data-mcb-code][data-mcb-numbers]{--mcb-code-gutter:4.5ch;padding-left:calc(var(--mcb-code-gutter) + 14px)!important}pre[data-mcb-code][data-mcb-numbers][data-mcb-wide-numbers]{--mcb-code-gutter:7ch}pre[data-mcb-code][data-mcb-numbers]:before{content:attr(data-mcb-numbers);box-sizing:border-box;width:var(--mcb-code-gutter);text-align:right;white-space:pre;font:inherit;font-variant-numeric:tabular-nums;color:currentColor;opacity:.55;pointer-events:none;-webkit-user-select:none;user-select:none;border-right:1px solid;padding-right:1ch;position:absolute;top:13px;left:0}";
+	var style_default$1 = ".mcb-code-bar,[data-mcb-code-toolbar],pre[data-mcb-code]{--mcb-code-edge:#0f172a1f;--mcb-code-head:#f1f3f6;--mcb-code-surface:#f8f9fb;--mcb-code-ink:#475569;--mcb-code-hover:#0f172a13;--mcb-code-active:#1d4ed8;--mcb-code-success:#047857;--mcb-code-error:#b91c1c;box-sizing:border-box;min-width:0;max-width:100%}html.mcb-dark :is(.mcb-code-bar,[data-mcb-code-toolbar],pre[data-mcb-code]){--mcb-code-edge:#ffffff21;--mcb-code-head:#252933;--mcb-code-surface:#1a1d24;--mcb-code-ink:#c0c8d4;--mcb-code-hover:#ffffff17;--mcb-code-active:#93c5fd;--mcb-code-success:#6ee7b7;--mcb-code-error:#fca5a5}.mcb-code-bar{border:1px solid var(--mcb-code-edge);background:var(--mcb-code-head);min-height:40px;color:var(--mcb-code-ink);font-size:12px;font-weight:500;line-height:1.4;font-family:var(--mcb-font-body,system-ui, sans-serif);-webkit-user-select:none;user-select:none;direction:ltr;border-radius:12px 12px 0 0;align-items:center;gap:4px;margin:12px 0 0;padding:5px 7px 5px 12px;display:flex;container-type:inline-size}.mcb-code-bar[data-folded=true]{border-radius:12px;margin-bottom:12px}.mcb-code-bar [hidden]{display:none!important}:is(div,figure,section):not([data-message-item],[data-message-role],[role=log]):has(>[data-mcb-code-toolbar]:first-child+:last-child){row-gap:0!important;padding-block:0!important}[data-mcb-code-toolbar]{border:1px solid var(--mcb-code-edge);background:var(--mcb-code-head);border-radius:12px 12px 0 0;min-height:40px;opacity:1!important;pointer-events:auto!important;flex-flow:row!important;align-items:center!important;gap:4px!important;width:100%!important;height:auto!important;margin:0!important;padding:5px 7px 5px 12px!important;display:flex!important;position:relative!important;inset:auto!important}[data-mcb-code-toolbar]>.mcb-code-bar{background:0 0;border:0;flex:1;order:-1;min-height:28px;margin:0;padding:0}[data-mcb-code-toolbar]:has(>.mcb-code-bar[data-folded=true]){border-radius:12px}[data-mcb-code-toolbar]>:not(.mcb-code-bar):is(button,[role=button],a[download],:has(button,[role=button],a[download])){flex:none!important;width:auto!important;margin:0!important;position:relative!important;inset:auto!important}.mcb-code-dots{background:#ff605c;border-radius:50%;flex:none;width:9px;height:9px;margin-right:35px;box-shadow:13px 0 #ffbd44,26px 0 #28c840}.mcb-code-language{text-overflow:ellipsis;white-space:nowrap;background:var(--mcb-code-hover);border-radius:6px;min-width:0;padding:2px 7px;font-weight:600;overflow:hidden}.mcb-code-count{white-space:nowrap;font-variant-numeric:tabular-nums;margin-inline:4px auto}.mcb-code-bar button{appearance:none;min-width:30px;height:28px;color:inherit;font:inherit;cursor:pointer;background:0 0;border:0;border-radius:7px;flex:none;justify-content:center;align-items:center;gap:5px;padding:0 7px;transition:background-color .14s,color .14s;display:inline-flex}.mcb-code-bar button:hover,.mcb-code-bar button[aria-pressed=true]{background:var(--mcb-code-hover)}.mcb-code-bar button[aria-pressed=true]{color:var(--mcb-code-active)}.mcb-code-bar button:focus-visible{outline:2px solid var(--mcb-code-active);outline-offset:1px}.mcb-code-bar button svg{flex:none;width:15px;height:15px}.mcb-code-bar[data-folded=true] .mcb-code-fold svg{transform:rotate(180deg)}.mcb-code-copy[data-result=ok]{color:var(--mcb-code-success)}.mcb-code-copy[data-result=error]{color:var(--mcb-code-error)}@media (prefers-reduced-motion:no-preference){.mcb-code-copy[data-result=ok] svg{animation:.22s ease-out mcb-code-check}@keyframes mcb-code-check{0%{opacity:.45;transform:scale(.65)}to{opacity:1;transform:scale(1)}}}@container (width<=365px){.mcb-code-bar .mcb-code-dots,.mcb-code-bar .mcb-code-fold span{display:none}}@container (width<=235px){.mcb-code-bar .mcb-code-count{display:none}.mcb-code-bar .mcb-code-wrap{margin-left:auto}.mcb-code-bar button{padding:0 4px}}pre[data-mcb-code][data-mcb-folded=true]{display:none!important}pre[data-mcb-code]{text-align:left;tab-size:4;scrollbar-width:thin;direction:ltr;position:relative;border:1px solid var(--mcb-code-edge)!important;border-top:0!important;border-radius:0 0 12px 12px!important;margin:0 0 12px!important;padding:13px 16px!important;line-height:1.65!important;overflow:auto!important}pre[data-mcb-code=native]{margin:0!important}pre[data-mcb-code]:not(.shiki,.hljs,[class*=bg-],[style*=background]){background-color:var(--mcb-code-surface)}pre[data-mcb-code]>code{box-sizing:border-box;font-size:inherit;display:block;line-height:inherit!important;margin:0!important;padding:0!important;overflow:visible!important}pre[data-mcb-code][data-mcb-wrap=false]{white-space:pre!important;overflow-wrap:normal!important}pre[data-mcb-code][data-mcb-wrap=true]{white-space:pre-wrap!important;overflow-wrap:anywhere!important;word-break:normal!important}pre[data-mcb-code][data-mcb-wrap=true]>code{width:auto!important;min-width:0!important;max-width:100%!important}pre[data-mcb-code] :is(code,code *){white-space:inherit!important;overflow-wrap:inherit!important;word-break:inherit!important}pre[data-mcb-code][data-mcb-numbers]{--mcb-code-gutter:4.5ch;padding-left:calc(var(--mcb-code-gutter) + 14px)!important}pre[data-mcb-code][data-mcb-numbers][data-mcb-wide-numbers]{--mcb-code-gutter:7ch}pre[data-mcb-code][data-mcb-numbers]:before{content:attr(data-mcb-numbers);box-sizing:border-box;width:var(--mcb-code-gutter);text-align:right;white-space:pre;font:inherit;font-variant-numeric:tabular-nums;color:currentColor;opacity:.55;pointer-events:none;-webkit-user-select:none;user-select:none;border-right:1px solid;padding-right:1ch;position:absolute;top:13px;left:0}";
 	var MESSAGE_PRE = ":is([data-message-item], [data-message-role], [role=\"log\"]) pre";
 	var EXCLUDE = "#mcb-root, #mcb-native-embed, [data-mcb-gen], [data-message-accessibility-surrogate], [contenteditable=\"true\"], .katex, .MathJax, mjx-container";
 	function eligible(pre) {
@@ -615,6 +1939,145 @@
 		},
 		dispose: dispose$1
 	};
+	var DIALOG_SELECTOR = "[role=\"dialog\"], [aria-modal=\"true\"], dialog[open], [data-state=\"open\"][role=\"dialog\"]";
+	var OWN_SELECTOR = "#mcb-root, #mcb-native-embed";
+	var MIN_VIEWPORT_COVERAGE = .6;
+	var FULLSCREEN_COVERAGE = .75;
+	function viewportOf(doc) {
+		const win = doc.defaultView;
+		const root = doc.documentElement;
+		return {
+			width: Number(win?.innerWidth) || Number(root?.clientWidth) || 0,
+			height: Number(win?.innerHeight) || Number(root?.clientHeight) || 0
+		};
+	}
+	function rectOf(el) {
+		if (typeof el.getBoundingClientRect !== "function") return null;
+		try {
+			const rect = el.getBoundingClientRect();
+			if (!rect) return null;
+			const width = Number(rect.width);
+			const height = Number(rect.height);
+			return {
+				width: Number.isFinite(width) ? width : 0,
+				height: Number.isFinite(height) ? height : 0
+			};
+		} catch {
+			return null;
+		}
+	}
+	function styleOf(el) {
+		const win = el.ownerDocument?.defaultView;
+		if (!win || typeof win.getComputedStyle !== "function") return null;
+		try {
+			return win.getComputedStyle(el);
+		} catch {
+			return null;
+		}
+	}
+	function isOwnOverlay(el) {
+		try {
+			return typeof el.closest === "function" && !!el.closest(OWN_SELECTOR);
+		} catch {
+			return false;
+		}
+	}
+	function isHidden(el) {
+		try {
+			if (typeof el.closest === "function" && el.closest("[hidden], [aria-hidden=\"true\"]")) return true;
+		} catch {}
+		const cs = styleOf(el);
+		if (!cs) return false;
+		if (cs.display === "none" || cs.visibility === "hidden" || cs.visibility === "collapse") return true;
+		const opacity = parseFloat(cs.opacity || "1");
+		return Number.isFinite(opacity) && opacity <= 0;
+	}
+	function areaOf(el) {
+		const rect = rectOf(el);
+		if (!rect || rect.width <= 0 || rect.height <= 0) return 0;
+		return rect.width * rect.height;
+	}
+	function isFullBleedFixed(el, viewport) {
+		if (viewport.width <= 0 || viewport.height <= 0) return false;
+		const cs = styleOf(el);
+		if (!cs || cs.position !== "fixed") return false;
+		const rect = rectOf(el);
+		if (!rect) return false;
+		return rect.width >= viewport.width * FULLSCREEN_COVERAGE && rect.height >= viewport.height * FULLSCREEN_COVERAGE;
+	}
+	function collectCandidates(doc, viewport) {
+		const found = [];
+		const seen = new Set();
+		const add = (el) => {
+			if (seen.has(el)) return;
+			seen.add(el);
+			found.push(el);
+		};
+		try {
+			for (const el of doc.querySelectorAll(DIALOG_SELECTOR)) add(el);
+		} catch {}
+		const body = doc.body;
+		if (body && body.children) {
+			for (const el of Array.from(body.children)) if (isFullBleedFixed(el, viewport)) add(el);
+		}
+		return found;
+	}
+	function findBlockingOverlay(doc = document) {
+		if (!doc) return null;
+		try {
+			const fullscreen = doc.fullscreenElement;
+			if (fullscreen && typeof fullscreen.closest === "function" && !fullscreen.closest("#mcb-root")) return fullscreen;
+		} catch {}
+		const viewport = viewportOf(doc);
+		const viewportArea = viewport.width * viewport.height;
+		let best = null;
+		let bestArea = 0;
+		for (const el of collectCandidates(doc, viewport)) {
+			if (isOwnOverlay(el) || isHidden(el)) continue;
+			const area = areaOf(el);
+			if (area <= 0) continue;
+			if (viewportArea > 0 && area < viewportArea * MIN_VIEWPORT_COVERAGE) continue;
+			if (area > bestArea) {
+				best = el;
+				bestArea = area;
+			}
+		}
+		return best;
+	}
+	function isBlockingOverlayOpen(doc = document) {
+		return findBlockingOverlay(doc) !== null;
+	}
+	function isElementOccluded(el, doc = document) {
+		if (!el || !doc || typeof doc.elementsFromPoint !== "function") return false;
+		let rect;
+		try {
+			if (typeof el.getBoundingClientRect !== "function") return false;
+			rect = el.getBoundingClientRect();
+		} catch {
+			return false;
+		}
+		const width = Number(rect?.width);
+		const height = Number(rect?.height);
+		if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return false;
+		const x = Number(rect.left) + width / 2;
+		const y = Number(rect.top) + height / 2;
+		if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+		let stack;
+		try {
+			stack = doc.elementsFromPoint(x, y);
+		} catch {
+			return false;
+		}
+		if (!stack || !stack.length) return false;
+		const top = stack[0];
+		if (!top) return false;
+		try {
+			if (top === el || typeof top.contains === "function" && top.contains(el) || typeof el.contains === "function" && el.contains(top)) return false;
+		} catch {
+			return false;
+		}
+		return true;
+	}
 	var PANEL_GAP = 8;
 	var SIDE = "[data-hatch-status-panel-surface], [data-hatch-pane-frame], aside";
 	function chatBounds(scroll, pane, sides) {
@@ -947,7 +2410,7 @@
 			this.nav.remove();
 		}
 	};
-	var style_default = "#mcb-timeline{--tl-tint:var(--mcb-accent,#4d6bfe);--tl-ink:#202638;--tl-muted:#586076;--tl-paper:#fafbff;--tl-edge:#ffffffd1;--tl-shade:#22294924;--tl-glass:color-mix(in srgb, var(--tl-paper) 70%, transparent);--tl-wash:color-mix(in srgb, var(--tl-tint) 11%, transparent);--tl-strong:color-mix(in srgb, var(--tl-tint) 60%, var(--tl-ink));--tl-line:color-mix(in srgb, var(--tl-ink) 10%, transparent);z-index:2147482999;width:var(--tl-rail);color:var(--tl-ink);letter-spacing:.01em;direction:ltr;font:400 13px/1.5 -apple-system,BlinkMacSystemFont,Segoe UI,PingFang SC,Microsoft YaHei,sans-serif;position:fixed;transform:translateY(-50%)}html.mcb-phycat #mcb-timeline{--tl-tint:var(--phycat-primary,var(--mcb-accent))}html.mcb-dark #mcb-timeline{--tl-ink:#eff2fc;--tl-muted:#b4bcd1;--tl-paper:#181c28;--tl-edge:#ffffff24;--tl-shade:#0000005c;--tl-glass:color-mix(in srgb, var(--tl-paper) 84%, transparent);--tl-wash:color-mix(in srgb, var(--tl-tint) 17%, transparent)}#mcb-timeline,#mcb-timeline *{box-sizing:border-box}#mcb-timeline[hidden],#mcb-timeline [hidden]{display:none!important}#mcb-timeline button{appearance:none;color:inherit;font:inherit;cursor:pointer;touch-action:manipulation;background:0 0;border:0;border-radius:8px;flex:none;justify-content:center;align-items:center;margin:0;padding:0;display:inline-flex}#mcb-timeline button:focus-visible{outline:2px solid var(--tl-strong);outline-offset:-2px}#mcb-timeline svg{pointer-events:none;flex:none;width:16px;height:16px}#mcb-timeline .mcb-rail{color:var(--tl-muted);background:color-mix(in srgb, var(--tl-paper) 46%, transparent);box-shadow:inset 0 0 0 1px var(--tl-edge), 0 2px 12px color-mix(in srgb, var(--tl-shade) 40%, transparent);-webkit-backdrop-filter:blur(14px)saturate(125%);backdrop-filter:blur(14px)saturate(125%);border-radius:16px;flex-direction:column;align-items:center;gap:3px;padding:2px 0 8px;display:flex}#mcb-timeline .mcb-rail:hover{background:var(--tl-glass)}#mcb-timeline .mcb-rail:has([aria-expanded=true]){background:var(--tl-glass)}#mcb-timeline #mcb-timeline-open{border-radius:50%;width:28px;height:28px}#mcb-timeline #mcb-timeline-open:is(:hover,[aria-expanded=true]){color:var(--tl-strong)}#mcb-ticks{width:100%;max-height:min(310px, calc(var(--tl-height) - 48px));overscroll-behavior:contain;scrollbar-width:none;flex-direction:column;display:flex;position:relative;overflow:hidden auto}#mcb-ticks::-webkit-scrollbar{display:none}#mcb-ticks .mcb-tick{width:100%;height:14px}#mcb-ticks .mcb-tick:before{content:\"\";opacity:.48;background:currentColor;border-radius:4px;width:10px;height:2px}#mcb-ticks .mcb-tick:hover:before{opacity:1;width:16px}#mcb-ticks .mcb-tick.mcb-active:before{background:var(--tl-tint);width:18px;height:4px;box-shadow:0 1px 5px color-mix(in srgb, var(--tl-tint) 28%, transparent);opacity:1}#mcb-timeline[data-small=true] #mcb-ticks{display:none}#mcb-timeline[data-small=true] .mcb-rail{background:var(--tl-glass);padding:1px 0}#mcb-panel-list{width:calc(var(--tl-width) + 8px);--tl-enter:5px;padding-right:8px;position:absolute;top:50%;right:100%;transform:translateY(-50%)}#mcb-panel-list[data-filtered]{transform:translateY(calc(min(var(--tl-height), var(--tl-start-height)) * -.5))}#mcb-timeline[data-position=left] #mcb-panel-list,#mcb-timeline[data-panel-side=end] #mcb-panel-list{--tl-enter:-5px;padding:0 0 0 8px;left:100%;right:auto}#mcb-timeline[data-position=left][data-panel-side=end] #mcb-panel-list{--tl-enter:5px;padding:0 8px 0 0;left:auto;right:100%}#mcb-timeline .mcb-directory{max-height:var(--tl-height);border:1px solid var(--tl-edge);background:var(--tl-glass);-webkit-backdrop-filter:blur(26px)saturate(145%);backdrop-filter:blur(26px)saturate(145%);box-shadow:0 12px 36px var(--tl-shade), 0 2px 7px color-mix(in srgb, var(--tl-shade) 42%, transparent), inset 0 1px var(--tl-edge);border-radius:20px;flex-direction:column;padding:9px;display:flex;overflow:hidden}#mcb-timeline .mcb-list-head{flex:none;align-items:center;gap:3px;padding:0 2px 8px 7px;display:flex}#mcb-timeline .mcb-list-head strong{white-space:nowrap;font-size:14px;font-weight:600}#mcb-list-count{text-overflow:ellipsis;white-space:nowrap;min-width:0;color:var(--tl-muted);font-variant-numeric:tabular-nums;margin:0 auto 0 4px;font-size:12px;overflow:hidden}#mcb-timeline :is(.mcb-list-head,.mcb-list-search) button{width:28px;height:28px;color:var(--tl-muted)}#mcb-timeline :is(.mcb-list-head,.mcb-list-search) button:hover{background:var(--tl-line);color:var(--tl-ink)}#mcb-timeline #mcb-list-pin[aria-pressed=true]{color:var(--tl-strong);background:var(--tl-wash)}#mcb-timeline #mcb-list-pin[aria-pressed=true] svg{transform:rotate(-45deg)}#mcb-timeline .mcb-list-search{height:34px;color:var(--tl-muted);background:color-mix(in srgb, var(--tl-ink) 5%, transparent);box-shadow:inset 0 0 0 1px var(--tl-line);border-radius:11px;flex:none;align-items:center;gap:7px;margin:0 3px 7px;padding:0 3px 0 10px;display:flex}#mcb-timeline .mcb-list-search:focus-within{box-shadow:inset 0 0 0 1.5px var(--tl-strong)}#mcb-timeline .mcb-list-search input{appearance:none;width:100%;min-width:0;height:100%;box-shadow:none;font:inherit;color:var(--tl-ink);background:0 0;border:0;outline:none;margin:0;padding:0}#mcb-timeline .mcb-list-search input::placeholder{color:var(--tl-muted)}#mcb-timeline .mcb-list-search input::-webkit-search-cancel-button{display:none}#mcb-list-body{overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:color-mix(in srgb, var(--tl-muted) 35%, transparent) transparent;min-height:0;position:relative;overflow:hidden auto}#mcb-timeline .mcb-item{text-align:left;width:100%;color:var(--tl-ink);border-radius:12px;grid-template-columns:minmax(24px,max-content) minmax(0,1fr);align-items:start;gap:9px;padding:9px 10px 9px 7px;line-height:20px;display:grid;position:relative}#mcb-timeline .mcb-item:hover{background:color-mix(in srgb, var(--tl-ink) 5%, transparent)}#mcb-timeline .mcb-item[aria-current]{background:var(--tl-wash);font-weight:550}#mcb-timeline .mcb-no{font-variant-numeric:tabular-nums;text-align:center;color:var(--tl-muted);padding-inline:3px;font-size:12px}#mcb-timeline .mcb-item[aria-current] .mcb-no{background:var(--tl-strong);color:var(--tl-paper);border-radius:7px;font-weight:600}#mcb-timeline .mcb-txt{-webkit-line-clamp:2;overflow-wrap:anywhere;white-space:normal;-webkit-box-orient:vertical;display:-webkit-box;overflow:hidden}#mcb-timeline[data-compact=true] .mcb-item{padding-block:6px}#mcb-timeline[data-compact=true] .mcb-txt{-webkit-line-clamp:1}#mcb-timeline .mcb-txt mark{background:var(--tl-wash);color:var(--tl-strong);font-weight:600}#mcb-timeline .mcb-list-empty{text-align:center;color:var(--tl-muted);padding:16px 4px}@media (prefers-reduced-motion:no-preference){#mcb-timeline .mcb-directory{animation:.15s ease-out mcb-tl-open}@keyframes mcb-tl-open{0%{opacity:0;transform:translateX(var(--tl-enter))}}#mcb-timeline .mcb-tick:before{transition:width .14s,opacity .14s}#mcb-timeline button{transition:background-color .14s,color .14s}}@media (prefers-reduced-transparency:reduce){#mcb-timeline .mcb-directory,#mcb-timeline .mcb-rail{background:var(--tl-paper)}}";
+	var style_default = "#mcb-timeline{--tl-tint:var(--mcb-accent,#4d6bfe);--tl-ink:#202638;--tl-muted:#586076;--tl-paper:#fafbff;--tl-edge:#ffffffd1;--tl-shade:#22294924;--tl-glass:color-mix(in srgb, var(--tl-paper) 70%, transparent);--tl-wash:color-mix(in srgb, var(--tl-tint) 11%, transparent);--tl-strong:color-mix(in srgb, var(--tl-tint) 60%, var(--tl-ink));--tl-line:color-mix(in srgb, var(--tl-ink) 10%, transparent);--mcb-z-timeline:2147480000;z-index:var(--mcb-z-timeline);width:var(--tl-rail);color:var(--tl-ink);font-size:13px;font-weight:400;line-height:1.5;font-family:var(--mcb-font-body,-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif);letter-spacing:.01em;direction:ltr;position:fixed;transform:translateY(-50%)}html.mcb-phycat #mcb-timeline{--tl-tint:var(--phycat-primary,var(--mcb-accent))}html.mcb-dark #mcb-timeline{--tl-ink:#eff2fc;--tl-muted:#b4bcd1;--tl-paper:#181c28;--tl-edge:#ffffff24;--tl-shade:#0000005c;--tl-glass:color-mix(in srgb, var(--tl-paper) 84%, transparent);--tl-wash:color-mix(in srgb, var(--tl-tint) 17%, transparent)}#mcb-timeline,#mcb-timeline *{box-sizing:border-box}#mcb-timeline[hidden],#mcb-timeline [hidden]{display:none!important}#mcb-timeline button{appearance:none;color:inherit;font:inherit;cursor:pointer;touch-action:manipulation;background:0 0;border:0;border-radius:8px;flex:none;justify-content:center;align-items:center;margin:0;padding:0;display:inline-flex}#mcb-timeline button:focus-visible{outline:2px solid var(--tl-strong);outline-offset:-2px}#mcb-timeline svg{pointer-events:none;flex:none;width:16px;height:16px}#mcb-timeline .mcb-rail{color:var(--tl-muted);background:color-mix(in srgb, var(--tl-paper) 46%, transparent);box-shadow:inset 0 0 0 1px var(--tl-edge), 0 2px 12px color-mix(in srgb, var(--tl-shade) 40%, transparent);-webkit-backdrop-filter:blur(14px)saturate(125%);backdrop-filter:blur(14px)saturate(125%);border-radius:16px;flex-direction:column;align-items:center;gap:3px;padding:2px 0 8px;display:flex}#mcb-timeline .mcb-rail:hover{background:var(--tl-glass)}#mcb-timeline .mcb-rail:has([aria-expanded=true]){background:var(--tl-glass)}#mcb-timeline #mcb-timeline-open{border-radius:50%;width:28px;height:28px}#mcb-timeline #mcb-timeline-open:is(:hover,[aria-expanded=true]){color:var(--tl-strong)}#mcb-ticks{width:100%;max-height:min(310px, calc(var(--tl-height) - 48px));overscroll-behavior:contain;scrollbar-width:none;flex-direction:column;display:flex;position:relative;overflow:hidden auto}#mcb-ticks::-webkit-scrollbar{display:none}#mcb-ticks .mcb-tick{width:100%;height:14px}#mcb-ticks .mcb-tick:before{content:\"\";opacity:.48;background:currentColor;border-radius:4px;width:10px;height:2px}#mcb-ticks .mcb-tick:hover:before{opacity:1;width:16px}#mcb-ticks .mcb-tick.mcb-active:before{background:var(--tl-tint);width:18px;height:4px;box-shadow:0 1px 5px color-mix(in srgb, var(--tl-tint) 28%, transparent);opacity:1}#mcb-timeline[data-small=true] #mcb-ticks{display:none}#mcb-timeline[data-small=true] .mcb-rail{background:var(--tl-glass);padding:1px 0}#mcb-panel-list{width:calc(var(--tl-width) + 8px);--tl-enter:5px;padding-right:8px;position:absolute;top:50%;right:100%;transform:translateY(-50%)}#mcb-panel-list[data-filtered]{transform:translateY(calc(min(var(--tl-height), var(--tl-start-height)) * -.5))}#mcb-timeline[data-position=left] #mcb-panel-list,#mcb-timeline[data-panel-side=end] #mcb-panel-list{--tl-enter:-5px;padding:0 0 0 8px;left:100%;right:auto}#mcb-timeline[data-position=left][data-panel-side=end] #mcb-panel-list{--tl-enter:5px;padding:0 8px 0 0;left:auto;right:100%}#mcb-timeline .mcb-directory{max-height:var(--tl-height);border:1px solid var(--tl-edge);background:var(--tl-glass);-webkit-backdrop-filter:blur(26px)saturate(145%);backdrop-filter:blur(26px)saturate(145%);box-shadow:0 12px 36px var(--tl-shade), 0 2px 7px color-mix(in srgb, var(--tl-shade) 42%, transparent), inset 0 1px var(--tl-edge);border-radius:20px;flex-direction:column;padding:9px;display:flex;overflow:hidden}#mcb-timeline .mcb-list-head{flex:none;align-items:center;gap:3px;padding:0 2px 8px 7px;display:flex}#mcb-timeline .mcb-list-head strong{white-space:nowrap;font-size:14px;font-weight:600}#mcb-list-count{text-overflow:ellipsis;white-space:nowrap;min-width:0;color:var(--tl-muted);font-variant-numeric:tabular-nums;margin:0 auto 0 4px;font-size:12px;overflow:hidden}#mcb-timeline :is(.mcb-list-head,.mcb-list-search) button{width:28px;height:28px;color:var(--tl-muted)}#mcb-timeline :is(.mcb-list-head,.mcb-list-search) button:hover{background:var(--tl-line);color:var(--tl-ink)}#mcb-timeline #mcb-list-pin[aria-pressed=true]{color:var(--tl-strong);background:var(--tl-wash)}#mcb-timeline #mcb-list-pin[aria-pressed=true] svg{transform:rotate(-45deg)}#mcb-timeline .mcb-list-search{height:34px;color:var(--tl-muted);background:color-mix(in srgb, var(--tl-ink) 5%, transparent);box-shadow:inset 0 0 0 1px var(--tl-line);border-radius:11px;flex:none;align-items:center;gap:7px;margin:0 3px 7px;padding:0 3px 0 10px;display:flex}#mcb-timeline .mcb-list-search:focus-within{box-shadow:inset 0 0 0 1.5px var(--tl-strong)}#mcb-timeline .mcb-list-search input{appearance:none;width:100%;min-width:0;height:100%;box-shadow:none;font:inherit;color:var(--tl-ink);background:0 0;border:0;outline:none;margin:0;padding:0}#mcb-timeline .mcb-list-search input::placeholder{color:var(--tl-muted)}#mcb-timeline .mcb-list-search input::-webkit-search-cancel-button{display:none}#mcb-list-body{overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:color-mix(in srgb, var(--tl-muted) 35%, transparent) transparent;min-height:0;position:relative;overflow:hidden auto}#mcb-timeline .mcb-item{text-align:left;width:100%;color:var(--tl-ink);border-radius:12px;grid-template-columns:minmax(24px,max-content) minmax(0,1fr);align-items:start;gap:9px;padding:9px 10px 9px 7px;line-height:20px;display:grid;position:relative}#mcb-timeline .mcb-item:hover{background:color-mix(in srgb, var(--tl-ink) 5%, transparent)}#mcb-timeline .mcb-item[aria-current]{background:var(--tl-wash);font-weight:550}#mcb-timeline .mcb-no{font-variant-numeric:tabular-nums;text-align:center;color:var(--tl-muted);padding-inline:3px;font-size:12px}#mcb-timeline .mcb-item[aria-current] .mcb-no{background:var(--tl-strong);color:var(--tl-paper);border-radius:7px;font-weight:600}#mcb-timeline .mcb-txt{-webkit-line-clamp:2;overflow-wrap:anywhere;white-space:normal;-webkit-box-orient:vertical;display:-webkit-box;overflow:hidden}#mcb-timeline[data-compact=true] .mcb-item{padding-block:6px}#mcb-timeline[data-compact=true] .mcb-txt{-webkit-line-clamp:1}#mcb-timeline .mcb-txt mark{background:var(--tl-wash);color:var(--tl-strong);font-weight:600}#mcb-timeline .mcb-list-empty{text-align:center;color:var(--tl-muted);padding:16px 4px}@media (prefers-reduced-motion:no-preference){#mcb-timeline .mcb-directory{animation:.15s ease-out mcb-tl-open}@keyframes mcb-tl-open{0%{opacity:0;transform:translateX(var(--tl-enter))}}#mcb-timeline .mcb-tick:before{transition:width .14s,opacity .14s}#mcb-timeline button{transition:background-color .14s,color .14s}}@media (prefers-reduced-transparency:reduce){#mcb-timeline .mcb-directory,#mcb-timeline .mcb-rail{background:var(--tl-paper)}}";
 	var keys = Object.keys(TIMELINE_DEFAULTS);
 	var behavior = () => matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
 	var Timeline = class {
@@ -1027,6 +2490,7 @@
 				attributes: true,
 				attributeFilter: ["hidden"]
 			});
+			this.layoutObserver.observe(document.body, { childList: true });
 		}
 		matches(root, scroll) {
 			return this.root === root && this.scroll === scroll && this.pane === scroll.closest("[data-hatch-chat-content], [data-hatch-chat-composer-anchor]");
@@ -1060,9 +2524,15 @@
 			});
 		}
 		place() {
+			const nav = this.view.nav;
+			if (isBlockingOverlayOpen()) {
+				nav.hidden = true;
+				this.view.close();
+				document.documentElement.style.removeProperty("--mcb-timeline-reserve");
+				return;
+			}
 			this.reversed = isReversedScroll(this.scroll);
 			const layout = timelineLayout(chatBounds(this.scroll, this.pane, this.sides), this.config, innerWidth);
-			const nav = this.view.nav;
 			nav.hidden = !layout;
 			if (!layout) {
 				this.view.close();
@@ -1117,8 +2587,9 @@
 			});
 			this.view.highlight(index);
 			this.clearFlash();
-			this.flash = target;
-			target.classList.add("mcb-flash");
+			const flashTarget = target.querySelector("[data-mcb-msg-surface=\"user\"]") ?? target.querySelector("[data-mcb-msg-surface]") ?? target;
+			this.flash = flashTarget;
+			flashTarget.classList.add("mcb-flash");
 			this.flashTimer = setTimeout(() => this.clearFlash(), 1200);
 		}
 		clearFlash() {
@@ -1528,104 +2999,7 @@
 						css: "radial-gradient(94% 72% at 50% 0%, rgba(148,163,184,.26) 0%, transparent 60%), radial-gradient(84% 76% at 85% 95%, rgba(99,102,241,.28) 0%, transparent 56%), linear-gradient(160deg, #0b0d14 0%, #161926 55%, #10121c 100%)"
 					}
 				];
-				const MSG_PRESETS = [
-					{
-						id: "auto",
-						label: "跟随默认",
-						desc: "开背景时自动适配柔和毛玻璃",
-						patch: {
-							msgAiMode: "auto",
-							msgAiOpacity: 64,
-							msgUserMode: "auto",
-							msgUserOpacity: 20,
-							msgBlur: 14,
-							msgSaturate: 135,
-							msgRadius: 16,
-							msgBorder: "subtle",
-							msgShadow: "soft"
-						}
-					},
-					{
-						id: "frosted",
-						label: "冰透玻璃",
-						desc: "均衡半透磨砂 + 高光边缘",
-						patch: {
-							msgAiMode: "auto",
-							msgAiOpacity: 60,
-							msgUserMode: "auto",
-							msgUserOpacity: 24,
-							msgBlur: 16,
-							msgSaturate: 145,
-							msgRadius: 16,
-							msgBorder: "luminous",
-							msgShadow: "soft"
-						}
-					},
-					{
-						id: "crystal",
-						label: "液态晶透",
-						desc: "超通透强模糊 + 镜面高光",
-						patch: {
-							msgAiMode: "auto",
-							msgAiOpacity: 36,
-							msgUserMode: "auto",
-							msgUserOpacity: 18,
-							msgBlur: 24,
-							msgSaturate: 175,
-							msgRadius: 18,
-							msgBorder: "luminous",
-							msgShadow: "float"
-						}
-					},
-					{
-						id: "tinted",
-						label: "随背景色",
-						desc: "提取背景主色生成同色系玻璃",
-						patch: {
-							msgAiMode: "auto",
-							msgAiOpacity: 58,
-							msgUserMode: "auto",
-							msgUserOpacity: 28,
-							msgBlur: 16,
-							msgSaturate: 150,
-							msgRadius: 16,
-							msgBorder: "luminous",
-							msgShadow: "soft"
-						}
-					},
-					{
-						id: "paper",
-						label: "温润实卡",
-						desc: "高可读柔光卡片，适合壁纸",
-						patch: {
-							msgAiMode: "auto",
-							msgAiOpacity: 90,
-							msgUserMode: "auto",
-							msgUserOpacity: 30,
-							msgBlur: 8,
-							msgSaturate: 115,
-							msgRadius: 14,
-							msgBorder: "subtle",
-							msgShadow: "soft"
-						}
-					},
-					{
-						id: "minimal",
-						label: "无框通透",
-						desc: "AI 去底色融于背景，保留提问胶囊",
-						patch: {
-							msgAiMode: "transparent",
-							msgAiOpacity: 0,
-							msgUserMode: "auto",
-							msgUserOpacity: 22,
-							msgBlur: 14,
-							msgSaturate: 140,
-							msgRadius: 18,
-							msgBorder: "luminous",
-							msgShadow: "none"
-						}
-					}
-				];
+				const MSG_PRESETS = SURFACE_MATERIALS;
 				const MSG_AI_SWATCHES = [
 					{
 						hex: "#ffffff",
@@ -2120,6 +3494,32 @@
     html.mcb-msg-sync-composer.mcb-header-fg [data-mcb-bg-header="1"] {
       color: var(--mcb-header-fg) !important;
     }
+    /* 输入胶囊外围的停靠壳层/装饰渐变蒙版：整体透明，避免矩形底与边框残留 */
+    html.mcb-bg-on [data-mcb-composer-dock="1"] {
+      background-color: transparent !important; background-image: none !important;
+      border-color: transparent !important; box-shadow: none !important;
+      backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+    }
+    html.mcb-bg-on [data-mcb-composer-dock="1"]::before,
+    html.mcb-bg-on [data-mcb-composer-dock="1"]::after {
+      background-color: transparent !important; background-image: none !important; box-shadow: none !important;
+    }
+    /* 「回到底部/查看更多」悬浮胶囊：沿用输入框毛玻璃材质 */
+    html.mcb-bg-on.mcb-bg-glass [data-mcb-scroll-bottom="1"],
+    html.mcb-msg-sync-composer [data-mcb-scroll-bottom="1"] {
+      background: var(--mcb-composer-bg, var(--mcb-glass-card)) !important;
+      backdrop-filter: var(--mcb-msg-backdrop, blur(14px) saturate(1.3)) !important;
+      -webkit-backdrop-filter: var(--mcb-msg-backdrop, blur(14px) saturate(1.3)) !important;
+      border: 1px solid var(--mcb-composer-border, var(--mcb-glass-border)) !important;
+      box-shadow: var(--mcb-composer-shadow, 0 8px 28px rgba(15,23,42,.10)) !important;
+      color: var(--mcb-comp-fg, inherit) !important;
+    }
+    html.mcb-bg-on.mcb-bg-glass [data-mcb-scroll-bottom="1"]:hover,
+    html.mcb-msg-sync-composer [data-mcb-scroll-bottom="1"]:hover {
+      background: color-mix(in srgb, var(--mcb-accent) 16%, var(--mcb-composer-bg, var(--mcb-glass-card))) !important;
+      border-color: color-mix(in srgb, var(--mcb-accent) 42%, var(--mcb-composer-border, var(--mcb-glass-border))) !important;
+      color: var(--mcb-accent) !important;
+    }
     html.mcb-bg-on.mcb-bg-scope-global [data-mcb-bg-side="1"] {
       background-color: var(--mcb-side-bg, var(--mcb-glass-side)) !important; background-image: none !important;
       border-color: var(--mcb-side-border, var(--mcb-glass-border)) !important;
@@ -2176,6 +3576,35 @@
     }
     html.mcb-msg-ai-fg [data-mcb-msg-surface="assistant"] :is(p, li, td, th, dd, dt, h1, h2, h3, h4, h5, h6, span, div):not(pre, code, pre *, code *, mark, .mcb-phycat-mark, strong, em, a, .mcb-callout, .mcb-callout *, button, button *) {
       color: inherit;
+    }
+    /* AI 生成中的 ••• 加载胶囊：与 AI 消息表面共用材质 */
+    html.mcb-msg-ai-on [data-mcb-loading-bubble="1"] {
+      background: var(--mcb-ai-bg) !important;
+      backdrop-filter: var(--mcb-ai-backdrop) !important;
+      -webkit-backdrop-filter: var(--mcb-ai-backdrop) !important;
+      border: 1px solid var(--mcb-ai-border) !important;
+      border-radius: var(--mcb-msg-radius, 16px) !important;
+      box-shadow: var(--mcb-ai-shadow) !important;
+      transition: background .2s ease, border-color .2s ease, box-shadow .2s ease;
+    }
+    html.mcb-msg-ai-fg [data-mcb-loading-bubble="1"],
+    html.mcb-msg-ai-fg [data-mcb-loading-bubble="1"] * {
+      color: var(--mcb-ai-fg) !important;
+    }
+    /* AI 无框模式：给三点一层柔和半透胶囊，深浅主题都保持可读 */
+    html.mcb-msg-ai-on.mcb-msg-ai-transparent [data-mcb-loading-bubble="1"] {
+      background: rgba(255, 255, 255, .58) !important;
+      border-color: rgba(15, 23, 42, .08) !important;
+      box-shadow: 0 6px 22px rgba(15, 23, 42, .08) !important;
+      backdrop-filter: blur(14px) saturate(1.25) !important;
+      -webkit-backdrop-filter: blur(14px) saturate(1.25) !important;
+      color: var(--mcb-ai-fg, #0f172a) !important;
+    }
+    html.mcb-dark.mcb-msg-ai-on.mcb-msg-ai-transparent [data-mcb-loading-bubble="1"] {
+      background: rgba(34, 36, 44, .60) !important;
+      border-color: rgba(255, 255, 255, .12) !important;
+      box-shadow: 0 8px 26px rgba(0, 0, 0, .28) !important;
+      color: var(--mcb-ai-fg, #f8fafc) !important;
     }
     html.mcb-msg-user-on [data-mcb-msg-surface="user"] {
       background: var(--mcb-user-bg) !important;
@@ -2654,17 +4083,17 @@
       max-width: 82%; padding: 6px 11px; font-size: 11.5px; line-height: 1.45;
       color: var(--mcb-fg); transition: background .18s ease, border-color .18s ease, box-shadow .18s ease, border-radius .18s ease;
     }
-    .mcb-msg-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 2px; }
+    .mcb-msg-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-top: 2px; }
     .mcb-msg-preset {
-      appearance: none; display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
-      padding: 6px 8px; border-radius: 9px; border: 1.5px solid var(--mcb-border);
+      appearance: none; display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+      padding: 8px 10px; border-radius: 10px; border: 1.5px solid var(--mcb-border);
       background: var(--mcb-input-bg); color: var(--mcb-fg); cursor: pointer; text-align: left;
       transition: border-color .15s ease, transform .14s ease, background .15s ease;
     }
     .mcb-msg-preset:hover { transform: translateY(-1px); background: var(--mcb-hover); }
     .mcb-msg-preset.mcb-msg-on { border-color: var(--mcb-accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--mcb-accent) 22%, transparent); }
-    .mcb-msg-preset b { font-size: 11.5px; font-weight: 600; line-height: 1.25; }
-    .mcb-msg-preset small { font-size: 9.5px; color: var(--mcb-muted); line-height: 1.25; }
+    .mcb-msg-preset b { font-size: 12px; font-weight: 600; line-height: 1.3; }
+    .mcb-msg-preset small { font-size: 10.5px; color: var(--mcb-muted); line-height: 1.35; }
     .mcb-msg-sec {
       border: 1px solid var(--mcb-border); border-radius: 11px; padding: 8px 10px; margin: 8px 0;
       background: color-mix(in srgb, var(--mcb-input-bg) 72%, transparent);
@@ -2806,6 +4235,9 @@
     html.mcb-bubbles #hatch-chat-scroll [data-message-role="assistant"] { align-self: flex-start; max-width: min(96%, 1080px); }
     html.mcb-bubbles #hatch-chat-scroll [data-message-grouped-with-previous] { margin-top: 1px; }
     html.mcb-bubbles #hatch-chat-scroll [data-message-grouped-with-next] { margin-bottom: 1px; }
+    /* 外层行作为消息表面时按内容收缩，短消息不再被拉成通栏；宽表格/代码仍受 max-width 约束。 */
+    html.mcb-bubbles [data-message-role][data-mcb-msg-surface] { width: fit-content !important; max-width: 100% !important; }
+    html.mcb-bubbles [data-message-role="user"][data-mcb-msg-surface] { max-width: min(80%, 900px) !important; }
     html.mcb-bubbles :is([data-mcb-actions], [data-message-item] [data-slot*="action" i], [data-message-item] [role="toolbar"]):not([data-mcb-code-toolbar], [data-mcb-code-toolbar] *) {
       position: static !important; transform: none !important; order: 999 !important;
       flex: 0 0 100% !important; display: flex !important; gap: 2px; margin-top: 6px !important; justify-content: flex-start;
@@ -2925,8 +4357,12 @@
 						"data-mcb-bg-clear-pseudo",
 						"data-mcb-bg-side",
 						"data-mcb-bg-card",
-						"data-mcb-bg-header"
+						"data-mcb-bg-header",
+						"data-mcb-composer-dock"
 					]) for (const node of $$(`[${attr}]`)) node.removeAttribute(attr);
+				}
+				function clearTransientUiMarkers() {
+					for (const attr of ["data-mcb-loading-bubble", "data-mcb-scroll-bottom"]) for (const node of $$(`[${attr}]`)) node.removeAttribute(attr);
 				}
 				function detectLeftSidebarRight() {
 					let maxRight = 0;
@@ -3000,9 +4436,60 @@
 					if (el.closest("#mcb-root, [role=\"dialog\"], [role=\"alertdialog\"], [aria-modal=\"true\"]")) return;
 					el.dataset.mcbBgClear = "1";
 				}
+				function findComposerCard(composer, paneRect) {
+					const scan = (opts) => {
+						for (let cur = composer.parentElement, d = 0; cur && cur !== document.body && d < 10; cur = cur.parentElement, d++) {
+							if (cur.closest("#mcb-root, [role=\"dialog\"]")) break;
+							const r = cur.getBoundingClientRect();
+							const cs = getComputedStyle(cur);
+							const rad = px(cs.borderTopLeftRadius);
+							const hasFrame = Number.isFinite(rad) && rad >= opts.minRadius && (hasPaintedBgFromStyle(cs) || px(cs.borderTopWidth) > 0);
+							const heightOk = opts.inclusiveMax ? r.height <= opts.maxHeight : r.height < opts.maxHeight;
+							const widthOk = !opts.maxWidth || r.width <= opts.maxWidth;
+							if (hasFrame && r.height > 0 && heightOk && widthOk) return cur;
+						}
+						return null;
+					};
+					return scan({
+						minRadius: 12,
+						maxHeight: 220,
+						inclusiveMax: true
+					}) || scan({
+						minRadius: 8,
+						maxHeight: 420,
+						maxWidth: paneRect.width + 4
+					});
+				}
+				function markComposerDock(composerCard, paneEl, paneRect) {
+					if (!composerCard) return;
+					composerCard.dataset.mcbBgCard = "1";
+					const spansBottom = (r) => r.width >= paneRect.width * .6 || r.bottom >= innerHeight - 120;
+					const isStop = (el) => el === document.body || el === document.documentElement || el === paneEl || el.hasAttribute("data-hatch-chat-content");
+					for (let cur = composerCard.parentElement, d = 0; cur && d < 16; cur = cur.parentElement, d++) {
+						if (cur.closest("#mcb-root, [role=\"dialog\"]")) break;
+						const isAnchor = cur.hasAttribute("data-hatch-chat-composer-anchor");
+						if (!isAnchor && isStop(cur)) break;
+						if (spansBottom(cur.getBoundingClientRect())) {
+							cur.dataset.mcbComposerDock = "1";
+							markClear(cur);
+						}
+						if (isAnchor) break;
+					}
+					const parent = composerCard.parentElement;
+					if (!parent) return;
+					for (const sib of parent.children) {
+						if (!(sib instanceof Element) || sib === composerCard || sib.tagName !== "DIV") continue;
+						if (sib.closest("#mcb-root, [role=\"dialog\"]")) continue;
+						if (sib.hasAttribute("data-mcb-bg-card") || sib.hasAttribute("data-mcb-bg-side") || sib.hasAttribute("data-mcb-bg-header")) continue;
+						const cs = getComputedStyle(sib);
+						const hasContent = !!sib.querySelector("button, input, textarea, select, a, img, video, canvas, iframe, [contenteditable=\"true\"], [role=\"textbox\"], [role=\"button\"], [role=\"img\"]");
+						if (cs.pointerEvents === "none" || !hasContent && !cleanText(sib)) sib.dataset.mcbComposerDock = "1";
+					}
+				}
 				function markBgContainers() {
 					if (cfg.bgMode === "off") {
 						clearBgMarkers();
+						clearTransientUiMarkers();
 						return;
 					}
 					const scrollEl = findScrollContainer();
@@ -3016,17 +4503,7 @@
 						if (r.height >= 240 && r.width >= 48 && r.width <= 460) side.dataset.mcbBgSide = "1";
 					}
 					const composer = findComposer();
-					let composerCard = null;
-					if (composer) for (let cur = composer.parentElement, d = 0; cur && cur !== document.body && d < 10; cur = cur.parentElement, d++) {
-						if (cur.closest("#mcb-root, [role=\"dialog\"]")) break;
-						const r = cur.getBoundingClientRect();
-						const cs = getComputedStyle(cur);
-						const rad = px(cs.borderTopLeftRadius);
-						if (Number.isFinite(rad) && rad >= 8 && (hasPaintedBgFromStyle(cs) || px(cs.borderTopWidth) > 0) && r.width <= paneRect.width + 4 && r.height < 420) {
-							composerCard = cur;
-							break;
-						}
-					}
+					let composerCard = composer ? findComposerCard(composer, paneRect) : null;
 					if (!composerCard) {
 						const footerHost = pane.el?.parentElement || scrollEl?.parentElement || document;
 						for (const footer of $$("footer", footerHost)) {
@@ -3038,13 +4515,7 @@
 							}
 						}
 					}
-					if (composerCard) {
-						composerCard.dataset.mcbBgCard = "1";
-						for (let cur = composerCard.parentElement, d = 0; cur && cur !== document.body && cur !== document.documentElement && d < 12; cur = cur.parentElement, d++) {
-							if (cur.closest("#mcb-root, [role=\"dialog\"]")) break;
-							if (cur.getBoundingClientRect().width >= paneRect.width - 80 || cur.hasAttribute("data-hatch-chat-column")) markClear(cur);
-						}
-					}
+					if (composerCard) markComposerDock(composerCard, pane.el, paneRect);
 					const roots = [...new Set([scrollEl, pane.el].filter(Boolean))];
 					for (const startEl of roots) {
 						markClear(startEl);
@@ -3067,7 +4538,7 @@
 					}
 					const chatScope = scrollEl || pane.el || document;
 					for (const target of [...$$("[data-hatch-chat-column], [role=\"log\"]", chatScope)]) {
-						if (target === composerCard || target.contains(composerCard) && target.getBoundingClientRect().height < 420 && target.getBoundingClientRect().width < paneRect.width - 40) continue;
+						if (target === composerCard) continue;
 						markClear(target);
 						for (let cur = target.parentElement, d = 0; cur && cur !== scrollEl && cur !== pane.el && cur !== document.body && d < 10; cur = cur.parentElement, d++) {
 							if (cur === composerCard) break;
@@ -3093,7 +4564,9 @@
 							.06,
 							.3,
 							.58,
-							.86
+							.86,
+							.93,
+							.98
 						];
 						for (const xr of xRatios) {
 							const x = clamp(Math.round(scanRect.left + scanRect.width * xr), 4, Math.max(4, innerWidth - 5));
@@ -3174,6 +4647,7 @@
 						bgLoadError = "";
 						sampledBgImageRgb = null;
 						clearBgMarkers();
+						clearTransientUiMarkers();
 						applyMessageStyle();
 						return;
 					}
@@ -3514,6 +4988,7 @@
 					const doc = document.documentElement;
 					const t = resolveMessageStyleTokens();
 					doc.classList.toggle("mcb-msg-ai-on", t.aiOn);
+					doc.classList.toggle("mcb-msg-ai-transparent", t.aiTransparent);
 					doc.classList.toggle("mcb-msg-ai-fg", t.aiOn && !!t.aiFg);
 					doc.classList.toggle("mcb-msg-user-on", t.userOn);
 					doc.classList.toggle("mcb-msg-user-fg", t.userOn && !!t.userFg);
@@ -3566,9 +5041,11 @@
 						if (el.tagName === "BUTTON" && (r.width < 140 || r.height < 36)) return false;
 						const remembered = el.dataset.mcbNativeBubble === role;
 						const cs = getComputedStyle(el);
-						if (!(remembered || hasPaintedBgFromStyle(cs))) return false;
 						const rad = px(cs.borderTopLeftRadius);
-						if (!(remembered || Number.isFinite(rad) && rad >= 8) && r.width > rowRect.width * .96) return false;
+						const hasRadius = remembered || Number.isFinite(rad) && rad >= 8;
+						const mediaBubble = !!el.querySelector("img, video, canvas") && r.width < rowRect.width * .9 && hasRadius;
+						if (!(remembered || hasPaintedBgFromStyle(cs) || mediaBubble)) return false;
+						if (!hasRadius && r.width > rowRect.width * .96) return false;
 						if (!remembered && role === "assistant" && rowTextLen > 24 && cleanText(el).length < 4 && !el.querySelector("img, svg, canvas, video")) return false;
 						return true;
 					});
@@ -3576,15 +5053,32 @@
 					return candidates.filter((el) => !candidates.some((o) => o !== el && o.contains(el)));
 				}
 				function markMessageSurfaces() {
-					for (const role of ["assistant", "user"]) for (const row of $$(`[data-message-role="${role}"]`)) {
-						if (row.closest("#mcb-root")) continue;
+					const rows = $$("[data-message-role]").filter((row) => {
+						if (row.closest("#mcb-root")) return false;
+						const role = row.dataset.messageRole;
+						if (role !== "assistant" && role !== "user") return false;
+						return !row.parentElement?.closest("[data-message-role]");
+					});
+					for (const row of rows) {
+						const role = row.dataset.messageRole;
+						const rowRect = row.getBoundingClientRect();
+						if (rowRect.width < 40 || rowRect.height < 18) continue;
+						const rowCs = getComputedStyle(row);
+						if (rowCs.display === "none" || rowCs.visibility === "hidden" || rowCs.opacity === "0") continue;
 						const innerBubbles = findInnerMessageBubbles(row, role);
-						const targets = innerBubbles.length ? innerBubbles : [row];
-						if (innerBubbles.length) {
-							if (row.dataset.mcbMsgSurface === role) row.removeAttribute("data-mcb-msg-surface");
-							if (row.dataset.mcbMsgPad) row.removeAttribute("data-mcb-msg-pad");
+						const targets = innerBubbles.length ? innerBubbles : row.querySelector("[data-mcb-actions]") ? [] : [row];
+						const targetSet = new Set(targets);
+						for (const el of [row, ...row.querySelectorAll("[data-mcb-msg-surface], [data-mcb-msg-pad], [data-mcb-msg-inner-clear]")]) {
+							if (targetSet.has(el)) continue;
+							el.removeAttribute("data-mcb-msg-surface");
+							el.removeAttribute("data-mcb-msg-pad");
+							el.removeAttribute("data-mcb-msg-inner-clear");
 						}
+						if (!targets.length) continue;
 						for (const target of targets) {
+							target.removeAttribute("data-mcb-msg-inner-clear");
+							for (const el of target.querySelectorAll("[data-mcb-msg-inner-clear]")) el.removeAttribute("data-mcb-msg-inner-clear");
+							target.removeAttribute("data-mcb-msg-pad");
 							if (target !== row) target.dataset.mcbNativeBubble = role;
 							target.dataset.mcbMsgSurface = role;
 							const cs = getComputedStyle(target);
@@ -3599,6 +5093,138 @@
 								}
 							}
 						}
+					}
+				}
+				const LOADING_SEMANTIC_SEL = "[role=\"status\"], [aria-busy=\"true\"], [data-typing], [data-loading], [data-streaming]";
+				const LOADING_EXCLUDE_SEL = "#mcb-root, #mcb-bg-layer, #mcb-native-embed, pre, code, table, blockquote, button, textarea, input, select, [contenteditable=\"true\"], [role=\"button\"], [role=\"textbox\"], [data-mcb-code-toolbar], [data-mcb-actions]";
+				const LOADING_TEXT_RE = /^[\s.·•…,，、。!?！？:：;；\-–—]*$/;
+				const LOADING_PHRASE_RE = /^(?:loading|generating|thinking|working|please\s*wait|正在生成|正在思考|加载中|生成中|请稍候)[\s.…·•]*$/i;
+				function isAnimatedDot(el) {
+					const cls = typeof el.className === "string" ? el.className : "";
+					return /(?:^|\s)animate-(?:bounce|pulse)(?:\s|$)/.test(cls);
+				}
+				function isDotCluster(el) {
+					const kids = [...el.children];
+					if (kids.length < 2 || kids.length > 4) return false;
+					const small = kids.filter((k) => {
+						const r = k.getBoundingClientRect();
+						return r.width > 0 && r.width <= 12 && r.height > 0 && r.height <= 12;
+					});
+					if (small.length < 2) return false;
+					return small.length === kids.length || isAnimatedDot(el) || kids.some(isAnimatedDot);
+				}
+				function findDotCluster(root) {
+					for (const el of [root, ...$$("span, div, i, b, em", root)]) if (isDotCluster(el)) return el;
+					return null;
+				}
+				function hasLoadingFrame(el) {
+					const cs = getComputedStyle(el);
+					const rad = px(cs.borderTopLeftRadius);
+					return hasPaintedBgFromStyle(cs) || px(cs.borderTopWidth) > 0 || Number.isFinite(rad) && rad >= 8;
+				}
+				function pickLoadingCapsule(seed, boundary) {
+					for (let cur = seed; cur && cur !== boundary; cur = cur.parentElement) {
+						const r = cur.getBoundingClientRect();
+						if (r.width < 8 || r.width > 220 || r.height < 8 || r.height > 64) break;
+						if (hasLoadingFrame(cur)) return cur;
+					}
+					const r = seed.getBoundingClientRect();
+					if (r.width >= 8 && r.width <= 220 && r.height >= 8 && r.height <= 64) return seed;
+					return null;
+				}
+				function findLoadingCapsule(root) {
+					const cluster = findDotCluster(root);
+					if (cluster) return pickLoadingCapsule(cluster, root.parentElement);
+					const fitting = [root, ...$$("div, span, section, article", root)].filter((el) => {
+						const r = el.getBoundingClientRect();
+						if (r.width < 8 || r.width > 220 || r.height < 8 || r.height > 64) return false;
+						if (!isVisible(el)) return false;
+						if (el.querySelector("p, img, video, canvas, pre, table, blockquote, button, input, textarea, select, [contenteditable=\"true\"], [role=\"button\"], [role=\"textbox\"]")) return false;
+						return true;
+					});
+					if (!fitting.length) return null;
+					const innermost = fitting.filter((el) => !fitting.some((o) => o !== el && el.contains(o)));
+					const seed = innermost[innermost.length - 1];
+					return seed ? pickLoadingCapsule(seed, root.parentElement) : null;
+				}
+				function markLoadingBubbles() {
+					for (const el of $$("[data-mcb-loading-bubble]")) el.removeAttribute("data-mcb-loading-bubble");
+					const scope = $("#hatch-chat-scroll") || $("[role=\"log\"]");
+					if (!scope) return;
+					const roots = new Set();
+					for (const el of $$(LOADING_SEMANTIC_SEL, scope)) {
+						if (el === scope) continue;
+						if (el.closest(LOADING_EXCLUDE_SEL)) continue;
+						if (!isVisible(el)) continue;
+						const text = cleanText(el);
+						if (text && !LOADING_TEXT_RE.test(text) && !LOADING_PHRASE_RE.test(text)) continue;
+						roots.add(el);
+					}
+					const log = scope.matches("[role=\"log\"]") ? scope : $("[role=\"log\"]", scope) || scope;
+					const rowPool = $$("[data-message-item]", scope);
+					const directRows = [...log.children].filter((el) => el instanceof Element && !el.querySelector("[data-message-item]"));
+					const rows = [...new Set([...rowPool.slice(-4), ...directRows.slice(-4)])];
+					for (const row of rows) {
+						const rowRect = row.getBoundingClientRect();
+						for (const el of $$("div, span", row)) {
+							if (el.closest(LOADING_EXCLUDE_SEL)) continue;
+							if (el.childElementCount < 2 || el.childElementCount > 4) continue;
+							const r = el.getBoundingClientRect();
+							if (r.width < 8 || r.width > 220 || r.height < 8 || r.height > 64) continue;
+							if (r.left > rowRect.left + Math.min(160, rowRect.width * .35)) continue;
+							const text = cleanText(el);
+							if (text && !LOADING_TEXT_RE.test(text) && !LOADING_PHRASE_RE.test(text)) continue;
+							if (!isDotCluster(el)) continue;
+							roots.add(el);
+						}
+					}
+					for (const root of roots) {
+						const capsule = findLoadingCapsule(root);
+						if (!capsule || capsule === document.body || capsule === document.documentElement) continue;
+						if (capsule.closest("[data-mcb-msg-surface]")) continue;
+						if (capsule.querySelector("p, img, video, canvas, pre, table, blockquote, [data-mcb-msg-surface], [data-message-role], button, input, textarea, select, [contenteditable=\"true\"], [role=\"button\"], [role=\"textbox\"]")) continue;
+						capsule.dataset.mcbLoadingBubble = "1";
+					}
+				}
+				function hasDownwardIcon(el) {
+					const svg = el.querySelector("svg");
+					if (!svg) return false;
+					const hint = [
+						el.getAttribute("aria-label"),
+						el.title,
+						el.className,
+						svg.getAttribute("class"),
+						svg.getAttribute("aria-label"),
+						svg.querySelector("title")?.textContent,
+						...[...svg.querySelectorAll("path, polyline, line")].map((n) => `${n.getAttribute("class") || ""} ${n.getAttribute("d") || ""} ${n.getAttribute("points") || ""}`)
+					].filter(Boolean).join(" ");
+					return /down|arrow|chevron|bottom|向下|底部/i.test(hint);
+				}
+				function markFloatingChatControls() {
+					for (const el of $$("[data-mcb-scroll-bottom]")) el.removeAttribute("data-mcb-scroll-bottom");
+					const scope = $("#hatch-chat-scroll") || $("[role=\"log\"]");
+					const composer = findComposer();
+					if (!scope || !composer) return;
+					const pane = findChatPane(scope);
+					const anchorRect = (findComposerCard(composer, pane.rect) || composer).getBoundingClientRect();
+					if (anchorRect.width < 40 || anchorRect.height < 10) return;
+					const labelRe = /查看更多|跳到底部|回到底部|新消息|scroll\s*to\s*bottom|jump\s*to\s*bottom/i;
+					for (const el of $$("button, [role=\"button\"], a", document)) {
+						if (el.closest("#mcb-root, #mcb-bg-layer, #mcb-native-embed, [role=\"dialog\"], [role=\"alertdialog\"], [aria-modal=\"true\"], aside, nav, header")) continue;
+						if (el.closest("[data-mcb-bg-card], [data-mcb-code-toolbar], [data-mcb-actions], [data-message-item], pre, code")) continue;
+						if (!isVisible(el)) continue;
+						const r = el.getBoundingClientRect();
+						if (r.width < 18 || r.height < 18 || r.width > 220 || r.height > 72) continue;
+						const label = `${cleanText(el)} ${el.getAttribute("aria-label") || ""} ${el.title || ""} ${el.querySelector("[aria-label]")?.getAttribute("aria-label") || ""}`.trim();
+						const semantic = labelRe.test(label);
+						const gap = anchorRect.top - r.bottom;
+						const centerX = (r.left + r.right) / 2;
+						const centered = Math.abs(centerX - (pane.rect.left + pane.rect.width / 2)) <= pane.rect.width * .22;
+						const rightAligned = pane.rect.right - r.right <= 140 && r.left >= pane.rect.left + pane.rect.width * .45;
+						const rad = px(getComputedStyle(el).borderTopLeftRadius);
+						const geometric = gap >= 8 && gap <= 160 && (centered || rightAligned) && Number.isFinite(rad) && rad >= 8 && hasDownwardIcon(el);
+						if (!semantic && !geometric) continue;
+						el.dataset.mcbScrollBottom = "1";
 					}
 				}
 				function applyPhycatTheme() {
@@ -4247,9 +5873,9 @@
           </div>
 
           <div class="mcb-col">
-            <label>一键风格预设</label>
+            <label>气泡质感（保留当前主题配色）</label>
             <div class="mcb-msg-grid" id="mcb-msg-presets">
-              ${MSG_PRESETS.map((p) => `<button class="mcb-msg-preset" type="button" data-msg-preset="${p.id}" title="${p.desc}"><b>${p.label}</b><small>${p.desc.slice(0, 10)}</small></button>`).join("")}
+              ${MSG_PRESETS.map((p) => `<button class="mcb-msg-preset" type="button" data-msg-preset="${p.id}" title="${p.desc}"><b>${p.label}</b><small>${p.desc}</small></button>`).join("")}
             </div>
           </div>
 
@@ -4440,6 +6066,7 @@
 						if (root.classList.contains("mcb-dark") !== dark) root.classList.toggle("mcb-dark", dark);
 						if (cfg.bgMode !== "off" && !doc.classList.contains("mcb-bg-on") || cfg.bubbles && !doc.classList.contains("mcb-bubbles") || cfg.polish && !doc.classList.contains("mcb-polish") || cfg.phycat && !doc.classList.contains("mcb-phycat")) {
 							doc.classList.toggle("mcb-dark", dark);
+							hooks.onThemeToneChange?.(dark);
 							applyAppearance();
 							updateBgPreview?.();
 							updateMsgPreview?.();
@@ -4447,6 +6074,7 @@
 						}
 						if (prev !== dark) {
 							doc.classList.toggle("mcb-dark", dark);
+							hooks.onThemeToneChange?.(dark);
 							applyPhycatTheme();
 							if (cfg.bgMode !== "off") {
 								bgScrimEl.style.backgroundColor = resolveScrimColor();
@@ -4514,6 +6142,7 @@
 							clearedContainers: $$("[data-mcb-bg-clear]").length,
 							clearedPseudos: $$("[data-mcb-bg-clear-pseudo]").length,
 							glassCards: $$("[data-mcb-bg-card]").length,
+							composerDock: $$("[data-mcb-composer-dock]").length,
 							layerRect: {
 								left: Math.round(bgRect.left),
 								w: Math.round(bgRect.width),
@@ -5091,8 +6720,7 @@
 				$$("#mcb-msg-presets .mcb-msg-preset", root).forEach((b) => b.addEventListener("click", () => {
 					const p = MSG_PRESETS.find((x) => x.id === b.dataset.msgPreset);
 					if (!p) return;
-					cfg.msgPreset = p.id;
-					Object.assign(cfg, p.patch);
+					applyMaterialOverlay(cfg, p.id);
 					commit();
 				}));
 				$$("#mcb-msg-ai-mode button", root).forEach((b) => b.addEventListener("click", () => {
@@ -5359,8 +6987,33 @@
 					GM_registerMenuCommand("开关 Timeline (Alt+T)", toggleTimelineAction);
 				}
 				const ACTION_LABEL = /react|reaction|reply|more|表情|回复|更多/i;
+				const ACTION_CONTENT_SEL = "p, img, video, canvas, pre, table, blockquote, [data-message-role], [data-mcb-msg-surface], [data-mcb-native-bubble]";
+				function clearActionBarMarkers(scope = document) {
+					for (const el of $$("[data-mcb-actions]", scope)) el.removeAttribute("data-mcb-actions");
+					for (const el of $$("[data-mcb-actions-mode]", scope)) el.removeAttribute("data-mcb-actions-mode");
+					for (const el of $$("[data-mcb-actions-parent]", scope)) el.removeAttribute("data-mcb-actions-parent");
+					for (const el of $$("[data-mcb-action-done]", scope)) el.removeAttribute("data-mcb-action-done");
+				}
+				function isPureActionWrapper(el, row) {
+					if (!el || el === row) return false;
+					if (el.matches(ACTION_CONTENT_SEL) || el.querySelector(ACTION_CONTENT_SEL)) return false;
+					if (cleanText(el).length >= 30) return false;
+					const r = el.getBoundingClientRect();
+					if (r.width > 0 && (r.width > 360 || r.height > 72)) return false;
+					return true;
+				}
 				function markActionBars(targetRow = null) {
-					if (!cfg.bubbles) return;
+					if (!cfg.bubbles) {
+						clearActionBarMarkers();
+						return;
+					}
+					if (!targetRow) for (const el of $$("[data-mcb-actions]")) {
+						if (!el.querySelector("p, img, video, pre, table, blockquote")) continue;
+						el.removeAttribute("data-mcb-actions");
+						el.removeAttribute("data-mcb-actions-mode");
+						el.removeAttribute("data-mcb-actions-parent");
+						el.closest("[data-message-item]")?.removeAttribute("data-mcb-action-done");
+					}
 					const rows = targetRow ? [targetRow] : $$("#hatch-chat-scroll [data-message-item]");
 					for (const row of rows) {
 						if (!targetRow && row.dataset.mcbActionDone === "1") continue;
@@ -5377,7 +7030,8 @@
 						const containers = new Set();
 						for (const btn of buttons) {
 							let cur = btn.parentElement, top = null;
-							while (cur && cur !== row && !cur.querySelector("pre") && cleanText(cur).length < 30) {
+							while (cur && cur !== row) {
+								if (!isPureActionWrapper(cur, row)) break;
 								top = cur;
 								cur = cur.parentElement;
 							}
@@ -5415,6 +7069,8 @@
 					safeRun("markBgContainers", markBgContainers);
 					safeRun("markActionBars", markActionBars);
 					safeRun("markMessageSurfaces", markMessageSurfaces);
+					safeRun("markLoadingBubbles", markLoadingBubbles);
+					safeRun("markFloatingChatControls", markFloatingChatControls);
 					safeRun("enhancePhycatContent", enhancePhycatContent);
 					safeRun("featureRefresh", () => hooks.onRefresh?.(getChat));
 				}
@@ -5423,6 +7079,10 @@
 				const bgRescanDebounced = debounce(() => {
 					if (cfg.bgMode !== "off") safeRun("markBgContainers", markBgContainers);
 				}, 280);
+				const uiScanDebounced = debounce(() => {
+					safeRun("markLoadingBubbles", markLoadingBubbles);
+					safeRun("markFloatingChatControls", markFloatingChatControls);
+				}, 80);
 				let lastHref = location.href;
 				function checkRouteChange() {
 					ensureMounted();
@@ -5440,6 +7100,7 @@
 						if ([...m.addedNodes, ...m.removedNodes].every((n) => n instanceof Element && n.dataset?.mcbGen === "1")) return false;
 						if (t.closest("[role=\"log\"]")) {
 							if (m.addedNodes.length && [...m.addedNodes].every((n) => n instanceof Element && (n.classList.contains("mcb-callout-title") || n.dataset?.mcbGen === "1" || n.dataset?.mcbCalloutSrc === "1" || n.dataset?.mcbMarkDelim === "1"))) return false;
+							if (m.addedNodes.length && [...m.addedNodes].some((n) => n instanceof Element && (n.matches?.(LOADING_SEMANTIC_SEL) || n.matches?.("[data-message-item], [role=\"log\"]") || n.querySelector?.(`${LOADING_SEMANTIC_SEL}, [data-message-item]`))) || !!t.closest("[role=\"status\"], [aria-busy=\"true\"], [data-typing], [data-loading]")) uiScanDebounced();
 							return true;
 						}
 						if (cfg.bgMode !== "off" && m.addedNodes.length && !t.closest("[data-message-item]")) {
@@ -5460,6 +7121,7 @@
 						"style"
 					]
 				});
+				matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => safeRun("syncTheme", syncTheme));
 				addEventListener("resize", refreshDebounced);
 				addEventListener("popstate", checkRouteChange);
 				setInterval(checkRouteChange, 1e3);
@@ -5493,364 +7155,6 @@
 			applyAppearance: () => runtimeApplyAppearance(),
 			syncSettingsUI: () => runtimeSyncSettingsUI()
 		};
-	}
-	var PHYCAT_THEMES = [
-		{
-			id: "mint",
-			label: "薄荷青",
-			light: {
-				primary: "#2bb3ba",
-				secondary: "#2acd9e",
-				bold: "#0f8a92",
-				grad: "linear-gradient(120deg, #3db8bf, #2acd9e, #3db8bf)"
-			},
-			dark: {
-				primary: "#4dd9e0",
-				secondary: "#50fa7b",
-				bold: "#5ce1e6",
-				grad: "linear-gradient(120deg, #2bb3ba, #2acd9e, #4dd9e0)"
-			}
-		},
-		{
-			id: "sakura",
-			label: "樱花粉",
-			light: {
-				primary: "#ff7096",
-				secondary: "#bd93f9",
-				bold: "#e91e63",
-				grad: "linear-gradient(120deg, #ff7096, #bd93f9, #ff7096)"
-			},
-			dark: {
-				primary: "#ff6b8b",
-				secondary: "#bd93f9",
-				bold: "#ff79c6",
-				grad: "linear-gradient(120deg, #ff5555, #bd93f9, #ff79c6)"
-			}
-		},
-		{
-			id: "sky",
-			label: "晴空蓝",
-			light: {
-				primary: "#3b82f6",
-				secondary: "#06b6d4",
-				bold: "#1d4ed8",
-				grad: "linear-gradient(120deg, #3b82f6, #06b6d4, #3b82f6)"
-			},
-			dark: {
-				primary: "#60a5fa",
-				secondary: "#38bdf8",
-				bold: "#7dd3fc",
-				grad: "linear-gradient(120deg, #2563eb, #06b6d4, #60a5fa)"
-			}
-		},
-		{
-			id: "forest",
-			label: "森语绿",
-			light: {
-				primary: "#10b981",
-				secondary: "#14b8a6",
-				bold: "#047857",
-				grad: "linear-gradient(120deg, #10b981, #14b8a6, #10b981)"
-			},
-			dark: {
-				primary: "#34d399",
-				secondary: "#5eead4",
-				bold: "#6ee7b7",
-				grad: "linear-gradient(120deg, #059669, #14b8a6, #34d399)"
-			}
-		},
-		{
-			id: "prune",
-			label: "紫梅韵",
-			light: {
-				primary: "#8b5cf6",
-				secondary: "#ec4899",
-				bold: "#6d28d9",
-				grad: "linear-gradient(120deg, #8b5cf6, #ec4899, #8b5cf6)"
-			},
-			dark: {
-				primary: "#c084fc",
-				secondary: "#f472b6",
-				bold: "#d8b4fe",
-				grad: "linear-gradient(120deg, #7c3aed, #ec4899, #c084fc)"
-			}
-		},
-		{
-			id: "amber",
-			label: "暖橘秋",
-			light: {
-				primary: "#f59e0b",
-				secondary: "#fb7185",
-				bold: "#c25e00",
-				grad: "linear-gradient(120deg, #f59e0b, #fb7185, #f59e0b)"
-			},
-			dark: {
-				primary: "#fbbf24",
-				secondary: "#fb923c",
-				bold: "#fcd34d",
-				grad: "linear-gradient(120deg, #d97706, #fb7185, #fbbf24)"
-			}
-		},
-		{
-			id: "terracotta",
-			label: "陶土橙",
-			light: {
-				primary: "#c15f3c",
-				secondary: "#d97757",
-				bold: "#9f4729",
-				grad: "linear-gradient(120deg, #c15f3c, #d97757, #c15f3c)"
-			},
-			dark: {
-				primary: "#e08a6b",
-				secondary: "#d97757",
-				bold: "#f0ab91",
-				grad: "linear-gradient(120deg, #c15f3c, #d97757, #e08a6b)"
-			}
-		},
-		{
-			id: "mono",
-			label: "极简墨灰",
-			light: {
-				primary: "#18181b",
-				secondary: "#52525b",
-				bold: "#09090b",
-				grad: "linear-gradient(120deg, #18181b, #52525b, #18181b)"
-			},
-			dark: {
-				primary: "#e4e4e7",
-				secondary: "#a1a1aa",
-				bold: "#fafafa",
-				grad: "linear-gradient(120deg, #d4d4d8, #71717a, #e4e4e7)"
-			}
-		}
-	];
-	var BG_PRESETS = [
-		{
-			id: "aurora-mist",
-			label: "极光晨雾",
-			tone: "light",
-			css: "radial-gradient(115% 88% at 10% 10%, #a5c9ff 0%, transparent 56%), radial-gradient(100% 82% at 90% 14%, #f9c6e8 0%, transparent 54%), radial-gradient(95% 88% at 52% 100%, #9ee7ff 0%, transparent 58%), linear-gradient(135deg, #e7eeff 0%, #f0e8ff 52%, #dff2ff 100%)"
-		},
-		{
-			id: "warm-paper",
-			label: "暖纸护眼",
-			tone: "light",
-			css: "radial-gradient(110% 82% at 14% 14%, rgba(247,204,132,.62) 0%, transparent 60%), radial-gradient(92% 88% at 88% 86%, rgba(238,184,116,.44) 0%, transparent 58%), linear-gradient(155deg, #f6ead4 0%, #efe0c4 54%, #e7d4b3 100%)"
-		},
-		{
-			id: "celadon-breeze",
-			label: "青瓷薄雾",
-			tone: "light",
-			css: "radial-gradient(102% 82% at 12% 14%, #95eccd 0%, transparent 56%), radial-gradient(98% 82% at 88% 82%, #9be9e2 0%, transparent 56%), radial-gradient(85% 75% at 72% 16%, #b8dcff 0%, transparent 52%), linear-gradient(145deg, #d7f3e8 0%, #ddf1ee 50%, #dbe9fa 100%)"
-		},
-		{
-			id: "sunset-silk",
-			label: "晚霞微光",
-			tone: "light",
-			css: "radial-gradient(98% 85% at 14% 16%, #ffc196 0%, transparent 56%), radial-gradient(96% 85% at 86% 18%, #d7b8ff 0%, transparent 56%), radial-gradient(102% 82% at 54% 96%, #ffb8c9 0%, transparent 60%), linear-gradient(140deg, #ffe7d1 0%, #ffdfec 50%, #eae0ff 100%)"
-		},
-		{
-			id: "deep-ocean",
-			label: "静谧深海",
-			tone: "dark",
-			css: "radial-gradient(108% 88% at 14% 14%, rgba(56,130,246,.42) 0%, transparent 58%), radial-gradient(96% 82% at 86% 82%, rgba(14,165,233,.34) 0%, transparent 56%), linear-gradient(145deg, #071022 0%, #0f1f3d 52%, #0a162e 100%)"
-		},
-		{
-			id: "midnight-nebula",
-			label: "极夜星云",
-			tone: "dark",
-			css: "radial-gradient(104% 86% at 16% 16%, rgba(139,92,246,.42) 0%, transparent 56%), radial-gradient(96% 84% at 86% 78%, rgba(59,130,246,.32) 0%, transparent 56%), radial-gradient(80% 70% at 62% 20%, rgba(236,72,153,.22) 0%, transparent 54%), linear-gradient(150deg, #0b091b 0%, #171333 52%, #0e1428 100%)"
-		},
-		{
-			id: "forest-ink",
-			label: "森林墨绿",
-			tone: "dark",
-			css: "radial-gradient(102% 82% at 18% 16%, rgba(16,185,129,.36) 0%, transparent 56%), radial-gradient(92% 85% at 84% 85%, rgba(20,184,166,.28) 0%, transparent 55%), linear-gradient(150deg, #061411 0%, #0d2520 52%, #091818 100%)"
-		},
-		{
-			id: "obsidian-glow",
-			label: "曜石流光",
-			tone: "dark",
-			css: "radial-gradient(94% 72% at 50% 0%, rgba(148,163,184,.26) 0%, transparent 60%), radial-gradient(84% 76% at 85% 95%, rgba(99,102,241,.28) 0%, transparent 56%), linear-gradient(160deg, #0b0d14 0%, #161926 55%, #10121c 100%)"
-		}
-	];
-	var FONT_PRESETS = [
-		{
-			id: "default",
-			label: "网站默认（不覆盖）",
-			family: "",
-			url: ""
-		},
-		{
-			id: "lxgw-wenkai",
-			label: "霞鹜文楷（清雅阅读）",
-			family: "\"LXGW WenKai\", \"LXGW WenKai GB\", \"LXGW WenKai Screen\", \"Kaiti SC\", serif",
-			url: "https://cdn.jsdelivr.net/npm/lxgw-wenkai-screen-webfont@1.7.0/style.css"
-		},
-		{
-			id: "noto-sans",
-			label: "思源黑体（现代清晰）",
-			family: "\"Source Han Sans SC\", \"Noto Sans SC\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif",
-			url: "https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&display=swap"
-		},
-		{
-			id: "noto-serif",
-			label: "思源宋体（书卷长文）",
-			family: "\"Source Han Serif SC\", \"Noto Serif SC\", \"Songti SC\", serif",
-			url: "https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;500;600;700&display=swap"
-		},
-		{
-			id: "pingfang",
-			label: "苹方 / 系统无衬线",
-			family: "\"PingFang SC\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
-			url: ""
-		},
-		{
-			id: "harmony",
-			label: "HarmonyOS Sans（本地）",
-			family: "\"HarmonyOS Sans SC\", \"HarmonyOS Sans\", \"PingFang SC\", sans-serif",
-			url: ""
-		},
-		{
-			id: "misans",
-			label: "MiSans（本地）",
-			family: "\"MiSans\", \"PingFang SC\", sans-serif",
-			url: ""
-		},
-		{
-			id: "sarasa",
-			label: "更纱黑体（本地）",
-			family: "\"Sarasa Gothic SC\", \"Sarasa UI SC\", \"PingFang SC\", sans-serif",
-			url: ""
-		},
-		{
-			id: "yahei",
-			label: "微软雅黑（本地）",
-			family: "\"Microsoft YaHei UI\", \"Microsoft YaHei\", sans-serif",
-			url: ""
-		},
-		{
-			id: "custom",
-			label: "自定义字体名…",
-			family: "",
-			url: ""
-		}
-	];
-	var MONO_PRESETS = [
-		{
-			id: "default",
-			label: "网站默认（不覆盖）",
-			family: "",
-			url: ""
-		},
-		{
-			id: "jetbrains",
-			label: "JetBrains Mono",
-			family: "\"JetBrains Mono\", \"PingFang SC\", monospace",
-			url: "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap"
-		},
-		{
-			id: "fira",
-			label: "Fira Code",
-			family: "\"Fira Code\", \"PingFang SC\", monospace",
-			url: "https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&display=swap"
-		},
-		{
-			id: "maple",
-			label: "Maple Mono（本地）",
-			family: "\"Maple Mono NF CN\", \"Maple Mono CN\", \"Maple Mono\", monospace",
-			url: ""
-		},
-		{
-			id: "cascadia",
-			label: "Cascadia Code（本地）",
-			family: "\"Cascadia Code\", \"Cascadia Mono\", Consolas, monospace",
-			url: ""
-		},
-		{
-			id: "sfmono",
-			label: "SF Mono / Menlo（本地）",
-			family: "\"SF Mono\", Menlo, Monaco, Consolas, monospace",
-			url: ""
-		},
-		{
-			id: "custom",
-			label: "自定义代码字体…",
-			family: "",
-			url: ""
-		}
-	];
-	var GENERIC_FAMILIES = new Set([
-		"serif",
-		"sans-serif",
-		"monospace",
-		"cursive",
-		"fantasy",
-		"system-ui",
-		"ui-serif",
-		"ui-sans-serif",
-		"ui-monospace",
-		"ui-rounded",
-		"-apple-system",
-		"blinkmacsystemfont",
-		"emoji",
-		"math",
-		"fangsong"
-	]);
-	function clamp(value, min, max) {
-		return Math.min(max, Math.max(min, value));
-	}
-	function normalizeHex(raw, fallback = "#f6f3ec") {
-		const s = String(raw || "").trim();
-		if (/^#[0-9a-f]{6}$/i.test(s)) return s.toLowerCase();
-		if (/^#[0-9a-f]{3}$/i.test(s)) return `#${s[1]}${s[1]}${s[2]}${s[2]}${s[3]}${s[3]}`.toLowerCase();
-		return fallback;
-	}
-	function formatFontFamily(raw, fallback = "") {
-		const parts = String(raw || "").split(/[,，\n]+/).map((s) => s.trim()).filter(Boolean);
-		if (!parts.length) return "";
-		let hasGeneric = false;
-		const list = parts.map((name) => {
-			const clean = name.replace(/^['"]|['"]$/g, "").trim();
-			if (!clean) return "";
-			if (GENERIC_FAMILIES.has(clean.toLowerCase())) {
-				hasGeneric = true;
-				return clean;
-			}
-			const esc = clean.replace(/\\/g, "\\\\").replace(/"/g, "\\\"");
-			return /[\s\u0080-\uffff]/.test(clean) || /[^a-zA-Z0-9_-]/.test(clean) ? `"${esc}"` : esc;
-		}).filter(Boolean);
-		if (!list.length) return "";
-		if (!hasGeneric && fallback) list.push(fallback);
-		return list.join(", ");
-	}
-	function colorLuminance(colorStr) {
-		if (!colorStr) return NaN;
-		const raw = colorStr.trim();
-		const oklch = raw.match(/^oklch\(\s*([\d.]+)(%?)/i);
-		if (oklch) {
-			const val = parseFloat(oklch[1]);
-			return oklch[2] === "%" ? val / 100 : val;
-		}
-		const rgb = raw.match(/^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:[\s,/]+([\d.]+%?))?/i);
-		if (rgb) {
-			if (rgb[4] !== void 0) {
-				const a = rgb[4].endsWith("%") ? parseFloat(rgb[4]) / 100 : parseFloat(rgb[4]);
-				if (Number.isFinite(a) && a <= .01) return NaN;
-			}
-			const r = parseFloat(rgb[1]);
-			const g = parseFloat(rgb[2]);
-			const b = parseFloat(rgb[3]);
-			return (.299 * r + .587 * g + .114 * b) / 255;
-		}
-		const hex = normalizeHex(raw, "");
-		if (hex) {
-			const r = parseInt(hex.slice(1, 3), 16);
-			const g = parseInt(hex.slice(3, 5), 16);
-			const b = parseInt(hex.slice(5, 7), 16);
-			return (.299 * r + .587 * g + .114 * b) / 255;
-		}
-		return NaN;
 	}
 	var VALID_ENTRY_MODES = new Set([
 		"native",
@@ -5946,6 +7250,8 @@
 				if (key === "bgMode" && !VALID_BG_MODES.has(value)) continue;
 				if ((key === "fontScope" || key === "bgScope") && !VALID_SCOPES.has(value)) continue;
 				if (key === "phycatTheme" && !VALID_PHYCAT_THEMES.has(value)) continue;
+				if (key === "themeMode" && value !== "auto" && value !== "light" && value !== "dark") continue;
+				if (key === "activeThemeId" && value.length > 64) continue;
 				if ([
 					"bgColor",
 					"msgAiColor",
@@ -6126,7 +7432,7 @@
 			sync
 		};
 	}
-	var settings_v2_default = "#mcb-root.mcb-v2,#mcb-native-embed{--mcb-fg:#1f2328;--mcb-muted:#7c8490;--mcb-line:#c9ced6;--mcb-panel:#fffffff5;--mcb-border:#1418201a;--mcb-hover:#1418200f;--mcb-input-bg:#0f172a0b;--v2-bg:#fff;--v2-card-bg:#f4f5f7;--v2-card-elev:#fff;--v2-tab-track:#f1f3f6;--v2-border:#0f172a14;--v2-divider:#0f172a11;--v2-fg:#111827;--v2-muted:#6b7280;--v2-hover:#0f172a0e;--v2-active-bg:#eff4ff;--v2-active-ring:#2563eb;--v2-active-fg:#1d4ed8;--v2-backdrop:#0f172a38;--v2-shadow:0 24px 68px #0f172a2e, 0 4px 16px #0f172a14;--v2-pill-bg:#fff;--v2-pill-shadow:0 2px 10px #0f172a12, 0 0 0 1px #0f172a12;--lightningcss-light:initial;--lightningcss-dark: ;color-scheme:light;color:var(--v2-fg);font-family:-apple-system,BlinkMacSystemFont,Segoe UI,PingFang SC,Microsoft YaHei,sans-serif}#mcb-root.mcb-v2.mcb-dark,html.mcb-dark #mcb-native-embed{--mcb-fg:#e8eaed;--mcb-muted:#9aa3af;--mcb-line:#4b5563;--mcb-panel:#1c1e23f5;--mcb-border:#ffffff1f;--mcb-hover:#ffffff14;--mcb-input-bg:#fff1;--v2-bg:#1a1d24;--v2-card-bg:#ffffff0c;--v2-card-elev:#ffffff16;--v2-tab-track:#ffffff0f;--v2-border:#ffffff18;--v2-divider:#ffffff13;--v2-fg:#f3f4f6;--v2-muted:#9ca3af;--v2-hover:#ffffff13;--v2-active-bg:#60a5fa26;--v2-active-ring:#60a5fa;--v2-active-fg:#93c5fd;--v2-backdrop:#0000007a;--v2-shadow:0 28px 72px #0000008f, 0 4px 18px #00000057;--v2-pill-bg:#222631;--v2-pill-shadow:0 4px 14px #0000005c, 0 0 0 1px #ffffff1a;--lightningcss-light: ;--lightningcss-dark:initial;color-scheme:dark;color:var(--v2-fg)}html.mcb-dark #mcb-native-embed #mcb-settings option{color:#e8eaed;background:#23262c}#mcb-root.mcb-v2 #mcb-fab{display:none!important}.mcb-native-nav-btn{appearance:none;color:#374151;box-sizing:border-box;text-align:left;cursor:pointer;background:0 0;border:0;border-radius:10px;flex:none;align-items:center;gap:10px;width:100%;min-height:36px;margin:0;padding:8px 12px;font-family:inherit;font-size:13.5px;font-weight:500;line-height:1.3;transition:background-color .14s,color .14s,box-shadow .14s;display:flex}.mcb-native-nav-btn svg{color:#6b7280;flex:none;width:16px;height:16px;transition:color .14s}.mcb-native-nav-btn:hover{color:#111827;background:#0f172a0d}.mcb-native-nav-btn.is-active{color:#1d4ed8!important;background:#eff4ff!important;font-weight:600!important;box-shadow:inset 0 0 0 1.5px #2563eb!important}.mcb-native-nav-btn.is-active svg{color:#2563eb!important}html.mcb-dark .mcb-native-nav-btn{color:#d1d5db}html.mcb-dark .mcb-native-nav-btn svg{color:#9ca3af}html.mcb-dark .mcb-native-nav-btn:hover{color:#f9fafb;background:#ffffff12}html.mcb-dark .mcb-native-nav-btn.is-active{color:#93c5fd!important;background:#60a5fa29!important;box-shadow:inset 0 0 0 1.5px #60a5fa!important}html.mcb-dark .mcb-native-nav-btn.is-active svg{color:#60a5fa!important}.mcb-native-beautify-selected [data-mcb-native-item=\"1\"]{color:inherit!important;box-shadow:none!important;background-color:#0000!important;background-image:none!important;border-color:#0000!important}#mcb-native-nav-btn:focus-visible,#mcb-settings button:focus-visible,#mcb-root .mcb-trigger:focus-visible{outline:2px solid var(--v2-active-ring,#2563eb);outline-offset:2px}:has(>#mcb-native-nav-btn){scrollbar-width:thin;min-height:0;overflow-y:auto}@media (max-height:780px){[role=tablist]:has(>#mcb-native-nav-btn){row-gap:1px}}.mcb-native-host-active{min-width:0;min-height:0;overflow:hidden}.mcb-native-host-active>:not(#mcb-native-embed){display:none!important}#mcb-native-embed{flex-direction:column;flex:auto;width:100%;min-width:0;height:100%;min-height:0;display:flex;overflow:hidden}#mcb-native-embed[hidden]{display:none!important}#mcb-root.mcb-v2 .mcb-trigger{z-index:2147483000;appearance:none;cursor:pointer;border:0;justify-content:center;align-items:center;font-family:inherit;transition:background-color .15s,color .15s,box-shadow .15s,transform .15s;display:inline-flex;position:fixed}#mcb-root.mcb-v2 .mcb-trigger[hidden]{display:none!important}#mcb-root.mcb-v2 .mcb-trigger svg{flex:none;width:16px;height:16px}#mcb-root.mcb-v2 .mcb-trigger-topbar{background:var(--v2-pill-bg);color:var(--v2-fg);box-shadow:var(--v2-pill-shadow);border-radius:999px;gap:6px;padding:0 13px;font-size:13px;font-weight:500}#mcb-root.mcb-v2 .mcb-trigger-topbar:hover{transform:translateY(-.5px)}#mcb-root.mcb-v2 .mcb-trigger-topbar.is-open{background:var(--v2-active-bg);color:var(--v2-active-fg);box-shadow:inset 0 0 0 1.5px var(--v2-active-ring)}#mcb-root.mcb-v2 .mcb-trigger-fallback{background:var(--v2-pill-bg);width:36px;height:36px;color:var(--v2-fg);box-shadow:var(--v2-pill-shadow);opacity:.86;border-radius:11px;bottom:16px;left:62px}#mcb-root.mcb-v2 .mcb-trigger-fallback:hover{opacity:1;transform:translateY(-1px)}#mcb-root.mcb-v2 #mcb-backdrop{z-index:2147483001;background:var(--v2-backdrop);transition:background-color .18s,opacity .18s;position:fixed;inset:0}#mcb-root.mcb-v2 #mcb-backdrop[hidden]{display:none!important}#mcb-root.mcb-v2.mcb-v2-peek #mcb-backdrop{pointer-events:none;background:0 0}#mcb-root.mcb-v2.mcb-v2-scrubbing #mcb-backdrop{background:#0f172a08}#mcb-root.mcb-v2 #mcb-settings:not(.mcb-v2-embedded){font-size:13px;line-height:1.5;z-index:2147483002!important;background:var(--v2-bg)!important;width:min(92vw,600px)!important;height:min(82vh,640px)!important;max-height:86vh!important;color:var(--v2-fg)!important;border:1px solid var(--v2-border)!important;box-shadow:var(--v2-shadow)!important;-webkit-backdrop-filter:none!important;border-radius:20px!important;flex-direction:column!important;animation:.16s cubic-bezier(.2,.85,.3,1) mcb-v2-pop!important;position:fixed!important;inset:50% auto auto 50%!important;overflow:hidden!important;transform:translate(-50%,-50%)!important}#mcb-root.mcb-v2.mcb-v2-peek #mcb-settings:not(.mcb-v2-embedded){width:min(92vw,452px)!important;height:min(86vh,700px)!important;box-shadow:0 18px 50px #0f172a38, 0 0 0 1px var(--v2-border)!important;animation:none!important;top:50%!important;left:auto!important;right:16px!important;transform:translateY(-50%)!important}#mcb-root.mcb-v2.mcb-v2-scrubbing #mcb-settings:not(.mcb-v2-embedded){opacity:.92}@keyframes mcb-v2-pop{0%{opacity:0;transform:translate(-50%,-48%)scale(.98)}to{opacity:1;transform:translate(-50%,-50%)scale(1)}}#mcb-settings.mcb-v2-embedded{font-size:13px;line-height:1.5;width:100%!important;height:100%!important;min-height:0!important;max-height:none!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;color:var(--v2-fg)!important;background:0 0!important;border:0!important;border-radius:0!important;flex-direction:column!important;flex:auto!important;animation:none!important;position:static!important;inset:auto!important;overflow:hidden!important;transform:none!important}#mcb-settings:not([hidden]){box-sizing:border-box;container-type:inline-size;display:flex!important}#mcb-settings[hidden],#mcb-settings [hidden]{display:none!important}#mcb-settings .mcb-v2-group:has(>.mcb-v2-card>[hidden]:only-child){display:none!important}#mcb-settings .mcb-v2-header{flex:none;justify-content:space-between;align-items:center;gap:12px;padding:16px 20px 10px;display:flex}#mcb-settings .mcb-v2-header-left{align-items:baseline;gap:8px;min-width:0;display:flex}#mcb-settings .mcb-v2-header-left h3{color:var(--v2-fg);margin:0;font-size:17px;font-weight:650;line-height:1.3}#mcb-settings .mcb-v2-ver{color:var(--v2-muted);font-variant-numeric:tabular-nums;font-size:11px;font-weight:500}#mcb-settings .mcb-v2-header-actions{flex:none;align-items:center;gap:6px;display:flex}#mcb-settings .mcb-v2-peek-btn{appearance:none;border:1px solid var(--v2-border);background:var(--v2-card-bg);color:var(--v2-muted);cursor:pointer;border-radius:999px;align-items:center;gap:5px;height:29px;padding:0 10px;font-size:12px;font-weight:550;transition:background-color .14s,color .14s,border-color .14s;display:inline-flex}#mcb-settings .mcb-v2-peek-btn svg{width:14px;height:14px}#mcb-settings .mcb-v2-peek-btn:hover{color:var(--v2-fg);background:var(--v2-hover)}#mcb-root.mcb-v2.mcb-v2-peek #mcb-settings:not(.mcb-v2-embedded) .mcb-v2-peek-btn{background:var(--v2-active-bg);color:var(--v2-active-fg);border-color:var(--v2-active-ring)}#mcb-settings .mcb-v2-close-btn{appearance:none;color:var(--v2-muted);cursor:pointer;background:0 0;border:0;border-radius:999px;place-items:center;width:30px;height:30px;padding:0;transition:background-color .14s,color .14s;display:grid}#mcb-settings .mcb-v2-close-btn svg{width:16px;height:16px}#mcb-settings .mcb-v2-close-btn:hover{background:var(--v2-hover);color:var(--v2-fg)}#mcb-settings .mcb-v2-top-tabs-wrap{border-bottom:1px solid var(--v2-border);flex:none;padding:2px 20px 12px}#mcb-settings .mcb-v2-top-tabs{background:var(--v2-tab-track);border:1px solid var(--v2-border);border-radius:12px;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:3px;display:grid}#mcb-settings .mcb-v2-tab-btn{appearance:none;color:var(--v2-muted);white-space:nowrap;cursor:pointer;background:0 0;border:0;border-radius:9px;justify-content:center;align-items:center;gap:5px;height:32px;padding:0 6px;font-family:inherit;font-size:12.5px;font-weight:550;transition:background-color .14s,color .14s,box-shadow .14s;display:inline-flex}#mcb-settings .mcb-v2-tab-btn svg{flex:none;width:14px;height:14px}#mcb-settings .mcb-v2-tab-btn:hover{color:var(--v2-fg)}#mcb-settings .mcb-v2-tab-btn.is-active{background:var(--v2-card-elev);color:var(--v2-active-fg);box-shadow:0 1px 4px #0f172a1a, inset 0 0 0 1px var(--v2-border);font-weight:600}#mcb-settings .mcb-v2-tab-btn.is-active svg{color:var(--v2-active-ring)}#mcb-settings .mcb-v2-tab-sub{color:var(--v2-muted);margin:8px 2px 0;font-size:12px}#mcb-settings .mcb-v2-content{overscroll-behavior:contain;scrollbar-width:thin;flex:auto;min-height:0;padding:14px 20px 22px;overflow-y:auto}#mcb-settings .mcb-v2-panel[hidden]{display:none!important}#mcb-settings .mcb-v2-group{margin-bottom:15px}#mcb-settings .mcb-v2-group:last-child{margin-bottom:0}#mcb-settings .mcb-v2-group-title{color:var(--v2-muted);padding:0 4px 6px;font-size:12px;font-weight:550}#mcb-settings .mcb-v2-card{background:var(--v2-card-bg);border:1px solid var(--v2-border);border-radius:14px;padding:6px 14px}#mcb-settings .mcb-v2-card-preview{padding:10px}#mcb-settings .mcb-v2-card>.mcb-row,#mcb-settings .mcb-v2-card>.mcb-col,#mcb-settings .mcb-v2-card>.mcb-v2-row{border-bottom:1px solid var(--v2-divider);padding:10px 0;margin:0!important}#mcb-settings .mcb-v2-card>.mcb-row:last-child,#mcb-settings .mcb-v2-card>.mcb-col:last-child,#mcb-settings .mcb-v2-card>.mcb-v2-row:last-child,#mcb-settings .mcb-v2-card>div:last-child{border-bottom:0}#mcb-settings .mcb-v2-card .mcb-msg-sec{background:0 0!important;border:0!important;margin:0!important;padding:8px 0!important}#mcb-settings .mcb-v2-card .mcb-msg-sec-title{display:none}#mcb-settings .mcb-v2-card-preview .mcb-bg-preview,#mcb-settings .mcb-v2-card-preview .mcb-msg-preview,#mcb-settings .mcb-v2-card-preview .mcb-preview,#mcb-settings .mcb-v2-card-preview .mcb-phy-preview{margin:0!important}#mcb-settings .mcb-code-settings .mcb-row,#mcb-settings .mcb-code-settings .mcb-col{border-bottom:1px solid var(--v2-divider);min-height:42px;margin:0;padding-block:9px}#mcb-settings .mcb-code-settings>.mcb-row:last-child{border-bottom:0;justify-content:flex-end}#mcb-settings .mcb-code-settings .mcb-col{gap:10px}#mcb-settings .mcb-code-settings input:focus-visible{outline:2px solid var(--v2-active-ring);outline-offset:3px}#mcb-settings .mcb-v2-card>.mcb-timeline-options>:is(.mcb-row,.mcb-col){box-sizing:border-box;border-bottom:1px solid var(--v2-divider);min-height:44px;margin:0;padding-block:9px}#mcb-settings .mcb-timeline-options .mcb-row:last-child{border:0;justify-content:flex-end}#mcb-settings .mcb-timeline-options .mcb-col{gap:10px;padding-bottom:16px}#mcb-settings .mcb-timeline-options .mcb-seg button{min-width:60px;min-height:26px;color:var(--v2-muted);font-size:12px}#mcb-settings .mcb-timeline-options button.mcb-seg-on{background:var(--v2-card-elev);color:var(--v2-active-fg);box-shadow:0 1px 4px var(--v2-border)}#mcb-settings .mcb-timeline-options input:focus-visible,#mcb-settings #mcb-timeline-toggle:focus-visible{outline:2px solid var(--v2-active-ring);outline-offset:3px}#mcb-settings #mcb-phy-themes{grid-template-columns:repeat(auto-fill,minmax(108px,1fr))!important;gap:8px!important;display:grid!important}#mcb-settings #mcb-phy-themes .mcb-phy-chip{background:var(--v2-card-elev)!important;border:1px solid var(--v2-border)!important;border-radius:10px!important;padding:8px 10px!important}#mcb-settings #mcb-phy-themes .mcb-phy-chip.mcb-phy-on{border-color:var(--v2-active-ring)!important;background:var(--v2-active-bg)!important}#mcb-settings #mcb-phy-themes .mcb-phy-dot{border-radius:50%!important;width:16px!important;height:16px!important}#mcb-settings .mcb-v2-kbd-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;padding:8px 0;display:grid}#mcb-settings .mcb-v2-kbd-item{color:var(--v2-fg);justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;display:flex}#mcb-settings .mcb-v2-kbd-item kbd{background:var(--v2-card-elev);border:1px solid var(--v2-border);color:var(--v2-muted);border-radius:6px;padding:2px 6px;font-family:inherit;font-size:11px}#mcb-settings .mcb-v2-io-actions{gap:8px;padding:8px 0;display:flex}#mcb-settings .mcb-v2-io-actions button{flex:1 1 0}#mcb-settings .mcb-v2-io-box{flex-direction:column;gap:8px;padding:8px 0 6px;display:flex}#mcb-settings .mcb-v2-io-box[hidden]{display:none!important}#mcb-settings .mcb-v2-io-msg{color:var(--v2-muted);min-height:18px;font-size:12px}#mcb-settings .mcb-v2-io-msg.is-err{color:#ef4444}#mcb-settings .mcb-v2-io-msg.is-ok{color:#10b981}#mcb-settings .mcb-v2-subnote{color:var(--v2-muted);margin:6px 4px 0;font-size:11.5px;line-height:1.55}#mcb-settings .mcb-v2-btn-row{gap:8px;padding:8px 0;display:flex}#mcb-settings .mcb-v2-btn-row>button{flex:1 1 0}@container (width<=514px){#mcb-settings .mcb-v2-tab-btn svg{display:none}#mcb-settings .mcb-v2-tab-btn{padding:0 2px;font-size:12px}#mcb-settings .mcb-v2-kbd-grid{grid-template-columns:1fr}}@container (width<=410px){#mcb-settings .mcb-v2-header,#mcb-settings .mcb-v2-top-tabs-wrap,#mcb-settings .mcb-v2-content{padding-inline:10px}#mcb-settings .mcb-v2-top-tabs{grid-template-columns:repeat(4,minmax(52px,1fr)) minmax(64px,1.25fr);overflow-x:auto}#mcb-settings .mcb-v2-card>.mcb-row{flex-wrap:wrap}#mcb-settings #mcb-v2-entry-seg{flex-wrap:wrap;display:flex}#mcb-settings .mcb-v2-ver{display:none}}@media (prefers-reduced-motion:reduce){#mcb-root.mcb-v2 #mcb-settings:not(.mcb-v2-embedded),#mcb-root.mcb-v2 #mcb-backdrop,#mcb-root.mcb-v2 .mcb-trigger,#mcb-native-nav-btn,#mcb-settings .mcb-v2-tab-btn{transition:none!important;animation:none!important}}#mcb-settings .mcb-theme-bundles{padding:4px 0 2px}#mcb-settings .mcb-theme-grid{grid-template-columns:repeat(auto-fill,minmax(164px,1fr));gap:10px;display:grid}#mcb-settings .mcb-theme-card-wrap{min-width:0;position:relative}#mcb-settings .mcb-theme-card{appearance:none;border:1px solid var(--v2-border);background:var(--v2-card-elev);width:100%;color:var(--v2-fg);font:inherit;text-align:left;cursor:pointer;border-radius:13px;flex-direction:column;gap:7px;padding:7px;transition:transform .15s,box-shadow .15s,border-color .15s;display:flex;box-shadow:0 1px 2px #0f172a0a}#mcb-settings .mcb-theme-card:hover{border-color:color-mix(in srgb, var(--v2-active-ring) 34%, var(--v2-border));transform:translateY(-1px);box-shadow:0 7px 18px #0f172a1a}#mcb-settings .mcb-theme-card.is-active{border-color:var(--v2-active-ring);box-shadow:0 0 0 1.5px var(--v2-active-ring), 0 6px 16px #2563eb1f}#mcb-settings .mcb-theme-thumb{background-position:50%;background-size:cover;border-radius:9px;height:76px;display:block;position:relative;overflow:hidden;box-shadow:inset 0 0 0 1px #ffffff29}#mcb-settings .mcb-theme-thumb[data-tone=light]{box-shadow:inset 0 0 0 1px #0f172a17}#mcb-settings .mcb-theme-thumb:after{content:\"\";pointer-events:none;background:linear-gradient(#ffffff0f,#0f172a1a);position:absolute;inset:0}#mcb-settings .mcb-theme-thumb[data-tone=light]:after{background:linear-gradient(#ffffff05,#0f172a09)}#mcb-settings .mcb-theme-thumb-type{z-index:1;letter-spacing:.01em;text-shadow:0 1px 2px #0f172a1a;font-size:17px;font-weight:700;line-height:1;position:absolute;top:8px;left:9px}#mcb-settings .mcb-theme-thumb-ai,#mcb-settings .mcb-theme-thumb-user{z-index:1;border-radius:5px;display:block;position:absolute;box-shadow:0 1px 4px #0f172a1a,inset 0 0 0 1px #ffffff2e}#mcb-settings .mcb-theme-thumb[data-tone=light] .mcb-theme-thumb-user{box-shadow:0 1px 2px #0f172a0f,inset 0 0 0 1px #0f172a12}#mcb-settings .mcb-theme-thumb-ai{background:var(--t-ai);width:58%;height:16px;bottom:22px;left:9px}#mcb-settings .mcb-theme-thumb-ai.is-frameless{box-shadow:none;background:0 0;border-radius:0}#mcb-settings .mcb-theme-thumb-ai.is-frameless:before,#mcb-settings .mcb-theme-thumb-ai.is-frameless:after{content:\"\";background:var(--t-muted);border-radius:999px;height:3.5px;position:absolute;left:0}#mcb-settings .mcb-theme-thumb-ai.is-frameless:before{opacity:.72;width:100%;top:3px}#mcb-settings .mcb-theme-thumb-ai.is-frameless:after{opacity:.46;width:72%;bottom:3px}#mcb-settings .mcb-theme-thumb-user{background:var(--t-user);width:42%;height:12px;bottom:8px;right:9px}#mcb-settings .mcb-theme-thumb-accent{z-index:1;background:linear-gradient(90deg, var(--t-accent), var(--t-accent2));border-radius:3px;width:18px;height:3px;position:absolute;bottom:8px;left:9px}#mcb-settings .mcb-theme-meta{flex-direction:column;gap:2px;min-width:0;padding:0 2px 1px;display:flex}#mcb-settings .mcb-theme-name{text-overflow:ellipsis;white-space:nowrap;align-items:center;gap:4px;font-size:12.5px;font-weight:600;line-height:1.35;display:flex;overflow:hidden}#mcb-settings .mcb-theme-card.is-active .mcb-theme-name:before{content:\"✓\";color:var(--v2-active-ring);font-weight:700}#mcb-settings .mcb-theme-desc{color:var(--v2-muted);-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:10.5px;line-height:1.45;display:-webkit-box;overflow:hidden}#mcb-settings .mcb-theme-del{z-index:2;color:#fff;cursor:pointer;opacity:.62;background:#0f172a75;border:0;border-radius:7px;justify-content:center;align-items:center;width:22px;height:22px;padding:0;transition:opacity .14s,background-color .14s;display:inline-flex;position:absolute;top:10px;right:10px}#mcb-settings .mcb-theme-del:hover,#mcb-settings .mcb-theme-del:focus-visible{opacity:1;background:#be2832db}#mcb-settings .mcb-theme-del svg{width:13px;height:13px}#mcb-settings .mcb-theme-del.is-confirm{opacity:1;background:#dc2626}#mcb-settings .mcb-theme-actions{flex-wrap:wrap;gap:8px;padding:10px 0 2px;display:flex}#mcb-settings .mcb-theme-actions .mcb-btn{flex:150px;min-height:32px;font-size:12px}#mcb-settings .mcb-theme-actions .mcb-btn:disabled{opacity:.45;cursor:not-allowed}#mcb-settings .mcb-theme-save-form{gap:8px;padding:8px 0 2px;display:flex}#mcb-settings .mcb-theme-save-form input{border:1px solid var(--v2-border);background:var(--mcb-input-bg,var(--v2-card-elev));min-width:0;height:32px;color:var(--v2-fg);font:inherit;border-radius:9px;flex:1;padding:0 10px;font-size:12.5px}#mcb-settings .mcb-theme-save-form input:focus-visible{outline:2px solid var(--v2-active-ring);outline-offset:1px}#mcb-settings .mcb-theme-save-form .mcb-btn-primary{border-color:var(--v2-active-ring);background:var(--v2-active-bg);color:var(--v2-active-fg)}#mcb-settings .mcb-theme-status{min-height:17px;color:var(--v2-muted);padding-top:4px;font-size:11.5px;line-height:1.4}#mcb-settings .mcb-theme-status.is-err{color:#dc2626}";
+	var settings_v2_default = "#mcb-root.mcb-v2,#mcb-native-embed{--mcb-fg:#1f2328;--mcb-muted:#7c8490;--mcb-line:#c9ced6;--mcb-panel:#fffffff5;--mcb-border:#1418201a;--mcb-hover:#1418200f;--mcb-input-bg:#0f172a0b;--mcb-z-trigger:2147480000;--v2-bg:#fff;--v2-card-bg:#f4f5f7;--v2-card-elev:#fff;--v2-tab-track:#f1f3f6;--v2-border:#0f172a14;--v2-divider:#0f172a11;--v2-fg:#111827;--v2-muted:#6b7280;--v2-hover:#0f172a0e;--v2-active-bg:#eff4ff;--v2-active-ring:#2563eb;--v2-active-fg:#1d4ed8;--v2-backdrop:#0f172a38;--v2-shadow:0 24px 68px #0f172a2e, 0 4px 16px #0f172a14;--v2-pill-bg:#fff;--v2-pill-shadow:0 2px 10px #0f172a12, 0 0 0 1px #0f172a12;--lightningcss-light:initial;--lightningcss-dark: ;color-scheme:light;color:var(--v2-fg);font-family:var(--mcb-font-body,-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif)}#mcb-root.mcb-v2 :is(button,input,select,textarea),#mcb-native-embed :is(button,input,select,textarea){font-family:inherit}#mcb-root.mcb-v2.mcb-dark,html.mcb-dark #mcb-native-embed{--mcb-fg:#e8eaed;--mcb-muted:#9aa3af;--mcb-line:#4b5563;--mcb-panel:#1c1e23f5;--mcb-border:#ffffff1f;--mcb-hover:#ffffff14;--mcb-input-bg:#fff1;--v2-bg:#1a1d24;--v2-card-bg:#ffffff0c;--v2-card-elev:#ffffff16;--v2-tab-track:#ffffff0f;--v2-border:#ffffff18;--v2-divider:#ffffff13;--v2-fg:#f3f4f6;--v2-muted:#9ca3af;--v2-hover:#ffffff13;--v2-active-bg:#60a5fa26;--v2-active-ring:#60a5fa;--v2-active-fg:#93c5fd;--v2-backdrop:#0000007a;--v2-shadow:0 28px 72px #0000008f, 0 4px 18px #00000057;--v2-pill-bg:#222631;--v2-pill-shadow:0 4px 14px #0000005c, 0 0 0 1px #ffffff1a;--lightningcss-light: ;--lightningcss-dark:initial;color-scheme:dark;color:var(--v2-fg)}html.mcb-dark #mcb-native-embed #mcb-settings option{color:#e8eaed;background:#23262c}#mcb-root.mcb-v2 #mcb-fab{display:none!important}.mcb-native-nav-btn{appearance:none;color:#374151;box-sizing:border-box;text-align:left;cursor:pointer;background:0 0;border:0;border-radius:10px;flex:none;align-items:center;gap:10px;width:100%;min-height:36px;margin:0;padding:8px 12px;font-family:inherit;font-size:13.5px;font-weight:500;line-height:1.3;transition:background-color .14s,color .14s,box-shadow .14s;display:flex}.mcb-native-nav-btn svg{color:#6b7280;flex:none;width:16px;height:16px;transition:color .14s}.mcb-native-nav-btn:hover{color:#111827;background:#0f172a0d}.mcb-native-nav-btn.is-active{color:#1d4ed8!important;background:#eff4ff!important;font-weight:600!important;box-shadow:inset 0 0 0 1.5px #2563eb!important}.mcb-native-nav-btn.is-active svg{color:#2563eb!important}html.mcb-dark .mcb-native-nav-btn{color:#d1d5db}html.mcb-dark .mcb-native-nav-btn svg{color:#9ca3af}html.mcb-dark .mcb-native-nav-btn:hover{color:#f9fafb;background:#ffffff12}html.mcb-dark .mcb-native-nav-btn.is-active{color:#93c5fd!important;background:#60a5fa29!important;box-shadow:inset 0 0 0 1.5px #60a5fa!important}html.mcb-dark .mcb-native-nav-btn.is-active svg{color:#60a5fa!important}.mcb-native-beautify-selected [data-mcb-native-item=\"1\"]{color:inherit!important;box-shadow:none!important;background-color:#0000!important;background-image:none!important;border-color:#0000!important}#mcb-native-nav-btn:focus-visible,#mcb-settings button:focus-visible,#mcb-root .mcb-trigger:focus-visible{outline:2px solid var(--v2-active-ring,#2563eb);outline-offset:2px}:has(>#mcb-native-nav-btn){scrollbar-width:thin;min-height:0;overflow-y:auto}@media (max-height:780px){[role=tablist]:has(>#mcb-native-nav-btn){row-gap:1px}}.mcb-native-host-active{min-width:0;min-height:0;overflow:hidden}.mcb-native-host-active>:not(#mcb-native-embed){display:none!important}#mcb-native-embed{flex-direction:column;flex:auto;width:100%;min-width:0;height:100%;min-height:0;display:flex;overflow:hidden}#mcb-native-embed[hidden]{display:none!important}#mcb-root.mcb-v2 .mcb-trigger{z-index:var(--mcb-z-trigger,2147480000);appearance:none;cursor:pointer;border:0;justify-content:center;align-items:center;font-family:inherit;transition:background-color .15s,color .15s,box-shadow .15s,transform .15s;display:inline-flex;position:fixed}#mcb-root.mcb-v2 .mcb-trigger[hidden]{display:none!important}#mcb-root.mcb-v2 .mcb-trigger svg{flex:none;width:16px;height:16px}#mcb-root.mcb-v2 .mcb-trigger-topbar{background:var(--v2-pill-bg);color:var(--v2-fg);box-shadow:var(--v2-pill-shadow);border-radius:999px;gap:6px;padding:0 13px;font-size:13px;font-weight:500}#mcb-root.mcb-v2 .mcb-trigger-topbar:hover{transform:translateY(-.5px)}#mcb-root.mcb-v2 .mcb-trigger-topbar.is-open{background:var(--v2-active-bg);color:var(--v2-active-fg);box-shadow:inset 0 0 0 1.5px var(--v2-active-ring)}#mcb-root.mcb-v2 .mcb-trigger-fallback{background:var(--v2-pill-bg);width:36px;height:36px;color:var(--v2-fg);box-shadow:var(--v2-pill-shadow);opacity:.86;border-radius:11px;bottom:16px;left:62px}#mcb-root.mcb-v2 .mcb-trigger-fallback:hover{opacity:1;transform:translateY(-1px)}#mcb-root.mcb-v2 #mcb-backdrop{z-index:2147483001;background:var(--v2-backdrop);transition:background-color .18s,opacity .18s;position:fixed;inset:0}#mcb-root.mcb-v2 #mcb-backdrop[hidden]{display:none!important}#mcb-root.mcb-v2.mcb-v2-peek #mcb-backdrop{pointer-events:none;background:0 0}#mcb-root.mcb-v2.mcb-v2-scrubbing #mcb-backdrop{background:#0f172a08}#mcb-root.mcb-v2 #mcb-settings:not(.mcb-v2-embedded){font-size:13px;line-height:1.5;z-index:2147483002!important;background:var(--v2-bg)!important;width:min(92vw,600px)!important;height:min(82vh,640px)!important;max-height:86vh!important;color:var(--v2-fg)!important;border:1px solid var(--v2-border)!important;box-shadow:var(--v2-shadow)!important;-webkit-backdrop-filter:none!important;border-radius:20px!important;flex-direction:column!important;animation:.16s cubic-bezier(.2,.85,.3,1) mcb-v2-pop!important;position:fixed!important;inset:50% auto auto 50%!important;overflow:hidden!important;transform:translate(-50%,-50%)!important}#mcb-root.mcb-v2.mcb-v2-peek #mcb-settings:not(.mcb-v2-embedded){width:min(92vw,452px)!important;height:min(86vh,700px)!important;box-shadow:0 18px 50px #0f172a38, 0 0 0 1px var(--v2-border)!important;animation:none!important;top:50%!important;left:auto!important;right:16px!important;transform:translateY(-50%)!important}#mcb-root.mcb-v2.mcb-v2-scrubbing #mcb-settings:not(.mcb-v2-embedded){opacity:.92}@keyframes mcb-v2-pop{0%{opacity:0;transform:translate(-50%,-48%)scale(.98)}to{opacity:1;transform:translate(-50%,-50%)scale(1)}}#mcb-settings.mcb-v2-embedded{font-size:13px;line-height:1.5;width:100%!important;height:100%!important;min-height:0!important;max-height:none!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;color:var(--v2-fg)!important;background:0 0!important;border:0!important;border-radius:0!important;flex-direction:column!important;flex:auto!important;animation:none!important;position:static!important;inset:auto!important;overflow:hidden!important;transform:none!important}#mcb-settings:not([hidden]){box-sizing:border-box;container-type:inline-size;display:flex!important}#mcb-settings[hidden],#mcb-settings [hidden]{display:none!important}#mcb-settings .mcb-v2-group:has(>.mcb-v2-card>[hidden]:only-child){display:none!important}#mcb-settings .mcb-v2-header{flex:none;justify-content:space-between;align-items:center;gap:12px;padding:16px 20px 10px;display:flex}#mcb-settings .mcb-v2-header-left{align-items:baseline;gap:8px;min-width:0;display:flex}#mcb-settings .mcb-v2-header-left h3{color:var(--v2-fg);margin:0;font-size:17px;font-weight:650;line-height:1.3}#mcb-settings .mcb-v2-ver{color:var(--v2-muted);font-variant-numeric:tabular-nums;font-size:11px;font-weight:500}#mcb-settings .mcb-v2-header-actions{flex:none;align-items:center;gap:6px;display:flex}#mcb-settings .mcb-v2-peek-btn{appearance:none;border:1px solid var(--v2-border);background:var(--v2-card-bg);color:var(--v2-muted);cursor:pointer;border-radius:999px;align-items:center;gap:5px;height:29px;padding:0 10px;font-size:12px;font-weight:550;transition:background-color .14s,color .14s,border-color .14s;display:inline-flex}#mcb-settings .mcb-v2-peek-btn svg{width:14px;height:14px}#mcb-settings .mcb-v2-peek-btn:hover{color:var(--v2-fg);background:var(--v2-hover)}#mcb-root.mcb-v2.mcb-v2-peek #mcb-settings:not(.mcb-v2-embedded) .mcb-v2-peek-btn{background:var(--v2-active-bg);color:var(--v2-active-fg);border-color:var(--v2-active-ring)}#mcb-settings .mcb-v2-close-btn{appearance:none;color:var(--v2-muted);cursor:pointer;background:0 0;border:0;border-radius:999px;place-items:center;width:30px;height:30px;padding:0;transition:background-color .14s,color .14s;display:grid}#mcb-settings .mcb-v2-close-btn svg{width:16px;height:16px}#mcb-settings .mcb-v2-close-btn:hover{background:var(--v2-hover);color:var(--v2-fg)}#mcb-settings .mcb-v2-top-tabs-wrap{border-bottom:1px solid var(--v2-border);flex:none;padding:2px 20px 12px}#mcb-settings .mcb-v2-top-tabs{background:var(--v2-tab-track);border:1px solid var(--v2-border);border-radius:12px;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:3px;display:grid}#mcb-settings .mcb-v2-tab-btn{appearance:none;color:var(--v2-muted);white-space:nowrap;cursor:pointer;background:0 0;border:0;border-radius:9px;justify-content:center;align-items:center;gap:5px;height:32px;padding:0 6px;font-family:inherit;font-size:12.5px;font-weight:550;transition:background-color .14s,color .14s,box-shadow .14s;display:inline-flex}#mcb-settings .mcb-v2-tab-btn svg{flex:none;width:14px;height:14px}#mcb-settings .mcb-v2-tab-btn:hover{color:var(--v2-fg)}#mcb-settings .mcb-v2-tab-btn.is-active{background:var(--v2-card-elev);color:var(--v2-active-fg);box-shadow:0 1px 4px #0f172a1a, inset 0 0 0 1px var(--v2-border);font-weight:600}#mcb-settings .mcb-v2-tab-btn.is-active svg{color:var(--v2-active-ring)}#mcb-settings .mcb-v2-tab-sub{color:var(--v2-muted);margin:8px 2px 0;font-size:12px}#mcb-settings .mcb-v2-content{overscroll-behavior:contain;scrollbar-width:thin;flex:auto;min-height:0;padding:14px 20px 22px;overflow-y:auto}#mcb-settings .mcb-v2-panel[hidden]{display:none!important}#mcb-settings .mcb-v2-group{margin-bottom:15px}#mcb-settings .mcb-v2-group:last-child{margin-bottom:0}#mcb-settings .mcb-v2-group-title{color:var(--v2-muted);padding:0 4px 6px;font-size:12px;font-weight:550}#mcb-settings .mcb-v2-card{background:var(--v2-card-bg);border:1px solid var(--v2-border);border-radius:14px;padding:6px 14px}#mcb-settings .mcb-v2-card-preview{padding:10px}#mcb-settings .mcb-v2-card>.mcb-row,#mcb-settings .mcb-v2-card>.mcb-col,#mcb-settings .mcb-v2-card>.mcb-v2-row{border-bottom:1px solid var(--v2-divider);padding:10px 0;margin:0!important}#mcb-settings .mcb-v2-card>.mcb-row:last-child,#mcb-settings .mcb-v2-card>.mcb-col:last-child,#mcb-settings .mcb-v2-card>.mcb-v2-row:last-child,#mcb-settings .mcb-v2-card>div:last-child{border-bottom:0}#mcb-settings .mcb-v2-card .mcb-msg-sec{background:0 0!important;border:0!important;margin:0!important;padding:8px 0!important}#mcb-settings .mcb-v2-card .mcb-msg-sec-title{display:none}#mcb-settings .mcb-v2-card-preview .mcb-bg-preview,#mcb-settings .mcb-v2-card-preview .mcb-msg-preview,#mcb-settings .mcb-v2-card-preview .mcb-preview,#mcb-settings .mcb-v2-card-preview .mcb-phy-preview{margin:0!important}#mcb-settings .mcb-code-settings .mcb-row,#mcb-settings .mcb-code-settings .mcb-col{border-bottom:1px solid var(--v2-divider);min-height:42px;margin:0;padding-block:9px}#mcb-settings .mcb-code-settings>.mcb-row:last-child{border-bottom:0;justify-content:flex-end}#mcb-settings .mcb-code-settings .mcb-col{gap:10px}#mcb-settings .mcb-code-settings input:focus-visible{outline:2px solid var(--v2-active-ring);outline-offset:3px}#mcb-settings .mcb-v2-card>.mcb-timeline-options>:is(.mcb-row,.mcb-col){box-sizing:border-box;border-bottom:1px solid var(--v2-divider);min-height:44px;margin:0;padding-block:9px}#mcb-settings .mcb-timeline-options .mcb-row:last-child{border:0;justify-content:flex-end}#mcb-settings .mcb-timeline-options .mcb-col{gap:10px;padding-bottom:16px}#mcb-settings .mcb-timeline-options .mcb-seg button{min-width:60px;min-height:26px;color:var(--v2-muted);font-size:12px}#mcb-settings .mcb-timeline-options button.mcb-seg-on{background:var(--v2-card-elev);color:var(--v2-active-fg);box-shadow:0 1px 4px var(--v2-border)}#mcb-settings .mcb-timeline-options input:focus-visible,#mcb-settings #mcb-timeline-toggle:focus-visible{outline:2px solid var(--v2-active-ring);outline-offset:3px}#mcb-settings #mcb-phy-themes{grid-template-columns:repeat(auto-fill,minmax(108px,1fr))!important;gap:8px!important;display:grid!important}#mcb-settings #mcb-phy-themes .mcb-phy-chip{background:var(--v2-card-elev)!important;border:1px solid var(--v2-border)!important;border-radius:10px!important;padding:8px 10px!important}#mcb-settings #mcb-phy-themes .mcb-phy-chip.mcb-phy-on{border-color:var(--v2-active-ring)!important;background:var(--v2-active-bg)!important}#mcb-settings #mcb-phy-themes .mcb-phy-dot{border-radius:50%!important;width:16px!important;height:16px!important}#mcb-settings .mcb-v2-kbd-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;padding:8px 0;display:grid}#mcb-settings .mcb-v2-kbd-item{color:var(--v2-fg);justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;display:flex}#mcb-settings .mcb-v2-kbd-item kbd{background:var(--v2-card-elev);border:1px solid var(--v2-border);color:var(--v2-muted);border-radius:6px;padding:2px 6px;font-family:inherit;font-size:11px}#mcb-settings .mcb-v2-io-actions{gap:8px;padding:8px 0;display:flex}#mcb-settings .mcb-v2-io-actions button{flex:1 1 0}#mcb-settings .mcb-v2-io-box{flex-direction:column;gap:8px;padding:8px 0 6px;display:flex}#mcb-settings .mcb-v2-io-box[hidden]{display:none!important}#mcb-settings .mcb-v2-io-msg{color:var(--v2-muted);min-height:18px;font-size:12px}#mcb-settings .mcb-v2-io-msg.is-err{color:#ef4444}#mcb-settings .mcb-v2-io-msg.is-ok{color:#10b981}#mcb-settings .mcb-v2-subnote{color:var(--v2-muted);margin:6px 4px 0;font-size:11.5px;line-height:1.55}#mcb-settings .mcb-v2-btn-row{gap:8px;padding:8px 0;display:flex}#mcb-settings .mcb-v2-btn-row>button{flex:1 1 0}@container (width<=514px){#mcb-settings .mcb-v2-tab-btn svg{display:none}#mcb-settings .mcb-v2-tab-btn{padding:0 2px;font-size:12px}#mcb-settings .mcb-v2-kbd-grid{grid-template-columns:1fr}}@container (width<=410px){#mcb-settings .mcb-v2-header,#mcb-settings .mcb-v2-top-tabs-wrap,#mcb-settings .mcb-v2-content{padding-inline:10px}#mcb-settings .mcb-v2-top-tabs{grid-template-columns:repeat(4,minmax(52px,1fr)) minmax(64px,1.25fr);overflow-x:auto}#mcb-settings .mcb-v2-card>.mcb-row{flex-wrap:wrap}#mcb-settings #mcb-v2-entry-seg{flex-wrap:wrap;display:flex}#mcb-settings .mcb-v2-ver{display:none}}@media (prefers-reduced-motion:reduce){#mcb-root.mcb-v2 #mcb-settings:not(.mcb-v2-embedded),#mcb-root.mcb-v2 #mcb-backdrop,#mcb-root.mcb-v2 .mcb-trigger,#mcb-native-nav-btn,#mcb-settings .mcb-v2-tab-btn{transition:none!important;animation:none!important}}#mcb-settings .mcb-theme-bundles{padding:4px 0 2px}#mcb-settings .mcb-theme-mode-row{border-bottom:1px solid var(--v2-divider);flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;padding:2px 2px 10px;display:flex}#mcb-settings .mcb-theme-mode-text{flex-direction:column;gap:1px;min-width:0;display:flex}#mcb-settings .mcb-theme-mode-label{color:var(--v2-fg);font-size:12.5px;font-weight:600}#mcb-settings .mcb-theme-mode-hint{color:var(--v2-muted);font-size:11px}#mcb-settings #mcb-theme-mode-seg{flex:none}#mcb-settings #mcb-theme-mode-seg button{min-height:26px;color:var(--v2-muted);padding:0 10px;font-size:12px}#mcb-settings #mcb-theme-mode-seg button.mcb-seg-on{background:var(--v2-card-elev);color:var(--v2-active-fg);box-shadow:0 1px 4px var(--v2-border);font-weight:600}#mcb-settings .mcb-v2-theme-banner{background:var(--v2-active-bg);border:1px solid color-mix(in srgb, var(--v2-active-ring) 26%, transparent);color:var(--v2-active-fg);border-radius:11px;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin:0 0 12px;padding:8px 12px;font-size:12px;line-height:1.4;display:flex}#mcb-settings .mcb-v2-theme-banner-btn{appearance:none;border:1px solid color-mix(in srgb, var(--v2-active-ring) 38%, transparent);background:var(--v2-card-elev);color:var(--v2-active-fg);font:inherit;cursor:pointer;white-space:nowrap;border-radius:999px;padding:3px 9px;font-size:11.5px;font-weight:550;transition:background-color .14s,border-color .14s}#mcb-settings .mcb-v2-theme-banner-btn:hover{border-color:var(--v2-active-ring)}#mcb-settings .mcb-msg-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important;display:grid!important}#mcb-settings .mcb-msg-preset{background:var(--v2-card-elev)!important;border:1px solid var(--v2-border)!important;border-radius:11px!important;padding:9px 11px!important}#mcb-settings .mcb-msg-preset.mcb-msg-on{border-color:var(--v2-active-ring)!important;background:var(--v2-active-bg)!important;box-shadow:0 0 0 1px var(--v2-active-ring)!important}#mcb-settings .mcb-msg-preset b{color:var(--v2-fg)!important;font-size:12.5px!important}#mcb-settings .mcb-msg-preset small{color:var(--v2-muted)!important;font-size:11px!important;line-height:1.4!important}#mcb-settings .mcb-theme-grid{grid-template-columns:repeat(auto-fill,minmax(164px,1fr));gap:10px;display:grid}#mcb-settings .mcb-theme-card-wrap{min-width:0;position:relative}#mcb-settings .mcb-theme-card{appearance:none;border:1px solid var(--v2-border);background:var(--v2-card-elev);width:100%;color:var(--v2-fg);font:inherit;text-align:left;cursor:pointer;border-radius:13px;flex-direction:column;gap:7px;padding:7px;transition:transform .15s,box-shadow .15s,border-color .15s;display:flex;box-shadow:0 1px 2px #0f172a0a}#mcb-settings .mcb-theme-card:hover{border-color:color-mix(in srgb, var(--v2-active-ring) 34%, var(--v2-border));transform:translateY(-1px);box-shadow:0 7px 18px #0f172a1a}#mcb-settings .mcb-theme-card.is-active{border-color:var(--v2-active-ring);box-shadow:0 0 0 1.5px var(--v2-active-ring), 0 6px 16px #2563eb1f}#mcb-settings .mcb-theme-thumb{background-position:50%;background-size:cover;border-radius:9px;height:76px;display:block;position:relative;overflow:hidden;box-shadow:inset 0 0 0 1px #ffffff29}#mcb-settings .mcb-theme-thumb[data-tone=light]{box-shadow:inset 0 0 0 1px #0f172a17}#mcb-settings .mcb-theme-thumb:after{content:\"\";pointer-events:none;background:linear-gradient(#ffffff0f,#0f172a1a);position:absolute;inset:0}#mcb-settings .mcb-theme-thumb[data-tone=light]:after{background:linear-gradient(#ffffff05,#0f172a09)}#mcb-settings .mcb-theme-thumb-type{z-index:1;letter-spacing:.01em;text-shadow:0 1px 2px #0f172a1a;font-size:17px;font-weight:700;line-height:1;position:absolute;top:8px;left:9px}#mcb-settings .mcb-theme-thumb-ai,#mcb-settings .mcb-theme-thumb-user{z-index:1;border-radius:5px;display:block;position:absolute;box-shadow:0 1px 4px #0f172a1a,inset 0 0 0 1px #ffffff2e}#mcb-settings .mcb-theme-thumb[data-tone=light] .mcb-theme-thumb-user{box-shadow:0 1px 2px #0f172a0f,inset 0 0 0 1px #0f172a12}#mcb-settings .mcb-theme-thumb-ai{background:var(--t-ai);width:58%;height:16px;bottom:22px;left:9px}#mcb-settings .mcb-theme-thumb-ai.is-frameless{box-shadow:none;background:0 0;border-radius:0}#mcb-settings .mcb-theme-thumb-ai.is-frameless:before,#mcb-settings .mcb-theme-thumb-ai.is-frameless:after{content:\"\";background:var(--t-muted);border-radius:999px;height:3.5px;position:absolute;left:0}#mcb-settings .mcb-theme-thumb-ai.is-frameless:before{opacity:.72;width:100%;top:3px}#mcb-settings .mcb-theme-thumb-ai.is-frameless:after{opacity:.46;width:72%;bottom:3px}#mcb-settings .mcb-theme-thumb-user{background:var(--t-user);width:42%;height:12px;bottom:8px;right:9px}#mcb-settings .mcb-theme-thumb-accent{z-index:1;background:linear-gradient(90deg, var(--t-accent), var(--t-accent2));border-radius:3px;width:18px;height:3px;position:absolute;bottom:8px;left:9px}#mcb-settings .mcb-theme-meta{flex-direction:column;gap:2px;min-width:0;padding:0 2px 1px;display:flex}#mcb-settings .mcb-theme-name{text-overflow:ellipsis;white-space:nowrap;align-items:center;gap:4px;font-size:12.5px;font-weight:600;line-height:1.35;display:flex;overflow:hidden}#mcb-settings .mcb-theme-card.is-active .mcb-theme-name:before{content:\"✓\";color:var(--v2-active-ring);font-weight:700}#mcb-settings .mcb-theme-desc{color:var(--v2-muted);-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:10.5px;line-height:1.45;display:-webkit-box;overflow:hidden}#mcb-settings .mcb-theme-del{z-index:2;color:#fff;cursor:pointer;opacity:.62;background:#0f172a75;border:0;border-radius:7px;justify-content:center;align-items:center;width:22px;height:22px;padding:0;transition:opacity .14s,background-color .14s;display:inline-flex;position:absolute;top:10px;right:10px}#mcb-settings .mcb-theme-del:hover,#mcb-settings .mcb-theme-del:focus-visible{opacity:1;background:#be2832db}#mcb-settings .mcb-theme-del svg{width:13px;height:13px}#mcb-settings .mcb-theme-del.is-confirm{opacity:1;background:#dc2626}#mcb-settings .mcb-theme-actions{flex-wrap:wrap;gap:8px;padding:10px 0 2px;display:flex}#mcb-settings .mcb-theme-actions .mcb-btn{flex:150px;min-height:32px;font-size:12px}#mcb-settings .mcb-theme-actions .mcb-btn:disabled{opacity:.45;cursor:not-allowed}#mcb-settings .mcb-theme-save-form{gap:8px;padding:8px 0 2px;display:flex}#mcb-settings .mcb-theme-save-form input{border:1px solid var(--v2-border);background:var(--mcb-input-bg,var(--v2-card-elev));min-width:0;height:32px;color:var(--v2-fg);font:inherit;border-radius:9px;flex:1;padding:0 10px;font-size:12.5px}#mcb-settings .mcb-theme-save-form input:focus-visible{outline:2px solid var(--v2-active-ring);outline-offset:1px}#mcb-settings .mcb-theme-save-form .mcb-btn-primary{border-color:var(--v2-active-ring);background:var(--v2-active-bg);color:var(--v2-active-fg)}#mcb-settings .mcb-theme-status{min-height:17px;color:var(--v2-muted);padding-top:4px;font-size:11.5px;line-height:1.4}#mcb-settings .mcb-theme-status.is-err{color:#dc2626}";
 	var SPARKLES_SVG$1 = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
   <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>
   <path d="M20 3v4"/><path d="M22 5h-4"/>
@@ -6156,7 +7462,8 @@
 		return {
 			right: Math.max(12, Math.round(vw - r.left + 8)),
 			top: Math.round(r.top),
-			height: Math.round(r.height)
+			height: Math.round(r.height),
+			element: buttons[0]
 		};
 	}
 	var EntryTriggerController = class {
@@ -6198,6 +7505,11 @@
 		}
 		update() {
 			const mode = normalizeEntryMode(this.opts.getMode());
+			if (mode !== "native" && isBlockingOverlayOpen()) {
+				this.topbarBtn.hidden = true;
+				this.fallbackBtn.hidden = true;
+				return;
+			}
 			if (mode === "native") {
 				this.topbarBtn.hidden = true;
 				this.fallbackBtn.hidden = true;
@@ -6206,7 +7518,7 @@
 			}
 			if (mode === "topbar") {
 				const topbarAnchor = findTopbarCallAnchor();
-				if (topbarAnchor) {
+				if (topbarAnchor && !isElementOccluded(topbarAnchor.element)) {
 					this.topbarBtn.style.right = `${topbarAnchor.right}px`;
 					this.topbarBtn.style.top = `${topbarAnchor.top}px`;
 					this.topbarBtn.style.height = `${topbarAnchor.height}px`;
@@ -6409,700 +7721,6 @@
 			this.current = null;
 		}
 	};
-	var THEME_KEYS = [
-		"bubbles",
-		"polish",
-		"bgMode",
-		"bgPreset",
-		"bgColor",
-		"bgImageUrl",
-		"bgHasLocal",
-		"bgLocalMeta",
-		"bgScope",
-		"bgOverlay",
-		"bgToneOverlay",
-		"bgOverlayTone",
-		"bgBlur",
-		"bgFit",
-		"bgPos",
-		"bgGlass",
-		"msgPreset",
-		"msgAiMode",
-		"msgAiColor",
-		"msgAiColor2",
-		"msgAiOpacity",
-		"msgUserMode",
-		"msgUserColor",
-		"msgUserColor2",
-		"msgUserOpacity",
-		"msgBlur",
-		"msgSaturate",
-		"msgRadius",
-		"msgBorder",
-		"msgShadow",
-		"msgSyncComposer",
-		"phycat",
-		"phycatTheme",
-		"phycatCallout",
-		"phycatMark",
-		"phycatHeading",
-		"phycatWatermark",
-		"fontPreset",
-		"customFont",
-		"monoPreset",
-		"customMono",
-		"fontScope",
-		"fontSize",
-		"lineHeight",
-		"letterSpacing",
-		"loadWebFont",
-		"customFontUrl"
-	];
-	var CUSTOM_KEY = "muse-chat-beautify:themes:v1";
-	var BACKUP_KEY = "muse-chat-beautify:theme-backups:v1";
-	var MAX_CUSTOM = 24;
-	var MAX_BACKUPS = 5;
-	var ENUM_KEYS = {
-		bgMode: [
-			"off",
-			"preset",
-			"color",
-			"image"
-		],
-		bgScope: ["chat", "global"],
-		bgOverlayTone: [
-			"auto",
-			"light",
-			"dark"
-		],
-		bgFit: [
-			"cover",
-			"contain",
-			"tile"
-		],
-		bgPos: [
-			"center",
-			"top",
-			"bottom"
-		],
-		msgPreset: [
-			"auto",
-			"frosted",
-			"crystal",
-			"tinted",
-			"paper",
-			"minimal",
-			"custom"
-		],
-		msgAiMode: [
-			"auto",
-			"color",
-			"gradient",
-			"transparent"
-		],
-		msgUserMode: [
-			"auto",
-			"color",
-			"gradient",
-			"native"
-		],
-		msgBorder: [
-			"none",
-			"subtle",
-			"luminous"
-		],
-		msgShadow: [
-			"none",
-			"soft",
-			"float"
-		],
-		phycatTheme: PHYCAT_THEMES.map((theme) => theme.id),
-		fontPreset: FONT_PRESETS.map((font) => font.id),
-		monoPreset: MONO_PRESETS.map((font) => font.id),
-		fontScope: ["chat", "global"]
-	};
-	var COLOR_KEYS = new Set([
-		"bgColor",
-		"msgAiColor",
-		"msgAiColor2",
-		"msgUserColor",
-		"msgUserColor2"
-	]);
-	function themePatch(cfg) {
-		const patch = {};
-		for (const key of THEME_KEYS) patch[key] = cfg[key];
-		return patch;
-	}
-	function applyThemePatch(cfg, patch) {
-		const target = cfg;
-		const source = patch;
-		for (const key of THEME_KEYS) if (key in source) target[key] = source[key];
-	}
-	function matchesTheme(cfg, patch) {
-		for (const key of THEME_KEYS) {
-			if (!(key in patch)) continue;
-			if (cfg[key] !== patch[key]) return false;
-		}
-		return true;
-	}
-	function sameThemePatch(a, b) {
-		return THEME_KEYS.every((key) => a[key] === b[key]);
-	}
-	function themeTone(patch) {
-		if (patch.bgMode === "preset") {
-			const preset = BG_PRESETS.find((item) => item.id === patch.bgPreset);
-			if (preset) return preset.tone;
-		}
-		if (patch.bgMode === "color" && patch.bgColor) return colorLuminance(patch.bgColor) < .45 ? "dark" : "light";
-		return colorLuminance(patch.msgAiColor) < .45 ? "dark" : "light";
-	}
-	function withAlpha(hex, opacity) {
-		const color = normalizeHex(hex, "#ffffff");
-		return `rgba(${parseInt(color.slice(1, 3), 16)}, ${parseInt(color.slice(3, 5), 16)}, ${parseInt(color.slice(5, 7), 16)}, ${clamp(opacity, 0, 1).toFixed(3)})`;
-	}
-	function fallbackBackground(tone) {
-		return tone === "dark" ? "linear-gradient(160deg, #14161a 0%, #1c2028 100%)" : "linear-gradient(160deg, #f8f9fc 0%, #eef1f7 100%)";
-	}
-	function themePreview(patch) {
-		const tone = themeTone(patch);
-		let background;
-		if (patch.bgMode === "preset") background = BG_PRESETS.find((item) => item.id === patch.bgPreset)?.css ?? fallbackBackground(tone);
-		else if (patch.bgMode === "color") background = normalizeHex(patch.bgColor, tone === "dark" ? "#14161a" : "#f6f3ec");
-		else if (patch.bgMode === "image") background = tone === "dark" ? "linear-gradient(135deg, #1b2130 0%, #2b2440 55%, #152235 100%)" : "linear-gradient(135deg, #dce6ff 0%, #f2e6ff 55%, #dff4ff 100%)";
-		else background = fallbackBackground(tone);
-		const phycat = PHYCAT_THEMES.find((theme) => theme.id === patch.phycatTheme) ?? PHYCAT_THEMES[0];
-		const palette = tone === "dark" ? phycat.dark : phycat.light;
-		const ai = normalizeHex(patch.msgAiColor, tone === "dark" ? "#24283b" : "#ffffff");
-		const aiFrameless = patch.msgAiMode === "transparent" || (patch.msgAiOpacity ?? 64) <= 0;
-		const user = normalizeHex(patch.msgUserColor, "#4d6bfe");
-		const user2 = normalizeHex(patch.msgUserColor2, "#8b5cf6");
-		const userOpacity = (patch.msgUserOpacity ?? 22) / 100;
-		return {
-			tone,
-			aiFrameless,
-			userRadius: clamp(Math.round(patch.msgRadius ?? 16), 6, 26),
-			background,
-			accent: palette.primary,
-			accent2: palette.secondary,
-			bubbleAi: withAlpha(ai, aiFrameless ? 0 : (patch.msgAiOpacity ?? 64) / 100),
-			bubbleUser: patch.msgUserMode === "gradient" ? `linear-gradient(135deg, ${withAlpha(user, userOpacity)}, ${withAlpha(user2, userOpacity)})` : patch.msgUserMode === "native" ? withAlpha("#8b93a7", .18) : withAlpha(user, userOpacity),
-			ink: tone === "dark" ? "#eef2ff" : "#202638",
-			muted: tone === "dark" ? "rgba(238, 242, 255, 0.62)" : "rgba(32, 38, 56, 0.58)"
-		};
-	}
-	function themeFontFamily(patch) {
-		return formatFontFamily((patch.fontPreset === "custom" ? patch.customFont : FONT_PRESETS.find((font) => font.id === patch.fontPreset)?.family) || "", "sans-serif") || "sans-serif";
-	}
-	function basePatch(overrides) {
-		return {
-			...themePatch(DEFAULTS),
-			...overrides
-		};
-	}
-	var BUILT_IN_THEMES = [
-		{
-			id: "default",
-			label: "原版增强",
-			description: "不覆盖背景与字体，保留现有的气泡与毛玻璃增强。",
-			tone: "light",
-			patch: basePatch({})
-		},
-		{
-			id: "claude-warm",
-			label: "Claude 暖纸",
-			description: "奶油纸色、陶土橙强调、无框正文与思源宋体，还原 Claude 阅读感。",
-			tone: "light",
-			patch: basePatch({
-				bgMode: "color",
-				bgColor: "#faf9f5",
-				bgScope: "global",
-				bgToneOverlay: 0,
-				bgBlur: 0,
-				bgGlass: true,
-				msgPreset: "minimal",
-				msgAiMode: "transparent",
-				msgAiColor: "#faf9f5",
-				msgAiColor2: "#f3f0e8",
-				msgAiOpacity: 0,
-				msgUserMode: "color",
-				msgUserColor: "#ece7dc",
-				msgUserColor2: "#e4ded0",
-				msgUserOpacity: 96,
-				msgBlur: 0,
-				msgSaturate: 100,
-				msgRadius: 14,
-				msgBorder: "none",
-				msgShadow: "none",
-				msgSyncComposer: true,
-				phycatTheme: "terracotta",
-				fontPreset: "noto-serif",
-				fontSize: 15.5,
-				lineHeight: 1.78,
-				letterSpacing: .005
-			})
-		},
-		{
-			id: "gemini-light",
-			label: "Gemini 晴白",
-			description: "柔白画布、大圆角浅灰胶囊、Google 蓝强调与无框排版，还原 Gemini 质感。",
-			tone: "light",
-			patch: basePatch({
-				bgMode: "color",
-				bgColor: "#faf9f9",
-				bgScope: "global",
-				bgToneOverlay: 0,
-				bgBlur: 0,
-				bgGlass: true,
-				msgPreset: "minimal",
-				msgAiMode: "transparent",
-				msgAiColor: "#faf9f9",
-				msgAiColor2: "#f2f0f0",
-				msgAiOpacity: 0,
-				msgUserMode: "color",
-				msgUserColor: "#f2f0f0",
-				msgUserColor2: "#e9eef6",
-				msgUserOpacity: 100,
-				msgBlur: 0,
-				msgSaturate: 100,
-				msgRadius: 22,
-				msgBorder: "none",
-				msgShadow: "none",
-				msgSyncComposer: true,
-				phycatTheme: "sky",
-				fontPreset: "noto-sans",
-				fontSize: 15,
-				lineHeight: 1.72
-			})
-		},
-		{
-			id: "codex-light",
-			label: "Codex 极简",
-			description: "纯白画布、浅灰胶囊、极简墨灰单色强调与等宽代码，还原 Codex 桌面端。",
-			tone: "light",
-			patch: basePatch({
-				bgMode: "color",
-				bgColor: "#ffffff",
-				bgScope: "global",
-				bgToneOverlay: 0,
-				bgBlur: 0,
-				bgGlass: true,
-				msgPreset: "minimal",
-				msgAiMode: "transparent",
-				msgAiColor: "#ffffff",
-				msgAiColor2: "#fafafa",
-				msgAiOpacity: 0,
-				msgUserMode: "color",
-				msgUserColor: "#f1f1f1",
-				msgUserColor2: "#eaeaea",
-				msgUserOpacity: 100,
-				msgBlur: 0,
-				msgSaturate: 100,
-				msgRadius: 14,
-				msgBorder: "subtle",
-				msgShadow: "none",
-				msgSyncComposer: true,
-				phycatTheme: "mono",
-				fontPreset: "pingfang",
-				monoPreset: "jetbrains",
-				fontSize: 14.5,
-				lineHeight: 1.68
-			})
-		},
-		{
-			id: "chatgpt-dark",
-			label: "ChatGPT 暗夜",
-			description: "中性炭灰画布、深灰胶囊、无框正文与单色强调，还原 ChatGPT / Codex 深色模式。",
-			tone: "dark",
-			patch: basePatch({
-				bgMode: "color",
-				bgColor: "#212121",
-				bgScope: "global",
-				bgToneOverlay: 0,
-				bgBlur: 0,
-				bgGlass: true,
-				msgPreset: "minimal",
-				msgAiMode: "transparent",
-				msgAiColor: "#212121",
-				msgAiColor2: "#2a2a2a",
-				msgAiOpacity: 0,
-				msgUserMode: "color",
-				msgUserColor: "#2f2f2f",
-				msgUserColor2: "#383838",
-				msgUserOpacity: 100,
-				msgBlur: 0,
-				msgSaturate: 100,
-				msgRadius: 16,
-				msgBorder: "subtle",
-				msgShadow: "none",
-				msgSyncComposer: true,
-				phycatTheme: "mono",
-				fontPreset: "pingfang",
-				monoPreset: "jetbrains",
-				fontSize: 14.5,
-				lineHeight: 1.68
-			})
-		},
-		{
-			id: "aurora-glass",
-			label: "极光液态玻璃",
-			description: "极光渐变、高模糊玻璃气泡，通透轻盈。",
-			tone: "light",
-			patch: basePatch({
-				bgMode: "preset",
-				bgPreset: "aurora-mist",
-				bgOverlay: 32,
-				bgBlur: 10,
-				bgGlass: true,
-				msgPreset: "crystal",
-				msgAiMode: "color",
-				msgAiColor: "#ffffff",
-				msgAiColor2: "#eaf3ff",
-				msgAiOpacity: 54,
-				msgUserMode: "gradient",
-				msgUserColor: "#5b8cff",
-				msgUserColor2: "#b47cff",
-				msgUserOpacity: 30,
-				msgBlur: 24,
-				msgSaturate: 165,
-				msgRadius: 20,
-				msgBorder: "luminous",
-				msgShadow: "float",
-				phycatTheme: "sky",
-				fontPreset: "pingfang",
-				fontSize: 15,
-				lineHeight: 1.75,
-				letterSpacing: .005
-			})
-		},
-		{
-			id: "warm-paper",
-			label: "书卷暖纸",
-			description: "暖纸底色与文楷长文排版，适合阅读笔记。",
-			tone: "light",
-			patch: basePatch({
-				bgMode: "preset",
-				bgPreset: "warm-paper",
-				bgOverlay: 48,
-				bgBlur: 0,
-				bgGlass: true,
-				msgPreset: "paper",
-				msgAiMode: "color",
-				msgAiColor: "#fffaf0",
-				msgAiColor2: "#f7ecd8",
-				msgAiOpacity: 82,
-				msgUserMode: "color",
-				msgUserColor: "#c98a4b",
-				msgUserColor2: "#b9783f",
-				msgUserOpacity: 22,
-				msgBlur: 8,
-				msgSaturate: 108,
-				msgRadius: 14,
-				msgBorder: "subtle",
-				msgShadow: "soft",
-				phycatTheme: "amber",
-				fontPreset: "lxgw-wenkai",
-				fontSize: 16,
-				lineHeight: 1.85,
-				letterSpacing: .01
-			})
-		},
-		{
-			id: "catppuccin-mocha",
-			label: "Catppuccin Mocha",
-			description: "深紫底色与低对比气泡，柔和耐看。",
-			tone: "dark",
-			patch: basePatch({
-				bgMode: "preset",
-				bgPreset: "midnight-nebula",
-				bgOverlay: 56,
-				bgBlur: 6,
-				bgGlass: true,
-				msgPreset: "frosted",
-				msgAiMode: "color",
-				msgAiColor: "#313244",
-				msgAiColor2: "#45475a",
-				msgAiOpacity: 78,
-				msgUserMode: "color",
-				msgUserColor: "#cba6f7",
-				msgUserColor2: "#b4befe",
-				msgUserOpacity: 26,
-				msgBlur: 18,
-				msgSaturate: 130,
-				msgRadius: 16,
-				msgBorder: "subtle",
-				msgShadow: "soft",
-				phycatTheme: "prune",
-				fontPreset: "noto-sans",
-				monoPreset: "jetbrains",
-				fontSize: 15,
-				lineHeight: 1.72
-			})
-		},
-		{
-			id: "catppuccin-latte",
-			label: "Catppuccin Latte",
-			description: "浅色薰衣草配色，干净柔和。",
-			tone: "light",
-			patch: basePatch({
-				bgMode: "preset",
-				bgPreset: "aurora-mist",
-				bgOverlay: 44,
-				bgBlur: 8,
-				bgGlass: true,
-				msgPreset: "frosted",
-				msgAiMode: "color",
-				msgAiColor: "#ffffff",
-				msgAiColor2: "#eff1f5",
-				msgAiOpacity: 70,
-				msgUserMode: "color",
-				msgUserColor: "#7287fd",
-				msgUserColor2: "#8839ef",
-				msgUserOpacity: 20,
-				msgBlur: 18,
-				msgSaturate: 135,
-				msgRadius: 16,
-				msgBorder: "subtle",
-				msgShadow: "soft",
-				phycatTheme: "prune",
-				fontPreset: "noto-sans",
-				monoPreset: "jetbrains",
-				fontSize: 15,
-				lineHeight: 1.72
-			})
-		},
-		{
-			id: "tokyo-night",
-			label: "Tokyo Night",
-			description: "深蓝夜色与蓝紫强调色，代码与长文都清晰。",
-			tone: "dark",
-			patch: basePatch({
-				bgMode: "preset",
-				bgPreset: "deep-ocean",
-				bgOverlay: 54,
-				bgBlur: 8,
-				bgGlass: true,
-				msgPreset: "crystal",
-				msgAiMode: "color",
-				msgAiColor: "#24283b",
-				msgAiColor2: "#1f2335",
-				msgAiOpacity: 78,
-				msgUserMode: "color",
-				msgUserColor: "#7aa2f7",
-				msgUserColor2: "#bb9af7",
-				msgUserOpacity: 26,
-				msgBlur: 20,
-				msgSaturate: 140,
-				msgRadius: 16,
-				msgBorder: "luminous",
-				msgShadow: "float",
-				phycatTheme: "sky",
-				fontPreset: "noto-sans",
-				monoPreset: "jetbrains",
-				fontSize: 15,
-				lineHeight: 1.72
-			})
-		},
-		{
-			id: "forest-minimal",
-			label: "森语极简",
-			description: "青瓷背景与无边框气泡，克制安静。",
-			tone: "light",
-			patch: basePatch({
-				bgMode: "preset",
-				bgPreset: "celadon-breeze",
-				bgOverlay: 50,
-				bgBlur: 0,
-				bgGlass: true,
-				msgPreset: "minimal",
-				msgAiMode: "color",
-				msgAiColor: "#ffffff",
-				msgAiColor2: "#f3faf7",
-				msgAiOpacity: 62,
-				msgUserMode: "color",
-				msgUserColor: "#10b981",
-				msgUserColor2: "#14b8a6",
-				msgUserOpacity: 18,
-				msgBlur: 12,
-				msgSaturate: 120,
-				msgRadius: 12,
-				msgBorder: "none",
-				msgShadow: "none",
-				phycatTheme: "forest"
-			})
-		}
-	];
-	function uid(prefix) {
-		return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-	}
-	function sanitizeNumber(key, value) {
-		switch (key) {
-			case "bgOverlay":
-			case "bgToneOverlay": return clamp(Math.round(value), 0, 90);
-			case "bgBlur": return clamp(Math.round(value), 0, 24);
-			case "msgAiOpacity": return clamp(Math.round(value), 0, 100);
-			case "msgUserOpacity": return clamp(Math.round(value), 10, 100);
-			case "msgBlur": return clamp(Math.round(value), 0, 32);
-			case "msgSaturate": return clamp(Math.round(value), 100, 200);
-			case "msgRadius": return clamp(Math.round(value), 6, 26);
-			case "fontSize": return value < 13 ? 0 : clamp(value, 13, 20);
-			case "lineHeight": return value < 1.4 ? 0 : clamp(Number(value.toFixed(2)), 1.4, 2.1);
-			case "letterSpacing": return clamp(Number(value.toFixed(2)), 0, .08);
-			default: return value;
-		}
-	}
-	function sanitizeThemePatch(raw) {
-		if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-		const source = raw;
-		const patch = {};
-		let valid = 0;
-		for (const key of THEME_KEYS) {
-			if (!(key in source)) continue;
-			const value = source[key];
-			const fallback = DEFAULTS[key];
-			if (typeof fallback === "boolean") {
-				if (typeof value === "boolean") {
-					patch[key] = value;
-					valid++;
-				}
-				continue;
-			}
-			if (typeof fallback === "number") {
-				if (typeof value === "number" && Number.isFinite(value)) {
-					patch[key] = sanitizeNumber(key, value);
-					valid++;
-				}
-				continue;
-			}
-			if (typeof value !== "string" || value.length > 2048) continue;
-			if (COLOR_KEYS.has(key)) {
-				patch[key] = normalizeHex(value, String(fallback));
-				valid++;
-				continue;
-			}
-			if (key === "bgPreset") {
-				if (BG_PRESETS.some((preset) => preset.id === value)) {
-					patch[key] = value;
-					valid++;
-				}
-				continue;
-			}
-			const allowed = ENUM_KEYS[key];
-			if (allowed) {
-				if (allowed.includes(value)) {
-					patch[key] = value;
-					valid++;
-				}
-				continue;
-			}
-			patch[key] = value;
-			valid++;
-		}
-		return valid ? patch : null;
-	}
-	function readJson(key) {
-		try {
-			const raw = localStorage.getItem(key);
-			return raw ? JSON.parse(raw) : null;
-		} catch {
-			return null;
-		}
-	}
-	function writeJson(key, value) {
-		try {
-			localStorage.setItem(key, JSON.stringify(value));
-		} catch {}
-	}
-	function loadCustomThemes() {
-		const parsed = readJson(CUSTOM_KEY);
-		if (!Array.isArray(parsed)) return [];
-		const seen = new Set();
-		const list = [];
-		for (const item of parsed) {
-			if (!item || typeof item !== "object") continue;
-			const record = item;
-			const patch = sanitizeThemePatch(record.patch);
-			const label = typeof record.label === "string" ? record.label.trim().slice(0, 24) : "";
-			if (!patch || !label) continue;
-			const id = typeof record.id === "string" && record.id && !seen.has(record.id) ? record.id : uid("custom");
-			seen.add(id);
-			list.push({
-				id,
-				label,
-				createdAt: typeof record.createdAt === "string" ? record.createdAt : new Date().toISOString(),
-				tone: themeTone(patch),
-				patch
-			});
-			if (list.length >= MAX_CUSTOM) break;
-		}
-		return list;
-	}
-	function saveCustomThemes(list) {
-		writeJson(CUSTOM_KEY, list.slice(0, MAX_CUSTOM));
-	}
-	function addCustomTheme(label, cfg) {
-		const theme = {
-			id: uid("custom"),
-			label: label.trim().slice(0, 24),
-			createdAt: new Date().toISOString(),
-			tone: themeTone(themePatch(cfg)),
-			patch: themePatch(cfg)
-		};
-		saveCustomThemes([theme, ...loadCustomThemes().filter((item) => item.id !== theme.id)]);
-		return theme;
-	}
-	function removeCustomTheme(id) {
-		saveCustomThemes(loadCustomThemes().filter((item) => item.id !== id));
-	}
-	function loadThemeBackups() {
-		const parsed = readJson(BACKUP_KEY);
-		if (!Array.isArray(parsed)) return [];
-		const list = [];
-		for (const item of parsed) {
-			if (!item || typeof item !== "object") continue;
-			const record = item;
-			const patch = sanitizeThemePatch(record.patch);
-			if (!patch) continue;
-			list.push({
-				id: typeof record.id === "string" && record.id ? record.id : uid("backup"),
-				at: typeof record.at === "string" ? record.at : new Date().toISOString(),
-				label: typeof record.label === "string" && record.label ? record.label.slice(0, 32) : "切换前外观",
-				patch
-			});
-			if (list.length >= MAX_BACKUPS) break;
-		}
-		return list;
-	}
-	function saveThemeBackups(list) {
-		writeJson(BACKUP_KEY, list.slice(0, MAX_BACKUPS));
-	}
-	function pushThemeBackup(cfg, label = "切换前外观") {
-		const patch = themePatch(cfg);
-		const list = loadThemeBackups();
-		if (list[0] && sameThemePatch(list[0].patch, patch)) return list[0];
-		const backup = {
-			id: uid("backup"),
-			at: new Date().toISOString(),
-			label: label.trim().slice(0, 32) || "切换前外观",
-			patch
-		};
-		saveThemeBackups([backup, ...list]);
-		return backup;
-	}
-	function popThemeBackup() {
-		const [backup, ...rest] = loadThemeBackups();
-		if (!backup) return void 0;
-		saveThemeBackups(rest);
-		return backup;
-	}
-	function findActiveTheme(cfg, custom = loadCustomThemes()) {
-		for (const theme of BUILT_IN_THEMES) if (matchesTheme(cfg, theme.patch)) return theme.id;
-		for (const theme of custom) if (matchesTheme(cfg, theme.patch)) return theme.id;
-		return null;
-	}
-	function activeThemeLabel(cfg, custom = loadCustomThemes()) {
-		const id = findActiveTheme(cfg, custom);
-		return BUILT_IN_THEMES.find((theme) => theme.id === id)?.label ?? custom.find((theme) => theme.id === id)?.label ?? "自定义搭配";
-	}
 	var TRASH_ICON = "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 6h18\"/><path d=\"M8 6V4h8v2\"/><path d=\"m19 6-1 14H6L5 6\"/><path d=\"M10 11v5M14 11v5\"/></svg>";
 	function formatTime(iso) {
 		const date = new Date(iso);
@@ -7116,17 +7734,8 @@
 			day: "numeric"
 		});
 	}
-	function makeCard(theme, custom, onApply, onDelete) {
-		const preview = themePreview(theme.patch);
-		const wrap = document.createElement("div");
-		wrap.className = "mcb-theme-card-wrap";
-		const card = document.createElement("button");
-		card.type = "button";
-		card.className = "mcb-theme-card";
-		card.dataset.themeId = theme.id;
-		card.setAttribute("aria-pressed", "false");
-		const thumb = document.createElement("span");
-		thumb.className = "mcb-theme-thumb";
+	function updateThumbVisual(thumb, patch, fallbackTone) {
+		const preview = themePreview(patch, fallbackTone);
 		thumb.dataset.tone = preview.tone;
 		thumb.style.background = preview.background;
 		thumb.style.setProperty("--t-accent", preview.accent);
@@ -7135,20 +7744,38 @@
 		thumb.style.setProperty("--t-user", preview.bubbleUser);
 		thumb.style.setProperty("--t-ink", preview.ink);
 		thumb.style.setProperty("--t-muted", preview.muted);
+		const type = thumb.querySelector(".mcb-theme-thumb-type");
+		if (type) {
+			type.style.fontFamily = themeFontFamily(patch);
+			type.style.color = preview.ink;
+		}
+		const ai = thumb.querySelector(".mcb-theme-thumb-ai");
+		if (ai) ai.classList.toggle("is-frameless", preview.aiFrameless);
+		const user = thumb.querySelector(".mcb-theme-thumb-user");
+		if (user) user.style.borderRadius = preview.userRadius >= 20 ? "999px" : `${Math.max(3, Math.round(preview.userRadius / 4.2))}px`;
+	}
+	function makeCard(theme, patch, fallbackTone, custom, onApply, onDelete) {
+		const wrap = document.createElement("div");
+		wrap.className = "mcb-theme-card-wrap";
+		const card = document.createElement("button");
+		card.type = "button";
+		card.className = "mcb-theme-card";
+		card.dataset.themeId = theme.id;
+		card.dataset.custom = custom ? "1" : "0";
+		card.setAttribute("aria-pressed", "false");
+		const thumb = document.createElement("span");
+		thumb.className = "mcb-theme-thumb";
 		const type = document.createElement("span");
 		type.className = "mcb-theme-thumb-type";
 		type.textContent = "Aa";
-		type.style.fontFamily = themeFontFamily(theme.patch);
-		type.style.color = preview.ink;
 		const ai = document.createElement("span");
 		ai.className = "mcb-theme-thumb-ai";
-		ai.classList.toggle("is-frameless", preview.aiFrameless);
 		const user = document.createElement("span");
 		user.className = "mcb-theme-thumb-user";
-		user.style.borderRadius = preview.userRadius >= 20 ? "999px" : `${Math.max(3, Math.round(preview.userRadius / 4.2))}px`;
 		const accent = document.createElement("span");
 		accent.className = "mcb-theme-thumb-accent";
 		thumb.append(type, ai, user, accent);
+		updateThumbVisual(thumb, patch, fallbackTone);
 		const meta = document.createElement("span");
 		meta.className = "mcb-theme-meta";
 		const name = document.createElement("span");
@@ -7176,10 +7803,21 @@
 		}
 		return wrap;
 	}
-	function createThemeBundleControls(cfg, commit) {
+	function createThemeBundleControls(cfg, commit, getPageDark = () => document.documentElement.classList.contains("mcb-dark")) {
 		const controls = document.createElement("div");
 		controls.className = "mcb-theme-bundles";
 		controls.innerHTML = `
+    <div class="mcb-theme-mode-row">
+      <div class="mcb-theme-mode-text">
+        <span class="mcb-theme-mode-label">主题明暗</span>
+        <span class="mcb-theme-mode-hint">内置主题均支持浅/深双模自动切换</span>
+      </div>
+      <div class="mcb-seg" id="mcb-theme-mode-seg" role="group" aria-label="主题明暗模式">
+        <button type="button" data-theme-mode="auto">跟随系统</button>
+        <button type="button" data-theme-mode="light">始终浅色</button>
+        <button type="button" data-theme-mode="dark">始终深色</button>
+      </div>
+    </div>
     <div class="mcb-theme-grid" id="mcb-theme-grid"></div>
     <div class="mcb-theme-actions">
       <button type="button" class="mcb-btn" id="mcb-theme-save">保存当前搭配为自定义主题</button>
@@ -7191,6 +7829,7 @@
       <button type="button" class="mcb-btn" id="mcb-theme-save-cancel">取消</button>
     </div>
     <div class="mcb-theme-status" id="mcb-theme-status" role="status" aria-live="polite"></div>`;
+		const modeSeg = controls.querySelector("#mcb-theme-mode-seg");
 		const grid = controls.querySelector("#mcb-theme-grid");
 		const saveBtn = controls.querySelector("#mcb-theme-save");
 		const restoreBtn = controls.querySelector("#mcb-theme-restore");
@@ -7204,6 +7843,7 @@
 		let statusTimer;
 		let deleteTimer;
 		let pendingDelete = null;
+		const effectiveTone = () => resolveEffectiveTone(cfg.themeMode || "auto", getPageDark());
 		const status = (message, error = false) => {
 			statusEl.textContent = message;
 			statusEl.classList.toggle("is-err", error);
@@ -7213,13 +7853,29 @@
 				statusEl.classList.remove("is-err");
 			}, 5e3);
 		};
-		const currentThemeLabel = () => activeThemeLabel(cfg, custom);
-		const apply = (theme) => {
-			if (matchesTheme(cfg, theme.patch)) {
+		const currentThemeLabel = () => activeThemeLabel(cfg, custom, effectiveTone());
+		const applyBuiltIn = (theme) => {
+			const tone = effectiveTone();
+			const targetPatch = resolveThemePatch(theme, tone);
+			if (cfg.activeThemeId === theme.id && matchesTheme(cfg, targetPatch)) {
 				status(`「${theme.label}」已是当前搭配`);
 				return;
 			}
 			pushThemeBackup(cfg, currentThemeLabel());
+			applyBuiltInTheme(cfg, theme, tone, false);
+			commit();
+			backups = loadThemeBackups();
+			sync();
+			const modeLabel = tone === "dark" ? "深色" : "浅色";
+			status(`已应用「${theme.label}」（${modeLabel}），切换前外观已备份`);
+		};
+		const applyCustom = (theme) => {
+			if (!cfg.activeThemeId && matchesTheme(cfg, theme.patch)) {
+				status(`「${theme.label}」已是当前搭配`);
+				return;
+			}
+			pushThemeBackup(cfg, currentThemeLabel());
+			cfg.activeThemeId = "";
 			applyThemePatch(cfg, theme.patch);
 			commit();
 			backups = loadThemeBackups();
@@ -7256,11 +7912,12 @@
 		};
 		function render() {
 			resetDelete();
+			const tone = effectiveTone();
 			const cards = [];
-			for (const theme of BUILT_IN_THEMES) cards.push(makeCard(theme, false, () => apply(theme)));
+			for (const theme of BUILT_IN_THEMES) cards.push(makeCard(theme, resolveThemePatch(theme, tone), tone, false, () => applyBuiltIn(theme)));
 			for (const theme of custom) {
 				let deleteButton = null;
-				const wrap = makeCard(theme, true, () => apply(theme), () => {
+				const wrap = makeCard(theme, theme.patch, theme.tone, true, () => applyCustom(theme), () => {
 					if (deleteButton) requestDelete(theme, deleteButton);
 				});
 				deleteButton = wrap.querySelector(".mcb-theme-del");
@@ -7270,15 +7927,45 @@
 			sync();
 		}
 		function sync() {
-			const activeId = findActiveTheme(cfg, custom);
+			const tone = effectiveTone();
+			if (cfg.activeThemeId) {
+				const bound = getBuiltInTheme(cfg.activeThemeId);
+				if (!bound || !themePaletteMatches(cfg, bound.light) && !themePaletteMatches(cfg, bound.dark)) cfg.activeThemeId = "";
+			}
+			modeSeg.querySelectorAll("button[data-theme-mode]").forEach((btn) => {
+				const on = btn.dataset.themeMode === (cfg.themeMode || "auto");
+				btn.classList.toggle("mcb-seg-on", on);
+				btn.setAttribute("aria-pressed", String(on));
+			});
+			const activeId = findActiveTheme(cfg, custom, tone);
 			grid.querySelectorAll(".mcb-theme-card").forEach((card) => {
-				const active = card.dataset.themeId === activeId;
+				const id = card.dataset.themeId || "";
+				const active = id === activeId;
 				card.classList.toggle("is-active", active);
 				card.setAttribute("aria-pressed", String(active));
+				if (card.dataset.custom === "0") {
+					const builtIn = getBuiltInTheme(id);
+					const thumb = card.querySelector(".mcb-theme-thumb");
+					if (builtIn && thumb) updateThumbVisual(thumb, resolveThemePatch(builtIn, tone), tone);
+				}
 			});
 			restoreBtn.disabled = backups.length === 0;
 			restoreBtn.title = backups[0] ? `恢复 ${formatTime(backups[0].at)} 的「${backups[0].label}」` : "还没有主题切换记录";
 		}
+		modeSeg.querySelectorAll("button[data-theme-mode]").forEach((btn) => {
+			btn.addEventListener("click", () => {
+				const nextMode = btn.dataset.themeMode;
+				if (!nextMode || nextMode === cfg.themeMode) return;
+				cfg.themeMode = nextMode;
+				const tone = effectiveTone();
+				const bound = cfg.activeThemeId ? getBuiltInTheme(cfg.activeThemeId) : void 0;
+				if (bound && bound.id !== "default") applyBuiltInTheme(cfg, bound, tone, true);
+				commit();
+				sync();
+				const label = nextMode === "auto" ? `跟随系统/站点（当前${tone === "dark" ? "深色" : "浅色"}）` : nextMode === "dark" ? "始终深色" : "始终浅色";
+				status(bound && bound.id !== "default" ? `已将「${bound.label}」设为${label}` : `主题明暗已设为${label}`);
+			});
+		});
 		const showForm = () => {
 			form.hidden = false;
 			nameInput.value = "";
@@ -7323,6 +8010,7 @@
 				return;
 			}
 			applyThemePatch(cfg, backup.patch);
+			cfg.activeThemeId = backup.activeThemeId || "";
 			commit();
 			backups = loadThemeBackups();
 			sync();
@@ -7488,15 +8176,17 @@
   `;
 		const panelOf = (id) => settingsEl.querySelector(`[data-v2-panel="${id}"]`);
 		const pAppearance = panelOf("appearance");
-		const themes = createThemeBundleControls(cfg, () => {
+		const commitTheme = () => {
 			saveConfig(cfg);
 			if (applyAppearance) applyAppearance();
 			else onAppearance?.();
-		});
+			syncBubbleThemeBanner();
+		};
+		const themes = createThemeBundleControls(cfg, commitTheme, () => document.documentElement.classList.contains("mcb-dark"));
 		pAppearance.appendChild(makeGroup("主题预设包", [themes.controls]));
 		const themeNote = document.createElement("div");
 		themeNote.className = "mcb-v2-subnote";
-		themeNote.textContent = "主题联动背景、气泡、Phycat 与字体；切换前自动备份，自定义主题仅保存在本机。";
+		themeNote.textContent = "每套主题均内置浅/深双模并可跟随系统自动切换；切换前自动备份，自定义主题仅保存在本机。";
 		pAppearance.appendChild(themeNote);
 		if (bgPreview) pAppearance.appendChild(makeGroup(null, [bgPreview], "mcb-v2-card-preview"));
 		pAppearance.appendChild(makeGroup("背景画布", [
@@ -7513,7 +8203,36 @@
 		pAppearance.appendChild(bgNote);
 		const pBubbles = panelOf("bubbles");
 		if (msgPreview) pBubbles.appendChild(makeGroup(null, [msgPreview], "mcb-v2-card-preview"));
-		pBubbles.appendChild(makeGroup("对话布局与预设", [bubblesRow, msgPresetCol]));
+		const bubbleThemeBanner = document.createElement("div");
+		bubbleThemeBanner.className = "mcb-v2-theme-banner";
+		bubbleThemeBanner.id = "mcb-v2-bubble-theme-banner";
+		bubbleThemeBanner.hidden = true;
+		bubbleThemeBanner.innerHTML = `
+    <span class="mcb-v2-theme-banner-text" id="mcb-v2-bubble-theme-text"></span>
+    <button type="button" class="mcb-v2-theme-banner-btn" id="mcb-v2-bubble-theme-reset" hidden>还原主题默认质感</button>`;
+		const bubbleThemeText = bubbleThemeBanner.querySelector("#mcb-v2-bubble-theme-text");
+		const bubbleThemeReset = bubbleThemeBanner.querySelector("#mcb-v2-bubble-theme-reset");
+		function syncBubbleThemeBanner() {
+			const bound = cfg.activeThemeId ? getBuiltInTheme(cfg.activeThemeId) : void 0;
+			if (!bound || bound.id === "default" || !themePaletteMatches(cfg, bound.light) && !themePaletteMatches(cfg, bound.dark)) {
+				bubbleThemeBanner.hidden = true;
+				return;
+			}
+			const basePatch = resolveThemePatch(bound, resolveEffectiveTone(cfg.themeMode || "auto", document.documentElement.classList.contains("mcb-dark")));
+			const materialChanged = cfg.msgPreset !== basePatch.msgPreset || cfg.msgAiMode !== basePatch.msgAiMode || cfg.msgBlur !== basePatch.msgBlur || cfg.msgBorder !== basePatch.msgBorder || cfg.msgShadow !== basePatch.msgShadow;
+			bubbleThemeBanner.hidden = false;
+			bubbleThemeText.textContent = materialChanged ? `当前配色：${bound.label}（已叠加自定义气泡质感）` : `当前配色：${bound.label}（切换下方质感不清除主题配色）`;
+			bubbleThemeReset.hidden = !materialChanged;
+		}
+		bubbleThemeReset.addEventListener("click", () => {
+			const bound = cfg.activeThemeId ? getBuiltInTheme(cfg.activeThemeId) : void 0;
+			if (!bound) return;
+			applyBuiltInTheme(cfg, bound, resolveEffectiveTone(cfg.themeMode || "auto", document.documentElement.classList.contains("mcb-dark")), false);
+			commitTheme();
+			themes.sync();
+		});
+		pBubbles.appendChild(bubbleThemeBanner);
+		pBubbles.appendChild(makeGroup("对话布局与质感", [bubblesRow, msgPresetCol]));
 		if (msgSecs[0]) pBubbles.appendChild(makeGroup("AI 回复消息框", [msgSecs[0]]));
 		if (msgSecs[1]) pBubbles.appendChild(makeGroup("我的提问气泡", [msgSecs[1]]));
 		if (msgSecs[2]) pBubbles.appendChild(makeGroup("毛玻璃材质与立体感", [msgSecs[2]]));
@@ -7756,11 +8475,15 @@
 			btn.addEventListener("click", () => switchTab(btn.dataset.v2Tab || "appearance"));
 		});
 		let themeSyncRaf = 0;
+		const syncThemeUi = () => {
+			themes.sync();
+			syncBubbleThemeBanner();
+		};
 		const scheduleThemeSync = () => {
 			if (themeSyncRaf) return;
 			themeSyncRaf = requestAnimationFrame(() => {
 				themeSyncRaf = 0;
-				themes.sync();
+				syncThemeUi();
 			});
 		};
 		settingsEl.addEventListener("click", scheduleThemeSync);
@@ -7898,16 +8621,22 @@
 		triggerCtrl.update();
 		window.addEventListener("resize", scheduleNativeSync, { passive: true });
 		syncGeneralControls();
+		syncThemeUi();
 		return {
 			open,
 			close,
 			toggle,
 			switchTab: (t) => switchTab(t),
 			setPeek,
+			sync: () => {
+				syncThemeUi();
+				if (!settingsEl.hidden) syncGeneralControls();
+			},
 			refreshHost: () => {
 				nativeHost.sync();
 				triggerCtrl.update();
 				codeBlock.sync();
+				syncThemeUi();
 				if (!settingsEl.hidden) syncGeneralControls();
 			},
 			getActiveTab: () => activeTab,
@@ -7938,6 +8667,22 @@
 			}
 			return settingsV2;
 		};
+		let syncingTone = false;
+		const handleToneChange = (dark) => {
+			if (syncingTone) return;
+			syncingTone = true;
+			try {
+				if (syncActiveThemeForTone(config, dark)) {
+					saveConfig(config);
+					legacyRuntime?.applyAppearance();
+					legacyRuntime?.syncSettingsUI();
+					registry.runAppearance(ctx);
+				}
+				settingsV2?.sync();
+			} finally {
+				syncingTone = false;
+			}
+		};
 		legacyRuntime = bootLegacyRuntime({
 			config,
 			registerMenuCommand: (name, fn) => {
@@ -7952,8 +8697,10 @@
 			onAppearance: () => {
 				ensureV2Mounted();
 				registry.runAppearance(ctx);
-			}
+			},
+			onThemeToneChange: handleToneChange
 		});
+		handleToneChange(ctx.isDark());
 		if (document.body) ensureV2Mounted();
 		else document.addEventListener("DOMContentLoaded", () => ensureV2Mounted(), { once: true });
 		if (typeof _GM_registerMenuCommand === "function") {

@@ -96,4 +96,6 @@ export const DEFAULTS: MuseConfig = {
   phycatWatermark: true,
   entryMode: 'native',
   settingsPeek: false,
+  themeMode: 'auto',
+  activeThemeId: '',
 };

@@ -1,4 +1,5 @@
 import { TIMELINE_DEFAULTS } from '../../config/defaults';
+import { isBlockingOverlayOpen } from '../../core/overlay';
 import type { ChatSnapshot, FeatureContext, FeaturePlugin, TimelineConfig } from '../../types/config';
 import { chatBounds, RAIL_WIDTH, sidePanels, timelineLayout } from './layout';
 import { edgeScrollTop, isAtBottom, isReversedScroll, jumpScrollTop, scrollLimit } from './scroll';
@@ -65,6 +66,9 @@ class Timeline {
     this.layoutObserver.observe(this.root, { attributes: true, attributeFilter: ['class'], childList: true });
     const settings = document.getElementById('mcb-settings');
     if (settings) this.layoutObserver.observe(settings, { attributes: true, attributeFilter: ['hidden'] });
+    // 全屏灯箱等浮层常以 Portal 直接挂到 body：只看 body 的直接子节点（不 subtree），
+    // 挂载/卸载后触发重新布局；卸载后 place() 自然恢复。
+    this.layoutObserver.observe(document.body, { childList: true });
   }
 
   matches(root: HTMLElement, scroll: HTMLElement): boolean {
@@ -103,10 +107,17 @@ class Timeline {
   }
 
   private place() {
+    const nav = this.view.nav;
+    // 全屏图片灯箱等阻塞浮层打开时，Timeline 整体让位而不是与浮层比 z-index。
+    if (isBlockingOverlayOpen()) {
+      nav.hidden = true;
+      this.view.close();
+      document.documentElement.style.removeProperty('--mcb-timeline-reserve');
+      return;
+    }
     this.reversed = isReversedScroll(this.scroll);
     const bounds = chatBounds(this.scroll, this.pane, this.sides);
     const layout = timelineLayout(bounds, this.config, innerWidth);
-    const nav = this.view.nav;
     nav.hidden = !layout;
     if (!layout) {
       this.view.close();
@@ -162,8 +173,12 @@ class Timeline {
     this.scroll.scrollTo({ top: next, behavior: behavior() });
     this.view.highlight(index);
     this.clearFlash();
-    this.flash = target;
-    target.classList.add('mcb-flash');
+    // 高亮框贴住内层提问气泡；boot-runtime 的 markMessageSurfaces 可能尚未写入标记，此时回退到整行。
+    const flashTarget = target.querySelector<HTMLElement>('[data-mcb-msg-surface="user"]')
+      ?? target.querySelector<HTMLElement>('[data-mcb-msg-surface]')
+      ?? target;
+    this.flash = flashTarget;
+    flashTarget.classList.add('mcb-flash');
     this.flashTimer = setTimeout(() => this.clearFlash(), 1200);
   }
 

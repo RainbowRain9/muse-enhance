@@ -11,6 +11,7 @@ export type MsgUserMode = 'auto' | 'color' | 'gradient' | 'native';
 export type MsgBorderStyle = 'none' | 'subtle' | 'luminous';
 export type MsgShadowStyle = 'none' | 'soft' | 'float';
 export type EntryMode = 'native' | 'topbar' | 'floating';
+export type ThemeMode = 'auto' | 'light' | 'dark';
 export type SettingsTabId = 'appearance' | 'bubbles' | 'typography' | 'layout' | 'general';
 
 export interface CodeBlockConfig {
@@ -82,6 +83,8 @@ export interface MuseConfig extends CodeBlockConfig, TimelineConfig {
   phycatWatermark: boolean;
   entryMode: EntryMode;
   settingsPeek: boolean;
+  themeMode: ThemeMode;
+  activeThemeId: string;
 }
 
 export interface PhycatPalette {

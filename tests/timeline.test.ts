@@ -127,6 +127,73 @@ describe('Timeline interaction', () => {
   });
 });
 
+describe('Timeline overlay avoidance and flash target', () => {
+  it('hides the rail while a full-viewport dialog is open and restores it after the dialog closes', async () => {
+    document.body.innerHTML = '<div id="mcb-root"></div><div id="hatch-chat-scroll"></div>';
+    const scroll = document.getElementById('hatch-chat-scroll')!;
+    vi.spyOn(scroll, 'getBoundingClientRect').mockReturnValue(new DOMRect(72, 0, 848, 678));
+    const config = { ...DEFAULTS };
+    const ctx = {
+      getConfig: () => ({ ...config }),
+      isDark: () => false,
+      getChat: () => ({ scroll, questions }),
+    };
+    timelinePlugin.onRefresh!(ctx);
+    const nav = document.getElementById('mcb-timeline')!;
+    await vi.waitFor(() => expect(nav.hidden).toBe(false));
+    expect(nav.style.left).toBe('882px');
+    expect(document.documentElement.style.getPropertyValue('--mcb-timeline-reserve')).not.toBe('');
+
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    dialog.style.position = 'fixed';
+    vi.spyOn(dialog, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(0, 0, window.innerWidth, window.innerHeight));
+    document.body.appendChild(dialog);
+
+    await vi.waitFor(() => expect(nav.hidden).toBe(true));
+    expect(document.documentElement.style.getPropertyValue('--mcb-timeline-reserve')).toBe('');
+
+    dialog.remove();
+    await vi.waitFor(() => expect(nav.hidden).toBe(false));
+    expect(nav.style.left).toBe('882px');
+    expect(document.documentElement.style.getPropertyValue('--mcb-timeline-reserve')).not.toBe('');
+  });
+
+  it('flashes the inner user surface instead of the outer message row', async () => {
+    document.body.innerHTML = '<div id="mcb-root"></div><div id="hatch-chat-scroll"></div>';
+    const scroll = document.getElementById('hatch-chat-scroll')!;
+    vi.spyOn(scroll, 'getBoundingClientRect').mockReturnValue(new DOMRect(72, 0, 848, 678));
+    const row = document.createElement('div');
+    row.setAttribute('data-message-item', '');
+    row.setAttribute('data-message-role', 'user');
+    row.innerHTML = '<div id="inner" data-mcb-msg-surface="user">第一个提问</div>';
+    const second = document.createElement('div');
+    second.setAttribute('data-message-item', '');
+    second.innerHTML = '<div>第二个提问</div>';
+    scroll.append(row, second);
+    const flashQuestions = [
+      { element: row, text: '第一个提问' },
+      { element: second, text: '第二个提问' },
+    ];
+    const config = { ...DEFAULTS };
+    timelinePlugin.onRefresh!({
+      getConfig: () => ({ ...config }),
+      isDark: () => false,
+      getChat: () => ({ scroll, questions: flashQuestions }),
+    });
+    const nav = document.getElementById('mcb-timeline')!;
+    await vi.waitFor(() => expect(nav.hidden).toBe(false));
+
+    button('.mcb-item[data-index="0"]').click();
+
+    const inner = document.getElementById('inner')!;
+    expect(inner.classList.contains('mcb-flash')).toBe(true);
+    expect(row.classList.contains('mcb-flash')).toBe(false);
+    expect(document.querySelectorAll('.mcb-flash')).toHaveLength(1);
+  });
+});
+
 describe('Timeline reversed scroller', () => {
   it('maps jumps to negative scrollTop in a column-reverse chat container', () => {
     // 真实 Muse：底部 scrollTop = 0，向上滚动为负值，max = 9745。
