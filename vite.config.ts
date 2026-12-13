@@ -16,7 +16,7 @@ export default defineConfig({
         version: pkg.version,
         description:
           '美化 Muse Chat：无缝嵌入原版设置左侧 Tab 栏（零遮挡，右侧面板含 5 大分栏 + 贴边实时预览 + JSON 备份）、代码块增强（行号、折叠、换行、复制）、自定义消息框与毛玻璃材质（AI/用户双通道 + 随背景取色）、Phycat Markdown 渲染、自定义背景（渐变/纯色/本地上传）、自定义字体、宽屏聊天列、跟随聊天区左右停靠的可搜索 Timeline。',
-        author: 'Herberht (local)',
+        author: 'RainbowRain9',
         match: [
           '*://muse.ai/*',
           '*://*.muse.ai/*',

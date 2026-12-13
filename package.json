@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "description": "Muse Chat 美化油猴脚本：宽屏 + Timeline + 字体 + 背景 + Phycat 渲染",
-  "author": "Herberht",
+  "author": "RainbowRain9",
   "scripts": {
     "dev": "vite",
     "import:legacy": "node scripts/import-legacy.mjs",

@@ -44,3 +44,18 @@
 - `v0.13.4`：代码块优先复用 Muse 原生复制和下载工具栏，语言、行数、换行和折叠同排显示，避免重复占行。
 - `v0.13.5`：Timeline 改为跟随聊天区的玻璃目录，支持左右停靠、调整宽度和边距、紧凑显示、关键词搜索与临时固定。
 - `v0.14.0`：新增整套主题预设包（11 套内置主题，含 Claude 暖纸 / Gemini 晴白 / Codex 极简 / ChatGPT 暗夜全局还原 + 陶土橙/极简墨灰 Phycat 色板 + 真实卡片预览 + 自定义主题保存 + 切换前自动备份恢复）；修复设置标题栏被页面通用 `header` 样式命中、应用主题时误关设置面板，以及无框主题跨明暗模式时输入框底色错配的问题。
+
+## 作者、致谢与参考声明
+
+- **作者与演进说明**：本项目由 **RainbowRain9** 维护。项目最早起源于 **Herberht** 的初始本地单文件版本，现已在此基础上几乎全部重构为 `Vite + TypeScript + vite-plugin-monkey` 模块化工程，并独立重写与新增了原生设置融合、贴边实时预览、双通道毛玻璃气泡引擎、代码块美化、聊天区停靠可搜索 Timeline 与整套主题预设包等核心能力。
+- **开源项目参考**（仅借鉴配色、排版或交互设计思路，相关代码均为独立实现，版权归各原作者所有）：
+  - **Phycat Markdown 排版风格**：[sumruler/obsidian-theme-phycat](https://github.com/sumruler/obsidian-theme-phycat)、[sumruler/typora-theme-phycat](https://github.com/sumruler/typora-theme-phycat)（Callout 提示框、强调色加粗、荧光高亮与胶囊标题风格参考）
+  - **Timeline 导航交互理念**：[voyager-crew/voyager](https://github.com/voyager-crew/voyager)（原 Gemini Voyager，长对话提问时间轴与目录交互参考）
+  - **开源配色方案**：[catppuccin/catppuccin](https://github.com/catppuccin/catppuccin)（Catppuccin Mocha / Latte 配色参考）、[enkia/tokyo-night-vscode-theme](https://github.com/enkia/tokyo-night-vscode-theme)（Tokyo Night 配色参考）
+  - **构建工具**：[vite-plugin-monkey](https://github.com/lisonge/vite-plugin-monkey)
+- **可选在线字体资源**（仅在开启「在线 WebFont」时按需加载，遵循各自开源字体协议）：
+  - 霞鹜文楷：[lxgw/LxgwWenKai](https://github.com/lxgw/LxgwWenKai)（SIL OFL 1.1）
+  - 思源黑体 / 思源宋体 / JetBrains Mono / Fira Code：通过 Google Fonts 加载（SIL OFL 1.1）
+- **界面风格与商标免责声明**：
+  - 内置主题中的「Claude 暖纸」「Gemini 晴白」「Codex 极简」「ChatGPT 暗夜」仅为基于公开界面观感独立调配的配色与排版预设，不包含任何官方图标、字体文件或专有源码。
+  - **Muse**、**Claude (Anthropic)**、**Gemini (Google)**、**ChatGPT / Codex (OpenAI)**、**Obsidian**、**Typora** 等名称及相关商标归各自权利人所有。本项目为非官方第三方浏览器美化脚本，与上述产品或公司无隶属、合作或背书关系。如有任何版权或署名异议，请提交 Issue 联系处理。
