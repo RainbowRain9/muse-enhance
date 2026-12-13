@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         Muse Chat 美化：宽屏 + Timeline + 自定义字体 + 自定义背景
+// @name         Muse Chat 美化：宽屏 + Timeline + 字体 + 背景 + Phycat 渲染
 // @namespace    local.muse.beautify
-// @version      0.10.0
-// @description  美化 Muse Chat：自定义背景（精选渐变 / 纯色 / 网络图片 / 本地上传 + 模糊与遮罩 + 毛玻璃卡片）、自定义正文与代码字体、宽屏聊天列、阅读排版增强、DeepSeek 式右侧 Timeline。基于实测 DOM：[data-hatch-chat-column] / #hatch-chat-scroll / [data-message-role=user]。
+// @version      0.11.0
+// @description  美化 Muse Chat：Phycat 风格 Markdown 渲染（Callout 提示框解析与折叠水印、==高亮== 与强调色加粗、6 套主题配色、胶囊标题与菱形分割线）、自定义背景（渐变/纯色/图片/本地上传 + 毛玻璃）、自定义字体、宽屏聊天列、DeepSeek 式右侧 Timeline。
 // @author       Herberht (local)
 // @match        *://muse.ai/*
 // @match        *://*.muse.ai/*
@@ -14,15 +14,18 @@
   'use strict';
 
   /* ------------------------------------------------------------------ *
-   * v0.10 升级说明（基于实测 DOM：[data-hatch-chat-column] / #hatch-chat-scroll）
-   *   1. 自定义背景：支持关闭 / 8 款精选渐变预设 / 纯色取色器 / 图片壁纸（网络 URL +
-   *      本地上传至 IndexedDB，不占 localStorage 配额）；支持作用域（仅聊天区 / 全局）、
-   *      遮罩浓度与色调、高斯模糊、填充方式、对齐位置、消息/输入区毛玻璃卡片保护与实时预览，
-   *      快捷键 Alt+B 直达。
-   *   2. 自定义字体：正文/代码双通道预设 + 自定义本机字体名 + 可选在线 WebFont +
-   *      字号/行高/字间距 + 作用域切换 + 实时预览（严格排除 KaTeX/MathJax/SVG）。
-   *   3. 阅读排版与性能：优化引用/代码/表格/滚动条；ResizeObserver 随侧栏折叠实时重算
-   *      宽度与背景区域；深色模式兼容 Tailwind v4 oklch()；Timeline 顶底直达。
+   * v0.11 升级说明（基于实测 DOM：[data-hatch-chat-column] / #hatch-chat-scroll）
+   *   1. Phycat Markdown 风格渲染（参考 obsidian-theme-phycat / typora-theme-phycat）：
+   *      - Callout 提示框解析：自动识别 > [!note|tip|warning|important|caution|danger|
+   *        bug|success|question|abstract|example|quote|info|todo|failure]（含 +/- 折叠），
+   *        渲染为 Phycat 彩色卡片 + 标题栏 + 角落水印，保持 React DOM 安全可逆。
+   *      - 加粗与高亮：强调色加粗悬停发光；自动解析 ==高亮文本== 与 ==**加粗高亮**==
+   *        （排除代码与数学公式），还原 Phycat 荧光笔渐层涂抹效果；波浪下划线斜体。
+   *      - 完整排版：6 套 Phycat 配色（薄荷青/樱花粉/晴空蓝/森语绿/紫梅韵/暖橘秋）、
+   *        胶囊 H2 标题、渐变 H1 下划线、菱形分割线、主题色表格与悬停高亮，Alt+P 直达。
+   *   2. 自定义背景（v0.10）：渐变预设 / 纯色 / 网络图片 / 本地上传（IndexedDB）+
+   *      模糊遮罩 + 作用域 + 毛玻璃卡片保护，Alt+B 直达。
+   *   3. 自定义字体（v0.9）：正文/代码双通道 + 在线 WebFont + 字号/行高/字间距，Alt+F 直达。
    * ------------------------------------------------------------------ */
 
   const STORE_KEY = 'muse-chat-beautify:v1';
@@ -54,6 +57,79 @@
     bgFit: 'cover',         // 'cover' | 'contain' | 'tile'
     bgPos: 'center',        // 'center' | 'top' | 'bottom'
     bgGlass: true,
+    // Phycat Markdown 风格渲染
+    phycat: true,
+    phycatTheme: 'mint',    // 'mint' | 'sakura' | 'sky' | 'forest' | 'prune' | 'amber'
+    phycatCallout: true,
+    phycatMark: true,
+    phycatHeading: true,
+    phycatWatermark: true,
+  };
+
+  const PHYCAT_THEMES = [
+    {
+      id: 'mint', label: '薄荷青',
+      light: { primary: '#2bb3ba', secondary: '#2acd9e', bold: '#0f8a92', grad: 'linear-gradient(120deg, #3db8bf, #2acd9e, #3db8bf)' },
+      dark:  { primary: '#4dd9e0', secondary: '#50fa7b', bold: '#5ce1e6', grad: 'linear-gradient(120deg, #2bb3ba, #2acd9e, #4dd9e0)' },
+    },
+    {
+      id: 'sakura', label: '樱花粉',
+      light: { primary: '#ff7096', secondary: '#bd93f9', bold: '#e91e63', grad: 'linear-gradient(120deg, #ff7096, #bd93f9, #ff7096)' },
+      dark:  { primary: '#ff6b8b', secondary: '#bd93f9', bold: '#ff79c6', grad: 'linear-gradient(120deg, #ff5555, #bd93f9, #ff79c6)' },
+    },
+    {
+      id: 'sky', label: '晴空蓝',
+      light: { primary: '#3b82f6', secondary: '#06b6d4', bold: '#1d4ed8', grad: 'linear-gradient(120deg, #3b82f6, #06b6d4, #3b82f6)' },
+      dark:  { primary: '#60a5fa', secondary: '#38bdf8', bold: '#7dd3fc', grad: 'linear-gradient(120deg, #2563eb, #06b6d4, #60a5fa)' },
+    },
+    {
+      id: 'forest', label: '森语绿',
+      light: { primary: '#10b981', secondary: '#14b8a6', bold: '#047857', grad: 'linear-gradient(120deg, #10b981, #14b8a6, #10b981)' },
+      dark:  { primary: '#34d399', secondary: '#5eead4', bold: '#6ee7b7', grad: 'linear-gradient(120deg, #059669, #14b8a6, #34d399)' },
+    },
+    {
+      id: 'prune', label: '紫梅韵',
+      light: { primary: '#8b5cf6', secondary: '#ec4899', bold: '#6d28d9', grad: 'linear-gradient(120deg, #8b5cf6, #ec4899, #8b5cf6)' },
+      dark:  { primary: '#c084fc', secondary: '#f472b6', bold: '#d8b4fe', grad: 'linear-gradient(120deg, #7c3aed, #ec4899, #c084fc)' },
+    },
+    {
+      id: 'amber', label: '暖橘秋',
+      light: { primary: '#f59e0b', secondary: '#fb7185', bold: '#c25e00', grad: 'linear-gradient(120deg, #f59e0b, #fb7185, #f59e0b)' },
+      dark:  { primary: '#fbbf24', secondary: '#fb923c', bold: '#fcd34d', grad: 'linear-gradient(120deg, #d97706, #fb7185, #fbbf24)' },
+    },
+  ];
+
+  const CALLOUT_META = {
+    note:      { label: 'Note',      icon: '📝', wm: '📝' },
+    abstract:  { label: 'Abstract',  icon: '📋', wm: '📋' },
+    info:      { label: 'Info',      icon: 'ℹ️', wm: 'ℹ️' },
+    todo:      { label: 'Todo',      icon: '☑️', wm: '✅' },
+    tip:       { label: 'Tip',       icon: '💡', wm: '💡' },
+    important: { label: 'Important', icon: '📌', wm: '📌' },
+    success:   { label: 'Success',   icon: '✅', wm: '🎉' },
+    question:  { label: 'Question',  icon: '❓', wm: '❓' },
+    warning:   { label: 'Warning',   icon: '⚠️', wm: '⚠️' },
+    caution:   { label: 'Caution',   icon: '🔥', wm: '🔥' },
+    failure:   { label: 'Failure',   icon: '❌', wm: '❌' },
+    danger:    { label: 'Danger',    icon: '⚡', wm: '⚡' },
+    bug:       { label: 'Bug',       icon: '🐛', wm: '🐛' },
+    example:   { label: 'Example',   icon: '🧩', wm: '🧩' },
+    quote:     { label: 'Quote',     icon: '💬', wm: '💬' },
+  };
+  const CALLOUT_ALIAS = {
+    summary: 'abstract', tldr: 'abstract',
+    hint: 'tip',
+    check: 'success', done: 'success',
+    help: 'question', faq: 'question',
+    attention: 'warning',
+    fail: 'failure', missing: 'failure',
+    error: 'danger',
+    cite: 'quote',
+  };
+  const resolveCalloutType = (raw) => {
+    const k = String(raw || '').toLowerCase();
+    if (CALLOUT_META[k]) return k;
+    return CALLOUT_ALIAS[k] || 'note';
   };
 
   const BG_PRESETS = [
@@ -428,6 +504,314 @@
     html.mcb-polish #hatch-chat-scroll [data-message-item] thead th { background: var(--mcb-surf-subtle); font-weight: 600; }
     html.mcb-polish #hatch-chat-scroll [data-message-item] hr { border-color: var(--mcb-line-soft); margin-block: 16px; }
 
+    /* ---------------- Phycat Markdown 风格渲染 ---------------- */
+    :root {
+      --phycat-primary: #2bb3ba;
+      --phycat-secondary: #2acd9e;
+      --phycat-bold: #0f8a92;
+      --phycat-grad: linear-gradient(120deg, #3db8bf, #2acd9e, #3db8bf);
+      --phycat-hl: var(--phycat-primary);
+    }
+
+    /* 强调色加粗（含悬停下划线发光，对齐 obsidian-theme-phycat） */
+    html.mcb-phycat.mcb-phycat-mark-on #hatch-chat-scroll [data-message-item] strong {
+      color: var(--phycat-bold) !important;
+      font-weight: 700;
+      border-bottom: 2px solid transparent;
+      -webkit-box-decoration-break: clone; box-decoration-break: clone;
+      transition: color .25s ease, border-color .25s ease, text-shadow .25s ease;
+    }
+    html.mcb-phycat.mcb-phycat-mark-on #hatch-chat-scroll [data-message-item] strong:hover {
+      color: var(--phycat-primary) !important;
+      border-bottom-color: color-mix(in srgb, var(--phycat-primary) 42%, transparent);
+      text-shadow: 0 2px 10px color-mix(in srgb, var(--phycat-primary) 40%, transparent);
+    }
+    html.mcb-dark.mcb-phycat.mcb-phycat-mark-on #hatch-chat-scroll [data-message-item] strong:hover {
+      border-bottom-color: var(--phycat-primary);
+      text-shadow: 0 0 10px color-mix(in srgb, var(--phycat-primary) 80%, transparent);
+    }
+
+    /* 高亮 ==text== 与 <mark>（Phycat 荧光笔底部渐层涂抹 + 悬停发光） */
+    html.mcb-phycat.mcb-phycat-mark-on #hatch-chat-scroll [data-message-item] :is(mark, .mcb-phycat-mark) {
+      background-color: transparent !important;
+      background-image: linear-gradient(to top, color-mix(in srgb, var(--phycat-hl) 46%, transparent) 44%, transparent 44%);
+      color: inherit;
+      padding: 0 3px; margin: 0 1px; border-radius: 4px;
+      -webkit-box-decoration-break: clone; box-decoration-break: clone;
+      transition: background-image .25s ease, color .25s ease, text-shadow .25s ease, box-shadow .25s ease;
+    }
+    html.mcb-phycat.mcb-phycat-mark-on #hatch-chat-scroll [data-message-item] :is(mark, .mcb-phycat-mark):hover {
+      background-image: linear-gradient(to top, color-mix(in srgb, var(--phycat-hl) 75%, transparent), color-mix(in srgb, var(--phycat-hl) 26%, transparent));
+      box-shadow: 0 0 12px color-mix(in srgb, var(--phycat-hl) 28%, transparent);
+    }
+    html.mcb-dark.mcb-phycat.mcb-phycat-mark-on #hatch-chat-scroll [data-message-item] :is(mark, .mcb-phycat-mark) {
+      background-image: linear-gradient(to top, color-mix(in srgb, var(--phycat-hl) 48%, transparent), transparent);
+      color: color-mix(in srgb, var(--phycat-hl), #ffffff 28%);
+    }
+    html.mcb-dark.mcb-phycat.mcb-phycat-mark-on #hatch-chat-scroll [data-message-item] :is(mark, .mcb-phycat-mark):hover {
+      background-image: linear-gradient(to top, color-mix(in srgb, var(--phycat-hl) 80%, transparent), color-mix(in srgb, var(--phycat-hl) 22%, transparent));
+      color: #ffffff;
+      text-shadow: 0 0 10px var(--phycat-hl);
+      box-shadow: 0 0 14px color-mix(in srgb, var(--phycat-hl) 32%, transparent);
+    }
+    [data-mcb-mark-delim="1"] { display: none !important; }
+
+    /* 斜体波浪下划线 / 删除线 / 链接 */
+    html.mcb-phycat #hatch-chat-scroll [data-message-item] em {
+      color: var(--phycat-secondary);
+      font-style: italic;
+      text-decoration: underline wavy color-mix(in srgb, var(--phycat-secondary) 52%, transparent);
+      text-underline-offset: 4px; text-decoration-thickness: 1.3px;
+      padding-right: 2px;
+      transition: color .25s ease, text-decoration-color .25s ease;
+    }
+    html.mcb-phycat #hatch-chat-scroll [data-message-item] em:hover {
+      color: var(--phycat-primary);
+      text-decoration-color: var(--phycat-primary);
+    }
+    html.mcb-phycat #hatch-chat-scroll [data-message-item] :is(del, s) {
+      opacity: .66; text-decoration-color: color-mix(in srgb, var(--phycat-primary) 70%, transparent);
+      transition: opacity .2s ease;
+    }
+    html.mcb-phycat #hatch-chat-scroll [data-message-item] :is(del, s):hover { opacity: 1; }
+    html.mcb-phycat #hatch-chat-scroll [data-message-item] a:not([class*="button"]) {
+      color: var(--phycat-primary); text-decoration: none; font-weight: 500;
+      border-bottom: 1px dashed color-mix(in srgb, var(--phycat-primary) 55%, transparent);
+      border-radius: 4px; padding: 0 2px;
+      transition: background-color .2s ease, border-color .2s ease, color .2s ease;
+    }
+    html.mcb-phycat #hatch-chat-scroll [data-message-item] a:not([class*="button"]):hover {
+      background-color: color-mix(in srgb, var(--phycat-primary) 14%, transparent);
+      border-bottom-style: solid; border-bottom-color: var(--phycat-primary);
+    }
+
+    /* Phycat 标题（H1 渐变短横线 / H2 胶囊 / H3-H6 左饰条）与菱形分割线 */
+    html.mcb-phycat.mcb-phycat-heading #hatch-chat-scroll [data-message-item] h1 {
+      position: relative; display: inline-block; padding-bottom: 8px; margin-top: 1.15em; margin-bottom: .75em;
+      font-weight: 750; letter-spacing: -.015em;
+    }
+    html.mcb-phycat.mcb-phycat-heading #hatch-chat-scroll [data-message-item] h1::after {
+      content: ""; position: absolute; left: 0; bottom: 0; width: 44px; height: 3.5px; border-radius: 999px;
+      background: var(--phycat-grad); background-size: 200% auto;
+      transition: width .32s cubic-bezier(.4, 0, .2, 1);
+    }
+    html.mcb-phycat.mcb-phycat-heading #hatch-chat-scroll [data-message-item] h1:hover::after { width: 100%; }
+    html.mcb-phycat.mcb-phycat-heading #hatch-chat-scroll [data-message-item] h2 {
+      display: inline-block; width: fit-content; max-width: 100%;
+      padding: 4px 14px; margin-top: 1.1em; margin-bottom: .65em; border-radius: 9px;
+      background-image: var(--phycat-grad) !important; background-size: 200% auto; background-position: 0% center;
+      color: #ffffff !important; font-weight: 700;
+      box-shadow: 0 3px 12px color-mix(in srgb, var(--phycat-primary) 26%, transparent);
+      transition: background-position .35s ease, transform .2s ease, box-shadow .25s ease;
+    }
+    html.mcb-phycat.mcb-phycat-heading #hatch-chat-scroll [data-message-item] h2:hover {
+      background-position: 100% center; transform: translateY(-1px);
+      box-shadow: 0 6px 18px color-mix(in srgb, var(--phycat-primary) 38%, transparent);
+    }
+    html.mcb-phycat.mcb-phycat-heading #hatch-chat-scroll [data-message-item] h2 :is(strong, code) {
+      color: #ffffff !important; border-color: rgba(255,255,255,.35) !important;
+      background-color: rgba(255,255,255,.18) !important;
+    }
+    html.mcb-phycat.mcb-phycat-heading #hatch-chat-scroll [data-message-item] h3 {
+      position: relative; padding-left: 12px; margin-top: 1em; margin-bottom: .5em; font-weight: 700;
+    }
+    html.mcb-phycat.mcb-phycat-heading #hatch-chat-scroll [data-message-item] h3::before {
+      content: ""; position: absolute; left: 0; top: .22em; bottom: .22em; width: 4px; border-radius: 999px;
+      background: var(--phycat-grad);
+    }
+    html.mcb-phycat.mcb-phycat-heading #hatch-chat-scroll [data-message-item] h4 {
+      position: relative; padding-left: 12px; font-weight: 680;
+      color: color-mix(in srgb, var(--phycat-primary) 85%, currentColor);
+    }
+    html.mcb-phycat.mcb-phycat-heading #hatch-chat-scroll [data-message-item] h4::before {
+      content: ""; position: absolute; left: 1px; top: 50%; width: 6px; height: 6px; border-radius: 2px;
+      transform: translateY(-50%) rotate(45deg); background: var(--phycat-primary);
+    }
+    html.mcb-phycat.mcb-phycat-heading #hatch-chat-scroll [data-message-item] hr {
+      border: 0 !important; height: 1px !important; margin-block: 20px !important;
+      background: linear-gradient(90deg, transparent, var(--phycat-primary), transparent) !important;
+      position: relative; overflow: visible !important; opacity: .65;
+      transition: opacity .25s ease;
+    }
+    html.mcb-phycat.mcb-phycat-heading #hatch-chat-scroll [data-message-item] hr::after {
+      content: ""; position: absolute; left: 50%; top: 50%;
+      width: 8px; height: 8px; box-sizing: border-box;
+      border: 2px solid var(--phycat-primary); background: var(--mcb-panel, #fff);
+      transform: translate(-50%, -50%) rotate(45deg);
+      transition: transform .35s ease, background-color .25s ease, box-shadow .25s ease;
+    }
+    html.mcb-phycat.mcb-phycat-heading #hatch-chat-scroll [data-message-item] hr:hover { opacity: 1; }
+    html.mcb-phycat.mcb-phycat-heading #hatch-chat-scroll [data-message-item] hr:hover::after {
+      background: var(--phycat-primary);
+      box-shadow: 0 0 10px var(--phycat-primary);
+      transform: translate(-50%, -50%) rotate(225deg) scale(1.25);
+    }
+
+    /* Phycat 列表、行内代码、代码块、表格、普通引用 */
+    html.mcb-phycat #hatch-chat-scroll [data-message-item] :is(ul, ol) > li::marker {
+      color: var(--phycat-primary); font-weight: 600;
+    }
+    html.mcb-phycat #hatch-chat-scroll [data-message-item] :not(pre) > code {
+      color: var(--phycat-bold);
+      background: color-mix(in srgb, var(--phycat-primary) 11%, transparent) !important;
+      border: 1px solid color-mix(in srgb, var(--phycat-primary) 26%, transparent) !important;
+      border-radius: 6px; padding: 1px 6px; font-weight: 500;
+      transition: background-color .2s ease, border-color .2s ease, color .2s ease;
+    }
+    html.mcb-phycat #hatch-chat-scroll [data-message-item] :not(pre) > code:hover {
+      background: color-mix(in srgb, var(--phycat-primary) 20%, transparent) !important;
+      border-color: var(--phycat-primary) !important;
+    }
+    html.mcb-phycat #hatch-chat-scroll [data-message-item] pre {
+      border-radius: 12px !important;
+      border: 1px solid color-mix(in srgb, var(--phycat-primary) 22%, var(--mcb-line-soft)) !important;
+      box-shadow: 0 4px 16px rgba(15,23,42,.05);
+    }
+    html.mcb-phycat #hatch-chat-scroll [data-message-item] table {
+      border-collapse: separate !important; border-spacing: 0 !important;
+      border: 1px solid color-mix(in srgb, var(--phycat-primary) 26%, transparent) !important;
+      border-radius: 11px !important; overflow: hidden; margin-block: 12px;
+    }
+    html.mcb-phycat #hatch-chat-scroll [data-message-item] th {
+      background: color-mix(in srgb, var(--phycat-primary) 11%, transparent) !important;
+      color: var(--phycat-bold) !important; font-weight: 700 !important;
+      border: 0 !important;
+      border-right: 1px solid color-mix(in srgb, var(--phycat-primary) 18%, transparent) !important;
+      border-bottom: 1px solid color-mix(in srgb, var(--phycat-primary) 24%, transparent) !important;
+      padding: 8px 13px !important;
+    }
+    html.mcb-phycat #hatch-chat-scroll [data-message-item] td {
+      border: 0 !important;
+      border-right: 1px solid var(--mcb-line-soft) !important;
+      border-bottom: 1px solid var(--mcb-line-soft) !important;
+      padding: 8px 13px !important; transition: background-color .18s ease, box-shadow .18s ease;
+    }
+    html.mcb-phycat #hatch-chat-scroll [data-message-item] :is(th, td):last-child { border-right: 0 !important; }
+    html.mcb-phycat #hatch-chat-scroll [data-message-item] tbody tr:last-child td { border-bottom: 0 !important; }
+    html.mcb-phycat #hatch-chat-scroll [data-message-item] tbody tr:hover td {
+      background: color-mix(in srgb, var(--phycat-primary) 5%, transparent);
+    }
+    html.mcb-phycat #hatch-chat-scroll [data-message-item] tbody td:hover {
+      background: color-mix(in srgb, var(--phycat-primary) 10%, transparent);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--phycat-primary) 55%, transparent);
+    }
+
+    /* Phycat 普通引用块（非 Callout） */
+    html.mcb-phycat #hatch-chat-scroll [data-message-item] blockquote:not(.mcb-callout) {
+      position: relative; margin-block: 14px; padding: 14px 18px 14px 44px !important;
+      background: color-mix(in srgb, var(--phycat-primary) 6%, transparent) !important;
+      border: 1px solid color-mix(in srgb, var(--phycat-primary) 24%, transparent) !important;
+      border-radius: 14px !important;
+      transition: transform .25s cubic-bezier(.34,1.56,.64,1), border-color .25s ease, box-shadow .25s ease, background-color .25s ease;
+    }
+    html.mcb-phycat #hatch-chat-scroll [data-message-item] blockquote:not(.mcb-callout)::before {
+      content: "✨"; position: absolute; left: 14px; top: 14px; font-size: 18px; line-height: 1;
+      transform: rotate(24deg); transition: transform .25s cubic-bezier(.34,1.56,.64,1), filter .25s ease;
+    }
+    html.mcb-dark.mcb-phycat #hatch-chat-scroll [data-message-item] blockquote:not(.mcb-callout)::before {
+      content: "💡"; filter: grayscale(.6);
+    }
+    html.mcb-phycat #hatch-chat-scroll [data-message-item] blockquote:not(.mcb-callout):hover {
+      border-color: var(--phycat-primary) !important;
+      box-shadow: 0 6px 18px color-mix(in srgb, var(--phycat-primary) 16%, transparent);
+    }
+    html.mcb-phycat #hatch-chat-scroll [data-message-item] blockquote:not(.mcb-callout):hover::before {
+      transform: rotate(0deg) scale(1.08); filter: grayscale(0);
+    }
+
+    /* ---------------- Phycat Callout 提示框 ---------------- */
+    html.mcb-phycat.mcb-phycat-callout #hatch-chat-scroll [data-message-item] blockquote.mcb-callout {
+      --co-accent: #6c5ce7; --co-bg: rgba(108, 92, 231, .10); --co-hover: rgba(108, 92, 231, .15);
+      --co-border: rgba(108, 92, 231, .28); --co-wm: "📝";
+      position: relative !important; overflow: hidden !important;
+      margin-block: 14px !important; padding: 0 !important;
+      border: 1px solid var(--co-border) !important;
+      border-left: 4px solid var(--co-accent) !important;
+      border-radius: 12px !important;
+      background: var(--co-bg) !important;
+      transition: background-color .25s ease, border-color .25s ease, box-shadow .25s ease, transform .22s ease;
+    }
+    html.mcb-phycat.mcb-phycat-callout #hatch-chat-scroll [data-message-item] blockquote.mcb-callout:hover {
+      background: var(--co-hover) !important;
+      box-shadow: 0 6px 20px color-mix(in srgb, var(--co-accent) 16%, transparent);
+    }
+    html.mcb-phycat.mcb-phycat-callout #hatch-chat-scroll [data-message-item] blockquote.mcb-callout::before {
+      content: none !important; display: none !important;
+    }
+    html.mcb-phycat.mcb-phycat-callout.mcb-phycat-wm #hatch-chat-scroll [data-message-item] blockquote.mcb-callout::after {
+      content: var(--co-wm); position: absolute; right: -8px; bottom: -14px;
+      font-size: 68px; line-height: 1; opacity: .11; transform: rotate(-15deg);
+      filter: grayscale(100%); pointer-events: none; z-index: 0;
+      transition: transform .35s cubic-bezier(.34,1.56,.64,1), opacity .3s ease, filter .3s ease;
+    }
+    html.mcb-phycat.mcb-phycat-callout.mcb-phycat-wm #hatch-chat-scroll [data-message-item] blockquote.mcb-callout:hover::after {
+      opacity: .18; filter: grayscale(20%); transform: rotate(-6deg) scale(1.06);
+    }
+    html.mcb-phycat.mcb-phycat-callout blockquote.mcb-callout .mcb-callout-title {
+      position: relative; z-index: 1;
+      display: flex; align-items: center; gap: 8px; padding: 9px 14px;
+      background: rgba(255, 255, 255, .52);
+      border-bottom: 1px solid color-mix(in srgb, var(--co-accent) 16%, transparent);
+      color: var(--co-accent); font-weight: 700; font-size: .96em; line-height: 1.4;
+      cursor: pointer; user-select: none;
+    }
+    html.mcb-dark.mcb-phycat.mcb-phycat-callout blockquote.mcb-callout .mcb-callout-title {
+      background: rgba(255, 255, 255, .06);
+    }
+    html.mcb-phycat.mcb-phycat-callout blockquote.mcb-callout[data-mcb-collapsed="1"] .mcb-callout-title {
+      border-bottom-color: transparent;
+    }
+    .mcb-callout-icon { font-size: 1.05em; line-height: 1; flex: 0 0 auto; }
+    .mcb-callout-title-text { flex: 1; min-width: 0; word-break: break-word; }
+    .mcb-callout-fold {
+      flex: 0 0 auto; font-size: 11px; opacity: .55; transition: transform .2s ease, opacity .2s ease;
+    }
+    blockquote.mcb-callout .mcb-callout-title:hover .mcb-callout-fold { opacity: 1; }
+    blockquote.mcb-callout[data-mcb-collapsed="1"] .mcb-callout-fold { transform: rotate(-90deg); }
+    html.mcb-phycat.mcb-phycat-callout blockquote.mcb-callout > :not(.mcb-callout-title):not([data-mcb-callout-src="1"]) {
+      position: relative; z-index: 1; margin: 10px 15px !important;
+    }
+    html.mcb-phycat.mcb-phycat-callout blockquote.mcb-callout > :not(.mcb-callout-title):not([data-mcb-callout-src="1"]):last-child {
+      margin-bottom: 12px !important;
+    }
+    html.mcb-phycat.mcb-phycat-callout blockquote.mcb-callout[data-mcb-collapsed="1"] > :not(.mcb-callout-title) {
+      display: none !important;
+    }
+    [data-mcb-callout-src="1"] { display: none !important; }
+
+    /* Callout 15 种语义配色（Light & Dark 对齐 Phycat） */
+    html.mcb-phycat blockquote.mcb-callout[data-mcb-callout="note"]      { --co-accent:#6c5ce7; --co-bg:rgba(48,107,214,.09);  --co-hover:rgba(108,92,231,.14); --co-border:rgba(108,92,231,.26); --co-wm:"📝"; }
+    html.mcb-phycat blockquote.mcb-callout[data-mcb-callout="abstract"]  { --co-accent:#00a8a8; --co-bg:rgba(129,236,236,.18); --co-hover:rgba(129,236,236,.26);--co-border:rgba(0,180,180,.28);  --co-wm:"📋"; }
+    html.mcb-phycat blockquote.mcb-callout[data-mcb-callout="info"]      { --co-accent:#0984e3; --co-bg:rgba(48,107,214,.09);  --co-hover:rgba(9,132,227,.15);  --co-border:rgba(9,132,227,.26);  --co-wm:"ℹ️"; }
+    html.mcb-phycat blockquote.mcb-callout[data-mcb-callout="todo"]      { --co-accent:#0984e3; --co-bg:rgba(9,132,227,.09);   --co-hover:rgba(9,132,227,.15);  --co-border:rgba(9,132,227,.26);  --co-wm:"✅"; }
+    html.mcb-phycat blockquote.mcb-callout[data-mcb-callout="tip"]       { --co-accent:#00b894; --co-bg:rgba(0,184,148,.10);   --co-hover:rgba(0,184,148,.16);  --co-border:rgba(0,184,148,.28);  --co-wm:"💡"; }
+    html.mcb-phycat blockquote.mcb-callout[data-mcb-callout="important"] { --co-accent:#e84393; --co-bg:rgba(255,118,117,.11); --co-hover:rgba(255,118,117,.18);--co-border:rgba(232,67,147,.28); --co-wm:"📌"; }
+    html.mcb-phycat blockquote.mcb-callout[data-mcb-callout="success"]   { --co-accent:#00a87e; --co-bg:rgba(85,239,196,.14);  --co-hover:rgba(85,239,196,.22); --co-border:rgba(0,184,148,.30);  --co-wm:"🎉"; }
+    html.mcb-phycat blockquote.mcb-callout[data-mcb-callout="question"]  { --co-accent:#d9820b; --co-bg:rgba(253,203,110,.15); --co-hover:rgba(253,203,110,.23);--co-border:rgba(243,156,18,.30); --co-wm:"❓"; }
+    html.mcb-phycat blockquote.mcb-callout[data-mcb-callout="warning"]   { --co-accent:#e17055; --co-bg:rgba(253,203,110,.16); --co-hover:rgba(253,203,110,.24);--co-border:rgba(225,112,85,.32); --co-wm:"⚠️"; }
+    html.mcb-phycat blockquote.mcb-callout[data-mcb-callout="caution"]   { --co-accent:#d63031; --co-bg:rgba(214,48,49,.09);   --co-hover:rgba(214,48,49,.14);  --co-border:rgba(214,48,49,.28);  --co-wm:"🔥"; }
+    html.mcb-phycat blockquote.mcb-callout[data-mcb-callout="failure"]   { --co-accent:#c0392b; --co-bg:rgba(214,48,49,.08);   --co-hover:rgba(214,48,49,.13);  --co-border:rgba(192,57,43,.28);  --co-wm:"❌"; }
+    html.mcb-phycat blockquote.mcb-callout[data-mcb-callout="danger"]    { --co-accent:#d63031; --co-bg:rgba(214,48,49,.12);   --co-hover:rgba(214,48,49,.18);  --co-border:rgba(214,48,49,.36);  --co-wm:"⚡"; }
+    html.mcb-phycat blockquote.mcb-callout[data-mcb-callout="bug"]       { --co-accent:#d63031; --co-bg:rgba(214,48,49,.10);   --co-hover:rgba(214,48,49,.15);  --co-border:rgba(214,48,49,.32);  --co-wm:"🐛"; }
+    html.mcb-phycat blockquote.mcb-callout[data-mcb-callout="example"]   { --co-accent:#6c5ce7; --co-bg:rgba(162,155,254,.14); --co-hover:rgba(162,155,254,.22);--co-border:rgba(108,92,231,.30); --co-wm:"🧩"; }
+    html.mcb-phycat blockquote.mcb-callout[data-mcb-callout="quote"]     { --co-accent:#636e72; --co-bg:rgba(178,190,195,.15); --co-hover:rgba(178,190,195,.23);--co-border:rgba(99,110,114,.28); --co-wm:"💬"; }
+
+    html.mcb-dark.mcb-phycat blockquote.mcb-callout[data-mcb-callout="note"]      { --co-accent:#bd93f9; --co-bg:rgba(189,147,249,.11); --co-hover:rgba(189,147,249,.17); --co-border:rgba(189,147,249,.32); }
+    html.mcb-dark.mcb-phycat blockquote.mcb-callout[data-mcb-callout="abstract"]  { --co-accent:#81ecec; --co-bg:rgba(129,236,236,.10); --co-hover:rgba(129,236,236,.16); --co-border:rgba(129,236,236,.30); }
+    html.mcb-dark.mcb-phycat blockquote.mcb-callout[data-mcb-callout="info"]      { --co-accent:#74c0fc; --co-bg:rgba(116,192,252,.11); --co-hover:rgba(116,192,252,.17); --co-border:rgba(116,192,252,.32); }
+    html.mcb-dark.mcb-phycat blockquote.mcb-callout[data-mcb-callout="todo"]      { --co-accent:#50fa7b; --co-bg:rgba(80,250,123,.10);  --co-hover:rgba(80,250,123,.16);  --co-border:rgba(80,250,123,.30); }
+    html.mcb-dark.mcb-phycat blockquote.mcb-callout[data-mcb-callout="tip"]       { --co-accent:#55efc4; --co-bg:rgba(85,239,196,.10);  --co-hover:rgba(85,239,196,.16);  --co-border:rgba(85,239,196,.30); }
+    html.mcb-dark.mcb-phycat blockquote.mcb-callout[data-mcb-callout="important"] { --co-accent:#ff79c6; --co-bg:rgba(255,121,198,.11); --co-hover:rgba(255,121,198,.17); --co-border:rgba(255,121,198,.32); }
+    html.mcb-dark.mcb-phycat blockquote.mcb-callout[data-mcb-callout="success"]   { --co-accent:#50fa7b; --co-bg:rgba(80,250,123,.11);  --co-hover:rgba(80,250,123,.17);  --co-border:rgba(80,250,123,.32); }
+    html.mcb-dark.mcb-phycat blockquote.mcb-callout[data-mcb-callout="question"]  { --co-accent:#f1fa8c; --co-bg:rgba(241,250,140,.10); --co-hover:rgba(241,250,140,.16); --co-border:rgba(241,250,140,.30); }
+    html.mcb-dark.mcb-phycat blockquote.mcb-callout[data-mcb-callout="warning"]   { --co-accent:#ffb86c; --co-bg:rgba(255,184,108,.11); --co-hover:rgba(255,184,108,.17); --co-border:rgba(255,184,108,.32); }
+    html.mcb-dark.mcb-phycat blockquote.mcb-callout[data-mcb-callout="caution"]   { --co-accent:#ff6b6b; --co-bg:rgba(255,85,85,.12);   --co-hover:rgba(255,85,85,.18);   --co-border:rgba(255,85,85,.36); }
+    html.mcb-dark.mcb-phycat blockquote.mcb-callout[data-mcb-callout="failure"]   { --co-accent:#ff6b6b; --co-bg:rgba(179,57,57,.15);   --co-hover:rgba(179,57,57,.22);   --co-border:rgba(255,85,85,.34); }
+    html.mcb-dark.mcb-phycat blockquote.mcb-callout[data-mcb-callout="danger"]    { --co-accent:#ff5555; --co-bg:rgba(255,85,85,.14);   --co-hover:rgba(255,85,85,.21);   --co-border:rgba(255,85,85,.42); }
+    html.mcb-dark.mcb-phycat blockquote.mcb-callout[data-mcb-callout="bug"]       { --co-accent:#ff5555; --co-bg:rgba(255,85,85,.12);   --co-hover:rgba(255,85,85,.19);   --co-border:rgba(255,85,85,.38); }
+    html.mcb-dark.mcb-phycat blockquote.mcb-callout[data-mcb-callout="example"]   { --co-accent:#bd93f9; --co-bg:rgba(189,147,249,.12); --co-hover:rgba(189,147,249,.18); --co-border:rgba(189,147,249,.32); }
+    html.mcb-dark.mcb-phycat blockquote.mcb-callout[data-mcb-callout="quote"]     { --co-accent:#b2bec3; --co-bg:rgba(223,230,233,.08); --co-hover:rgba(223,230,233,.13); --co-border:rgba(223,230,233,.24); }
+
     /* 脚本 UI */
     #mcb-root {
       --mcb-fg: #1f2328; --mcb-muted: #7c8490; --mcb-line: #c9ced6;
@@ -492,7 +876,7 @@
 
     #mcb-settings {
       position: fixed; right: 18px; bottom: 164px; z-index: 2147483001;
-      width: 306px; max-height: min(74vh, 620px); display: flex; flex-direction: column; overflow: hidden;
+      width: 320px; max-height: min(74vh, 640px); display: flex; flex-direction: column; overflow: hidden;
       border-radius: 18px; background: var(--mcb-panel); border: 1px solid var(--mcb-border);
       box-shadow: 0 18px 50px rgba(15,20,35,.22), 0 3px 12px rgba(15,20,35,.10), inset 0 1px 0 rgba(255,255,255,.42);
       backdrop-filter: blur(22px) saturate(1.6); -webkit-backdrop-filter: blur(22px) saturate(1.6);
@@ -507,9 +891,41 @@
     #mcb-close { appearance: none; border: 0; background: transparent; color: var(--mcb-muted); width: 24px; height: 24px; border-radius: 7px; cursor: pointer; font-size: 16px; line-height: 1; }
     #mcb-close:hover { background: var(--mcb-hover); color: var(--mcb-fg); }
 
-    .mcb-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 10px 15px 4px; padding: 3px; border-radius: 11px; background: var(--mcb-input-bg); border: 1px solid var(--mcb-border); flex: 0 0 auto; }
-    .mcb-tab { appearance: none; border: 0; background: transparent; color: var(--mcb-muted); padding: 5px 6px; border-radius: 8px; font-size: 12px; font-weight: 550; cursor: pointer; transition: background .15s ease, color .15s ease; }
+    .mcb-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 10px 15px 4px; padding: 3px; border-radius: 11px; background: var(--mcb-input-bg); border: 1px solid var(--mcb-border); flex: 0 0 auto; }
+    .mcb-tab { appearance: none; border: 0; background: transparent; color: var(--mcb-muted); padding: 5px 4px; border-radius: 8px; font-size: 12px; font-weight: 550; cursor: pointer; transition: background .15s ease, color .15s ease; }
     .mcb-tab.mcb-tab-active { background: var(--mcb-panel); color: var(--mcb-fg); box-shadow: 0 1px 4px rgba(15,20,35,.12); }
+
+    /* Phycat 面板控件 */
+    .mcb-phy-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 2px; }
+    .mcb-phy-chip {
+      appearance: none; display: flex; align-items: center; gap: 6px; padding: 6px 8px;
+      border-radius: 9px; border: 1.5px solid var(--mcb-border); background: var(--mcb-input-bg);
+      color: var(--mcb-fg); font-size: 11.5px; font-weight: 550; cursor: pointer;
+      transition: border-color .15s ease, transform .14s ease;
+    }
+    .mcb-phy-chip:hover { transform: translateY(-1px); }
+    .mcb-phy-chip.mcb-phy-on { border-color: var(--phycat-primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--phycat-primary) 24%, transparent); }
+    .mcb-phy-dot { width: 13px; height: 13px; border-radius: 999px; flex: 0 0 auto; }
+    .mcb-phy-preview {
+      border: 1px solid var(--mcb-border); border-radius: 12px; background: var(--mcb-input-bg);
+      padding: 10px 11px; margin: 4px 0 10px; font-size: 12px; line-height: 1.65;
+    }
+    .mcb-phy-pv-h2 {
+      display: inline-block; padding: 2px 10px; border-radius: 7px; font-size: 12px; font-weight: 700;
+      color: #fff; background-image: var(--phycat-grad); margin-bottom: 6px;
+    }
+    .mcb-phy-pv-line { color: var(--mcb-fg); margin: 2px 0 7px; }
+    .mcb-phy-pv-bold { color: var(--phycat-bold); font-weight: 700; }
+    .mcb-phy-pv-mark {
+      padding: 0 3px; border-radius: 4px;
+      background-image: linear-gradient(to top, color-mix(in srgb, var(--phycat-primary) 46%, transparent) 44%, transparent 44%);
+    }
+    .mcb-phy-pv-em { color: var(--phycat-secondary); font-style: italic; text-decoration: underline wavy color-mix(in srgb, var(--phycat-secondary) 55%, transparent); text-underline-offset: 3px; }
+    .mcb-phy-pv-co {
+      border-radius: 8px; padding: 5px 9px; font-size: 11.5px;
+      background: rgba(0,184,148,.11); border: 1px solid rgba(0,184,148,.28); border-left: 3px solid #00b894;
+    }
+    .mcb-phy-pv-co b { color: #00b894; }
 
     /* 背景面板控件 */
     .mcb-bg-preview {
@@ -834,6 +1250,249 @@
 
   let updateBgStatusUI = null;
 
+  /* ---------------- Phycat 主题色与 Callout / ==高亮== 增强 ---------------- */
+  function applyPhycatTheme() {
+    const doc = document.documentElement;
+    const on = !!cfg.phycat;
+    doc.classList.toggle('mcb-phycat', on);
+    doc.classList.toggle('mcb-phycat-callout', on && !!cfg.phycatCallout);
+    doc.classList.toggle('mcb-phycat-mark-on', on && !!cfg.phycatMark);
+    doc.classList.toggle('mcb-phycat-heading', on && !!cfg.phycatHeading);
+    doc.classList.toggle('mcb-phycat-wm', on && !!cfg.phycatWatermark);
+    const theme = PHYCAT_THEMES.find((t) => t.id === cfg.phycatTheme) || PHYCAT_THEMES[0];
+    const pal = doc.classList.contains('mcb-dark') ? theme.dark : theme.light;
+    doc.style.setProperty('--phycat-primary', pal.primary);
+    doc.style.setProperty('--phycat-secondary', pal.secondary);
+    doc.style.setProperty('--phycat-bold', pal.bold);
+    doc.style.setProperty('--phycat-grad', pal.grad);
+    doc.style.setProperty('--phycat-hl', pal.primary);
+  }
+
+  const CALLOUT_HEAD_RE = /^\s*\[!([a-zA-Z0-9_-]+)\]([+-])?(?:[ \t]+([^\n]*))?/;
+  const MARK_SKIP_SEL = 'pre, code, kbd, samp, .katex, .MathJax, mjx-container, svg, textarea, input, select, option, button, script, style, mark, #mcb-root, [data-mcb-callout-src="1"], [data-mcb-mark-delim="1"]';
+  const HIGHLIGHT_RE = /==(?=\S)([^=\n]+?(?<=\S))==/g;
+
+  function revertCallouts() {
+    for (const bq of $$('blockquote.mcb-callout')) {
+      bq.classList.remove('mcb-callout');
+      bq.removeAttribute('data-mcb-callout');
+      bq.removeAttribute('data-mcb-collapsed');
+      bq.querySelector(':scope > .mcb-callout-title')?.remove();
+      for (const el of $$('[data-mcb-callout-src="1"]', bq)) {
+        if (el.tagName === 'SPAN' && el.dataset.mcbCalloutWrap === '1') {
+          el.replaceWith(...el.childNodes);
+        } else {
+          el.removeAttribute('data-mcb-callout-src');
+        }
+      }
+      bq.normalize();
+    }
+  }
+
+  function enhanceCallouts() {
+    if (!cfg.phycat || !cfg.phycatCallout) { revertCallouts(); return; }
+    for (const bq of $$('#hatch-chat-scroll [data-message-item] blockquote')) {
+      if (bq.classList.contains('mcb-callout') || bq.closest('#mcb-root')) continue;
+      const firstEl = bq.firstElementChild;
+      if (!firstEl || !/^(P|DIV)$/.test(firstEl.tagName)) continue;
+
+      // 找到首段第一个非空子节点（支持纯文本或文本+内联格式）
+      let firstTextNode = null;
+      for (const n of firstEl.childNodes) {
+        if (n.nodeType === Node.TEXT_NODE && n.nodeValue.trim()) { firstTextNode = n; break; }
+        if (n.nodeType === Node.ELEMENT_NODE) break;
+      }
+      if (!firstTextNode) continue;
+
+      const rawStr = firstTextNode.nodeValue;
+      const m = rawStr.match(CALLOUT_HEAD_RE);
+      if (!m) continue;
+
+      const rawType = m[1];
+      const foldFlag = m[2] || '';
+      const canonical = resolveCalloutType(rawType);
+      const meta = CALLOUT_META[canonical] || CALLOUT_META.note;
+
+      // 构造标题内容（支持标题行内含 **加粗** / `code` 等内联节点，直到 <br> 或换行符）
+      const titleFrag = document.createDocumentFragment();
+      const nlIdx = rawStr.indexOf('\n');
+      let hasInlineBodyAfter = false;
+
+      if (nlIdx !== -1) {
+        // 首文本节点内含 \n：第一行是标题，其余留在段落中作为正文
+        const firstLine = rawStr.slice(0, nlIdx);
+        const titleTxt = firstLine.replace(CALLOUT_HEAD_RE, (_, _t, _f, t) => t || '').trim();
+        if (titleTxt) titleFrag.appendChild(document.createTextNode(titleTxt));
+        const restNode = firstTextNode.splitText(nlIdx + 1);
+        const hiddenWrap = document.createElement('span');
+        hiddenWrap.dataset.mcbCalloutSrc = '1';
+        hiddenWrap.dataset.mcbCalloutWrap = '1';
+        firstEl.insertBefore(hiddenWrap, firstTextNode);
+        hiddenWrap.appendChild(firstTextNode);
+        hasInlineBodyAfter = Boolean(restNode.nodeValue.trim() || restNode.nextSibling);
+      } else {
+        // 检查同段落里是否存在 <br> 分隔标题与正文
+        const nodesBeforeBr = [];
+        let brNode = null;
+        for (const child of [...firstEl.childNodes]) {
+          if (child.nodeType === Node.ELEMENT_NODE && child.tagName === 'BR') { brNode = child; break; }
+          nodesBeforeBr.push(child);
+        }
+        for (const child of nodesBeforeBr) {
+          if (child === firstTextNode) {
+            const cleaned = child.nodeValue.replace(/^\s*\[![a-zA-Z0-9_-]+\][+-]?[ \t]*/, '');
+            if (cleaned) titleFrag.appendChild(document.createTextNode(cleaned));
+          } else {
+            titleFrag.appendChild(child.cloneNode(true));
+          }
+        }
+        if (brNode) {
+          hasInlineBodyAfter = true;
+          for (const child of nodesBeforeBr) {
+            if (child.nodeType === Node.TEXT_NODE) {
+              const wrap = document.createElement('span');
+              wrap.dataset.mcbCalloutSrc = '1';
+              wrap.dataset.mcbCalloutWrap = '1';
+              firstEl.insertBefore(wrap, child);
+              wrap.appendChild(child);
+            } else if (child.nodeType === Node.ELEMENT_NODE) {
+              child.dataset.mcbCalloutSrc = '1';
+            }
+          }
+          brNode.dataset.mcbCalloutSrc = '1';
+        } else {
+          // 整段都是标题行：直接隐藏该段落（不删节点，保 React 安全）
+          firstEl.dataset.mcbCalloutSrc = '1';
+        }
+      }
+
+      if (!titleFrag.textContent.trim()) {
+        const fallbackTitle = CALLOUT_META[rawType.toLowerCase()]
+          ? meta.label
+          : rawType.charAt(0).toUpperCase() + rawType.slice(1);
+        titleFrag.appendChild(document.createTextNode(fallbackTitle));
+      }
+
+      const titleBar = document.createElement('div');
+      titleBar.className = 'mcb-callout-title';
+      titleBar.setAttribute('role', 'button');
+      titleBar.tabIndex = 0;
+      titleBar.title = '点击折叠 / 展开';
+      titleBar.innerHTML = `<span class="mcb-callout-icon" aria-hidden="true">${meta.icon}</span><span class="mcb-callout-title-text"></span><span class="mcb-callout-fold" aria-hidden="true">▾</span>`;
+      titleBar.querySelector('.mcb-callout-title-text').appendChild(titleFrag);
+
+      const toggleFold = () => {
+        const collapsed = bq.dataset.mcbCollapsed === '1';
+        bq.dataset.mcbCollapsed = collapsed ? '0' : '1';
+        titleBar.setAttribute('aria-expanded', collapsed ? 'true' : 'false');
+      };
+      titleBar.addEventListener('click', (e) => {
+        if (e.target.closest('a, button')) return;
+        toggleFold();
+      });
+      titleBar.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleFold(); }
+      });
+
+      bq.classList.add('mcb-callout');
+      bq.dataset.mcbCallout = canonical;
+      if (foldFlag === '-') {
+        bq.dataset.mcbCollapsed = '1';
+        titleBar.setAttribute('aria-expanded', 'false');
+      } else {
+        bq.dataset.mcbCollapsed = '0';
+        titleBar.setAttribute('aria-expanded', 'true');
+      }
+      bq.prepend(titleBar);
+      void hasInlineBodyAfter;
+    }
+  }
+
+  function revertHighlights() {
+    for (const m of $$('mark.mcb-phycat-mark[data-mcb-gen="1"]')) {
+      const parent = m.parentNode;
+      if (!parent) continue;
+      m.replaceWith(document.createTextNode(`==${m.textContent}==`));
+      parent.normalize();
+    }
+    for (const d of $$('[data-mcb-mark-delim="1"]')) {
+      const parent = d.parentNode;
+      if (!parent) continue;
+      d.replaceWith(document.createTextNode(d.textContent));
+      parent.normalize();
+    }
+    for (const el of $$('[data-mcb-mark-inline="1"]')) {
+      el.classList.remove('mcb-phycat-mark');
+      el.removeAttribute('data-mcb-mark-inline');
+    }
+  }
+
+  function enhanceHighlights() {
+    if (!cfg.phycat || !cfg.phycatMark) { revertHighlights(); return; }
+    const msgs = $$('#hatch-chat-scroll [data-message-item]');
+    for (const msg of msgs) {
+      if (msg.closest('#mcb-root')) continue;
+      // 1) 处理跨内联元素的 ==**加粗高亮**== / ==*斜体高亮*==
+      for (const el of $$('strong, em, b, i', msg)) {
+        if (el.dataset.mcbMarkInline === '1' || el.closest(MARK_SKIP_SEL)) continue;
+        const prev = el.previousSibling, next = el.nextSibling;
+        if (prev?.nodeType === Node.TEXT_NODE && next?.nodeType === Node.TEXT_NODE &&
+            /(?:^|[^=])==$/.test(prev.nodeValue) && /^==(?:$|[^=])/.test(next.nodeValue)) {
+          const prevDelim = prev.splitText(prev.nodeValue.length - 2);
+          const wrapL = document.createElement('span');
+          wrapL.dataset.mcbMarkDelim = '1';
+          prev.parentNode.insertBefore(wrapL, prevDelim);
+          wrapL.appendChild(prevDelim);
+
+          next.splitText(2);
+          const wrapR = document.createElement('span');
+          wrapR.dataset.mcbMarkDelim = '1';
+          next.parentNode.insertBefore(wrapR, next);
+          wrapR.appendChild(next);
+
+          el.classList.add('mcb-phycat-mark');
+          el.dataset.mcbMarkInline = '1';
+        }
+      }
+
+      // 2) 处理纯文本节点内的 ==高亮文字==（安全排除代码/数学公式/等号比较）
+      const walker = document.createTreeWalker(msg, NodeFilter.SHOW_TEXT, {
+        acceptNode(node) {
+          if (!node.nodeValue || !node.nodeValue.includes('==')) return NodeFilter.FILTER_REJECT;
+          const p = node.parentElement;
+          if (!p || p.closest(MARK_SKIP_SEL)) return NodeFilter.FILTER_REJECT;
+          return NodeFilter.FILTER_ACCEPT;
+        },
+      });
+      const textNodes = [];
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) textNodes.push(n);
+      for (const node of textNodes) {
+        const text = node.nodeValue;
+        HIGHLIGHT_RE.lastIndex = 0;
+        if (!HIGHLIGHT_RE.test(text)) continue;
+        HIGHLIGHT_RE.lastIndex = 0;
+        const frag = document.createDocumentFragment();
+        let last = 0, match;
+        while ((match = HIGHLIGHT_RE.exec(text))) {
+          if (match.index > last) frag.appendChild(document.createTextNode(text.slice(last, match.index)));
+          const mark = document.createElement('mark');
+          mark.className = 'mcb-phycat-mark';
+          mark.dataset.mcbGen = '1';
+          mark.textContent = match[1];
+          frag.appendChild(mark);
+          last = match.index + match[0].length;
+        }
+        if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+        node.parentNode?.replaceChild(frag, node);
+      }
+    }
+  }
+
+  function enhancePhycatContent() {
+    enhanceCallouts();
+    enhanceHighlights();
+  }
+
   function syncWebFonts() {
     const urls = new Set();
     if (cfg.loadWebFont) {
@@ -883,7 +1542,9 @@
     hasLS ? doc.style.setProperty('--mcb-letter-spacing', `${cfg.letterSpacing}em`) : doc.style.removeProperty('--mcb-letter-spacing');
 
     syncWebFonts();
+    applyPhycatTheme();
     applyBackground();
+    enhancePhycatContent();
   }
   // 首次开启自定义背景前先采样页面原生背景亮度，避免透明化后丢判
   let cachedNativeDark = null;
@@ -1078,7 +1739,7 @@
       <div id="mcb-ticks"></div>
     </nav>
 
-    <button id="mcb-fab" type="button" title="Muse 美化设置（Alt+W 宽度 · Alt+T 目录 · Alt+F 字体 · Alt+B 背景）" aria-label="Muse 美化设置">
+    <button id="mcb-fab" type="button" title="Muse 美化设置（Alt+W 宽度 · Alt+T 目录 · Alt+F 字体 · Alt+B 背景 · Alt+P Phycat）" aria-label="Muse 美化设置">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
         <path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.4" fill="currentColor" stroke="none"/><circle cx="9" cy="17" r="2.4" fill="currentColor" stroke="none"/>
       </svg><span id="mcb-fab-label"></span>
@@ -1086,13 +1747,14 @@
 
     <div id="mcb-settings" hidden>
       <div class="mcb-head">
-        <div class="mcb-head-title"><strong>Muse 美化</strong><span>v0.10</span></div>
+        <div class="mcb-head-title"><strong>Muse 美化</strong><span>v0.11</span></div>
         <button id="mcb-close" type="button" aria-label="关闭设置">×</button>
       </div>
       <div class="mcb-tabs" role="tablist">
         <button class="mcb-tab mcb-tab-active" data-tab="layout" type="button" role="tab">布局</button>
         <button class="mcb-tab" data-tab="font" type="button" role="tab">字体</button>
         <button class="mcb-tab" data-tab="bg" type="button" role="tab">背景</button>
+        <button class="mcb-tab" data-tab="phycat" type="button" role="tab">Phycat</button>
       </div>
       <div class="mcb-body">
         <div class="mcb-pane" data-pane="layout">
@@ -1110,7 +1772,7 @@
             <button class="mcb-btn" id="mcb-diag" type="button">复制诊断信息</button>
             <button class="mcb-btn" id="mcb-reset" type="button">全部恢复默认</button>
           </div>
-          <div class="mcb-hint"><kbd>Alt</kbd>+<kbd>W</kbd> 宽度 · <kbd>Alt</kbd>+<kbd>T</kbd> 目录 · <kbd>Alt</kbd>+<kbd>F</kbd> 字体 · <kbd>Alt</kbd>+<kbd>B</kbd> 背景</div>
+          <div class="mcb-hint"><kbd>Alt</kbd>+<kbd>W</kbd> 宽度 · <kbd>Alt</kbd>+<kbd>T</kbd> 目录 · <kbd>Alt</kbd>+<kbd>F</kbd> 字体 · <kbd>Alt</kbd>+<kbd>B</kbd> 背景 · <kbd>Alt</kbd>+<kbd>P</kbd> Phycat</div>
         </div>
 
         <div class="mcb-pane" data-pane="font" hidden>
@@ -1258,6 +1920,31 @@
           </div>
           <div class="mcb-hint">本地图片存于浏览器 IndexedDB，不占 localStorage 配额；推荐调高遮罩或开启毛玻璃保证阅读清晰。</div>
         </div>
+
+        <div class="mcb-pane" data-pane="phycat" hidden>
+          <div class="mcb-phy-preview" aria-label="Phycat 渲染效果预览">
+            <div class="mcb-phy-pv-h2">Phycat 二级胶囊标题</div>
+            <div class="mcb-phy-pv-line">支持 <span class="mcb-phy-pv-bold">强调色加粗</span>、<span class="mcb-phy-pv-mark">==荧光高亮==</span> 与 <span class="mcb-phy-pv-em">波浪斜体</span></div>
+            <div class="mcb-phy-pv-co"><b>💡 Tip 提示框</b>：自动解析 &gt; [!type] 与 +/- 折叠</div>
+          </div>
+          <div class="mcb-row"><label for="mcb-phy-toggle">启用 Phycat Markdown 风格</label><input id="mcb-phy-toggle" type="checkbox"></div>
+          <div id="mcb-phy-controls">
+            <div class="mcb-col">
+              <label>主题配色方案</label>
+              <div class="mcb-phy-grid" id="mcb-phy-themes">
+                ${PHYCAT_THEMES.map((t) => `<button class="mcb-phy-chip" type="button" data-phy-theme="${t.id}"><span class="mcb-phy-dot" style="background:${t.light.grad}"></span><span>${t.label}</span></button>`).join('')}
+              </div>
+            </div>
+            <div class="mcb-row"><label for="mcb-phy-callout">解析 Callout 提示框（&gt; [!type]）</label><input id="mcb-phy-callout" type="checkbox"></div>
+            <div class="mcb-row"><label for="mcb-phy-mark">强调色加粗与 ==高亮== 解析</label><input id="mcb-phy-mark" type="checkbox"></div>
+            <div class="mcb-row"><label for="mcb-phy-heading">胶囊标题与菱形分割线装饰</label><input id="mcb-phy-heading" type="checkbox"></div>
+            <div class="mcb-row"><label for="mcb-phy-wm">Callout 角落水印图标</label><input id="mcb-phy-wm" type="checkbox"></div>
+          </div>
+          <div class="mcb-row" style="margin-top:11px;">
+            <button class="mcb-btn" id="mcb-phy-reset" type="button" style="width:100%;">重置 Phycat 设置</button>
+          </div>
+          <div class="mcb-hint">参考 obsidian-theme-phycat / typora-theme-phycat；支持 note / tip / warning / important / caution / danger / bug / success / question / abstract / example / quote / info / todo / failure 及折叠语法。</div>
+        </div>
       </div>
     </div>`;
   document.body.appendChild(root);
@@ -1392,9 +2079,12 @@
     const prev = doc.classList.contains('mcb-dark');
     root.classList.toggle('mcb-dark', dark);
     doc.classList.toggle('mcb-dark', dark);
-    if (prev !== dark && cfg.bgMode !== 'off') {
-      bgScrimEl.style.backgroundColor = resolveScrimColor();
-      updateBgPreview?.();
+    if (prev !== dark) {
+      applyPhycatTheme();
+      if (cfg.bgMode !== 'off') {
+        bgScrimEl.style.backgroundColor = resolveScrimColor();
+        updateBgPreview?.();
+      }
     }
   }
 
@@ -1413,7 +2103,7 @@
     const scrollEl = findScrollContainer(), logEl = findMessageLog();
     const bgRect = bgLayer.getBoundingClientRect();
     return {
-      version: '0.10.0', url: location.href, viewport: { w: innerWidth, h: innerHeight }, cfg,
+      version: '0.11.0', url: location.href, viewport: { w: innerWidth, h: innerHeight }, cfg: { ...cfg },
       resolvedFonts: {
         body: resolveBodyFont() || '(default)', mono: resolveMonoFont() || '(default)',
         loadedLinks: $$('link[data-mcb-font-link]', document.head).map((l) => l.href),
@@ -1426,6 +2116,12 @@
         clearedContainers: $$('[data-mcb-bg-clear]').length,
         glassCards: $$('[data-mcb-bg-card]').length,
         layerRect: { left: Math.round(bgRect.left), w: Math.round(bgRect.width), h: Math.round(bgRect.height) },
+      },
+      phycat: {
+        enabled: cfg.phycat, theme: cfg.phycatTheme,
+        callout: cfg.phycatCallout, mark: cfg.phycatMark, heading: cfg.phycatHeading, watermark: cfg.phycatWatermark,
+        calloutsEnhanced: $$('blockquote.mcb-callout').length,
+        marksEnhanced: $$('.mcb-phycat-mark').length,
       },
       composer: describe(findComposer()), scrollContainer: describe(scrollEl),
       chatColumns: $$('[data-hatch-chat-column]').length, timelineVisible: !timelineEl.hidden,
@@ -1466,6 +2162,13 @@
     bgBlurRange: $('#mcb-bg-blur-range', root),
     bgBlurVal: $('#mcb-bg-blur-val', root),
     bgGlass: $('#mcb-bg-glass-toggle', root),
+    // Phycat 控件
+    phyToggle: $('#mcb-phy-toggle', root),
+    phyControls: $('#mcb-phy-controls', root),
+    phyCallout: $('#mcb-phy-callout', root),
+    phyMark: $('#mcb-phy-mark', root),
+    phyHeading: $('#mcb-phy-heading', root),
+    phyWm: $('#mcb-phy-wm', root),
   };
 
   const switchTab = (name) => {
@@ -1566,6 +2269,14 @@
     el.bgBlurRange.value = String(clamp(Number(cfg.bgBlur) || 0, 0, 24));
     el.bgBlurVal.textContent = `${clamp(Number(cfg.bgBlur) || 0, 0, 24)}px`;
     el.bgGlass.checked = !!cfg.bgGlass;
+    // 同步 Phycat 面板
+    el.phyToggle.checked = !!cfg.phycat;
+    el.phyControls.hidden = !cfg.phycat;
+    $$('#mcb-phy-themes .mcb-phy-chip', root).forEach((c) => c.classList.toggle('mcb-phy-on', c.dataset.phyTheme === cfg.phycatTheme));
+    el.phyCallout.checked = !!cfg.phycatCallout;
+    el.phyMark.checked = !!cfg.phycatMark;
+    el.phyHeading.checked = !!cfg.phycatHeading;
+    el.phyWm.checked = !!cfg.phycatWatermark;
     updateBgStatusUI();
     updateBgPreview();
     updatePreview();
@@ -1704,6 +2415,26 @@
     commit();
   });
 
+  // Phycat 面板交互
+  el.phyToggle.addEventListener('change', () => { cfg.phycat = el.phyToggle.checked; commit(); });
+  $$('#mcb-phy-themes .mcb-phy-chip', root).forEach((c) => c.addEventListener('click', () => {
+    cfg.phycat = true;
+    cfg.phycatTheme = c.dataset.phyTheme;
+    commit();
+  }));
+  el.phyCallout.addEventListener('change', () => { cfg.phycatCallout = el.phyCallout.checked; commit(); });
+  el.phyMark.addEventListener('change', () => { cfg.phycatMark = el.phyMark.checked; commit(); });
+  el.phyHeading.addEventListener('change', () => { cfg.phycatHeading = el.phyHeading.checked; commit(); });
+  el.phyWm.addEventListener('change', () => { cfg.phycatWatermark = el.phyWm.checked; commit(); });
+  $('#mcb-phy-reset', root).addEventListener('click', () => {
+    Object.assign(cfg, {
+      phycat: DEFAULTS.phycat, phycatTheme: DEFAULTS.phycatTheme,
+      phycatCallout: DEFAULTS.phycatCallout, phycatMark: DEFAULTS.phycatMark,
+      phycatHeading: DEFAULTS.phycatHeading, phycatWatermark: DEFAULTS.phycatWatermark,
+    });
+    commit();
+  });
+
   $('#mcb-fab', root).addEventListener('click', () => { settingsEl.hidden = !settingsEl.hidden; if (!settingsEl.hidden) syncSettingsUI(); });
   $('#mcb-close', root).addEventListener('click', () => { settingsEl.hidden = true; });
   document.addEventListener('click', (e) => { if (!settingsEl.hidden && !root.contains(e.target)) settingsEl.hidden = true; });
@@ -1746,8 +2477,14 @@
       if (!settingsEl.hidden && $('.mcb-tab[data-tab="bg"]', root).classList.contains('mcb-tab-active')) settingsEl.hidden = true;
       else openSettings('bg');
     }
+    if (e.code === 'KeyP') {
+      e.preventDefault();
+      if (!settingsEl.hidden && $('.mcb-tab[data-tab="phycat"]', root).classList.contains('mcb-tab-active')) settingsEl.hidden = true;
+      else openSettings('phycat');
+    }
   });
   if (typeof GM_registerMenuCommand === 'function') {
+    GM_registerMenuCommand('Phycat Markdown 风格 (Alt+P)', () => openSettings('phycat'));
     GM_registerMenuCommand('自定义字体设置 (Alt+F)', () => openSettings('font'));
     GM_registerMenuCommand('自定义背景设置 (Alt+B)', () => openSettings('bg'));
     GM_registerMenuCommand('切换聊天宽度 (Alt+W)', cycleWidth);
@@ -1799,7 +2536,7 @@
   }, { passive: true });
 
   /* ---------------- 生命周期 ---------------- */
-  function refresh() { syncTheme(); discoverAndWiden(); markBgContainers(); markActionBars(); renderTimeline(); }
+  function refresh() { syncTheme(); discoverAndWiden(); markBgContainers(); enhancePhycatContent(); markActionBars(); renderTimeline(); }
   const refreshDebounced = debounce(refresh, 750);
   const refreshFast = debounce(refresh, 240);
 
