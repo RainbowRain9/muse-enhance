@@ -1,129 +1,33 @@
-/* 复用 Muse 的操作行或使用独立顶栏，保留站点的语法配色。 */
-.mcb-code-bar,
-[data-mcb-code-toolbar],
-pre[data-mcb-code] {
-  --mcb-code-edge: rgba(15, 23, 42, .12);
-  --mcb-code-head: #f1f3f6;
-  --mcb-code-surface: #f8f9fb;
-  --mcb-code-ink: #475569;
-  --mcb-code-hover: rgba(15, 23, 42, .075);
-  --mcb-code-active: #1d4ed8;
-  --mcb-code-success: #047857;
-  --mcb-code-error: #b91c1c;
-  box-sizing: border-box;
-  min-width: 0;
-  max-width: 100%;
+.mcb-code-bar, [data-mcb-code-toolbar], pre[data-mcb-code] {
+  --mcb-code-edge: rgba(15,23,42,.12); --mcb-code-head: #f1f3f6; --mcb-code-surface: #f8f9fb; --mcb-code-ink: #475569;
+  --mcb-code-hover: rgba(15,23,42,.075); --mcb-code-active: #1d4ed8; --mcb-code-success: #047857; --mcb-code-error: #b91c1c;
+  box-sizing: border-box; min-width: 0; max-width: 100%;
 }
-html.mcb-dark :is(.mcb-code-bar, [data-mcb-code-toolbar], pre[data-mcb-code]) {
-  --mcb-code-edge: rgba(255, 255, 255, .13);
-  --mcb-code-head: #252933;
-  --mcb-code-surface: #1a1d24;
-  --mcb-code-ink: #c0c8d4;
-  --mcb-code-hover: rgba(255, 255, 255, .09);
-  --mcb-code-active: #93c5fd;
-  --mcb-code-success: #6ee7b7;
-  --mcb-code-error: #fca5a5;
+html.mcb-dark :is(.mcb-code-bar,[data-mcb-code-toolbar],pre[data-mcb-code]) {
+  --mcb-code-edge: rgba(255,255,255,.13); --mcb-code-head: #252933; --mcb-code-surface: #1a1d24; --mcb-code-ink: #c0c8d4;
+  --mcb-code-hover: rgba(255,255,255,.09); --mcb-code-active: #93c5fd; --mcb-code-success: #6ee7b7; --mcb-code-error: #fca5a5;
 }
 .mcb-code-bar {
-  display: flex;
-  align-items: center;
-  container-type: inline-size;
-  gap: 4px;
-  margin: 12px 0 0;
-  padding: 5px 7px 5px 12px;
-  min-height: 40px;
-  border: 1px solid var(--mcb-code-edge);
-  border-radius: 12px 12px 0 0;
-  background: var(--mcb-code-head);
-  color: var(--mcb-code-ink);
-  font-weight: 500;
-  font-size: 12px;
-  line-height: 1.4;
-  font-family: var(--mcb-font-body, system-ui, sans-serif);
-  direction: ltr;
-  user-select: none;
+  display: flex; align-items: center; container-type: inline-size; gap: 4px; margin: 12px 0 0; padding: 5px 7px 5px 12px; min-height: 40px;
+  border: 1px solid var(--mcb-code-edge); border-radius: 12px 12px 0 0; background: var(--mcb-code-head); color: var(--mcb-code-ink);
+  font: 500 12px/1.4 var(--mcb-font-body, system-ui, sans-serif); direction: ltr; user-select: none;
 }
 .mcb-code-bar[data-folded="true"] { border-radius: 12px; margin-bottom: 12px; }
 .mcb-code-bar [hidden] { display: none !important; }
-
-/* 只在「原生操作行 + 代码区」的独立外壳上移除预留的高度。 */
-:is(div, figure, section):not([data-message-item], [data-message-role], [role="log"]):has(> [data-mcb-code-toolbar]:first-child + :last-child) {
-  padding-block: 0 !important;
-  row-gap: 0 !important;
-}
+:is(div,figure,section):not([data-message-item],[data-message-role],[role="log"]):has(> [data-mcb-code-toolbar]:first-child + :last-child) { padding-block: 0 !important; row-gap: 0 !important; }
 [data-mcb-code-toolbar] {
-  position: relative !important;
-  inset: auto !important;
-  width: 100% !important;
-  display: flex !important;
-  align-items: center !important;
-  flex-flow: row nowrap !important;
-  opacity: 1 !important;
-  pointer-events: auto !important;
-  gap: 4px !important;
-  padding: 5px 7px 5px 12px !important;
-  margin: 0 !important;
-  min-height: 40px;
-  height: auto !important;
-  border: 1px solid var(--mcb-code-edge);
-  border-radius: 12px 12px 0 0;
-  background: var(--mcb-code-head);
+  position: relative !important; inset: auto !important; width: 100% !important; display: flex !important; align-items: center !important;
+  flex-flow: row nowrap !important; opacity: 1 !important; pointer-events: auto !important; gap: 4px !important;
+  padding: 5px 7px 5px 12px !important; margin: 0 !important; min-height: 40px; height: auto !important;
+  border: 1px solid var(--mcb-code-edge); border-radius: 12px 12px 0 0; background: var(--mcb-code-head);
 }
-[data-mcb-code-toolbar] > .mcb-code-bar {
-  flex: 1 1 0%;
-  order: -1;
-  min-height: 28px;
-  padding: 0;
-  margin: 0;
-  border: 0;
-  background: transparent;
-}
+[data-mcb-code-toolbar] > .mcb-code-bar { flex: 1 1 0%; order: -1; min-height: 28px; padding: 0; margin: 0; border: 0; background: transparent; }
 [data-mcb-code-toolbar]:has(> .mcb-code-bar[data-folded="true"]) { border-radius: 12px; }
-[data-mcb-code-toolbar] > :not(.mcb-code-bar):is(button, [role="button"], a[download], :has(button, [role="button"], a[download])) {
-  position: relative !important;
-  inset: auto !important;
-  flex: none !important;
-  width: auto !important;
-  margin: 0 !important;
-}
-.mcb-code-dots {
-  width: 9px;
-  height: 9px;
-  flex: none;
-  margin-right: 35px;
-  border-radius: 50%;
-  background: #ff605c;
-  box-shadow: 13px 0 #ffbd44, 26px 0 #28c840;
-}
-.mcb-code-language {
-  min-width: 0;
-  padding: 2px 7px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  border-radius: 6px;
-  background: var(--mcb-code-hover);
-  font-weight: 600;
-}
+[data-mcb-code-toolbar] > :not(.mcb-code-bar):is(button,[role="button"],a[download],:has(button,[role="button"],a[download])) { position: relative !important; inset: auto !important; flex: none !important; width: auto !important; margin: 0 !important; }
+.mcb-code-dots { width: 9px; height: 9px; flex: none; margin-right: 35px; border-radius: 50%; background: #ff605c; box-shadow: 13px 0 #ffbd44, 26px 0 #28c840; }
+.mcb-code-language { min-width: 0; padding: 2px 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 6px; background: var(--mcb-code-hover); font-weight: 600; }
 .mcb-code-count { margin-inline: 4px auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.mcb-code-bar button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  flex: none;
-  min-width: 30px;
-  height: 28px;
-  appearance: none;
-  padding: 0 7px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-  transition: background-color .14s ease, color .14s ease;
-}
+.mcb-code-bar button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: none; min-width: 30px; height: 28px; appearance: none; padding: 0 7px; border: 0; border-radius: 7px; background: transparent; color: inherit; font: inherit; cursor: pointer; transition: background-color .14s, color .14s; }
 .mcb-code-bar button:hover, .mcb-code-bar button[aria-pressed="true"] { background: var(--mcb-code-hover); }
 .mcb-code-bar button[aria-pressed="true"] { color: var(--mcb-code-active); }
 .mcb-code-bar button:focus-visible { outline: 2px solid var(--mcb-code-active); outline-offset: 1px; }
@@ -135,75 +39,17 @@ html.mcb-dark :is(.mcb-code-bar, [data-mcb-code-toolbar], pre[data-mcb-code]) {
   .mcb-code-copy[data-result="ok"] svg { animation: mcb-code-check .22s ease-out; }
   @keyframes mcb-code-check { from { transform: scale(.65); opacity: .45; } to { transform: scale(1); opacity: 1; } }
 }
-@container (max-width: 365px) {
-  .mcb-code-bar .mcb-code-dots, .mcb-code-bar .mcb-code-fold span { display: none; }
-}
-@container (max-width: 235px) {
-  .mcb-code-bar .mcb-code-count { display: none; }
-  .mcb-code-bar .mcb-code-wrap { margin-left: auto; }
-  .mcb-code-bar button { padding: 0 4px; }
-}
-
+@container (max-width: 365px) { .mcb-code-bar .mcb-code-dots, .mcb-code-bar .mcb-code-fold span { display: none; } }
+@container (max-width: 235px) { .mcb-code-bar .mcb-code-count { display: none; } .mcb-code-bar .mcb-code-wrap { margin-left: auto; } .mcb-code-bar button { padding: 0 4px; } }
 pre[data-mcb-code][data-mcb-folded="true"] { display: none !important; }
-pre[data-mcb-code] {
-  position: relative;
-  margin: 0 0 12px !important;
-  padding: 13px 16px !important;
-  border: 1px solid var(--mcb-code-edge) !important;
-  border-top: 0 !important;
-  border-radius: 0 0 12px 12px !important;
-  overflow: auto !important;
-  line-height: 1.65 !important;
-  text-align: left;
-  direction: ltr;
-  tab-size: 4;
-  scrollbar-width: thin;
-}
+pre[data-mcb-code] { position: relative; margin: 0 0 12px !important; padding: 13px 16px !important; border: 1px solid var(--mcb-code-edge) !important; border-top: 0 !important; border-radius: 0 0 12px 12px !important; overflow: auto !important; line-height: 1.65 !important; text-align: left; direction: ltr; tab-size: 4; scrollbar-width: thin; }
 pre[data-mcb-code="native"] { margin: 0 !important; }
-pre[data-mcb-code]:not(.shiki, .hljs, [class*="bg-"], [style*="background"]) {
-  background-color: var(--mcb-code-surface);
-}
-pre[data-mcb-code] > code {
-  display: block;
-  box-sizing: border-box;
-  margin: 0 !important;
-  padding: 0 !important;
-  overflow: visible !important;
-  line-height: inherit !important;
-  font-size: inherit;
-}
+pre[data-mcb-code]:not(.shiki,.hljs,[class*="bg-"],[style*="background"]) { background-color: var(--mcb-code-surface); }
+pre[data-mcb-code] > code { display: block; box-sizing: border-box; margin: 0 !important; padding: 0 !important; overflow: visible !important; line-height: inherit !important; font-size: inherit; }
 pre[data-mcb-code][data-mcb-wrap="false"] { white-space: pre !important; overflow-wrap: normal !important; }
 pre[data-mcb-code][data-mcb-wrap="true"] { white-space: pre-wrap !important; overflow-wrap: anywhere !important; word-break: normal !important; }
-pre[data-mcb-code][data-mcb-wrap="true"] > code {
-  width: auto !important;
-  min-width: 0 !important;
-  max-width: 100% !important;
-}
-pre[data-mcb-code] :is(code, code *) {
-  white-space: inherit !important;
-  overflow-wrap: inherit !important;
-  word-break: inherit !important;
-}
-pre[data-mcb-code][data-mcb-numbers] {
-  --mcb-code-gutter: 4.5ch;
-  padding-left: calc(var(--mcb-code-gutter) + 14px) !important;
-}
+pre[data-mcb-code][data-mcb-wrap="true"] > code { width: auto !important; min-width: 0 !important; max-width: 100% !important; }
+pre[data-mcb-code] :is(code,code *) { white-space: inherit !important; overflow-wrap: inherit !important; word-break: inherit !important; }
+pre[data-mcb-code][data-mcb-numbers] { --mcb-code-gutter: 4.5ch; padding-left: calc(var(--mcb-code-gutter) + 14px) !important; }
 pre[data-mcb-code][data-mcb-numbers][data-mcb-wide-numbers] { --mcb-code-gutter: 7ch; }
-pre[data-mcb-code][data-mcb-numbers]::before {
-  content: attr(data-mcb-numbers);
-  position: absolute;
-  top: 13px;
-  left: 0;
-  box-sizing: border-box;
-  width: var(--mcb-code-gutter);
-  padding-right: 1ch;
-  text-align: right;
-  white-space: pre;
-  font: inherit;
-  font-variant-numeric: tabular-nums;
-  color: currentColor;
-  opacity: .55;
-  border-right: 1px solid currentColor;
-  pointer-events: none;
-  user-select: none;
-}
+pre[data-mcb-code][data-mcb-numbers]::before { content: attr(data-mcb-numbers); position: absolute; top: 13px; left: 0; box-sizing: border-box; width: var(--mcb-code-gutter); padding-right: 1ch; text-align: right; white-space: pre; font: inherit; font-variant-numeric: tabular-nums; color: currentColor; opacity: .55; border-right: 1px solid currentColor; pointer-events: none; user-select: none; }

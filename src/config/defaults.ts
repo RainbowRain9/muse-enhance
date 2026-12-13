@@ -1,4 +1,6 @@
+import { clamp, normalizeHex } from '../core/utils';
 import type { CodeBlockConfig, EntryMode, MuseConfig, TimelineConfig } from '../types/config';
+import { BG_PRESETS, FONT_PRESETS, MONO_PRESETS, PHYCAT_THEMES } from './presets';
 
 export const TIMELINE_DEFAULTS: TimelineConfig = {
   timeline: true,
@@ -13,7 +15,7 @@ export const TIMELINE_RANGES = { timelineOffset: [4, 32], timelineWidth: [260, 4
 export function normalizeTimelineSize(key: keyof typeof TIMELINE_RANGES, value: unknown): number {
   const [min, max] = TIMELINE_RANGES[key];
   return typeof value === 'number' && Number.isFinite(value)
-    ? Math.min(max, Math.max(min, Math.round(value))) : TIMELINE_DEFAULTS[key];
+    ? clamp(Math.round(value), min, max) : TIMELINE_DEFAULTS[key];
 }
 
 export const CODE_BLOCK_DEFAULTS: CodeBlockConfig = {
@@ -27,7 +29,7 @@ export const MAX_CODE_FOLD_AFTER = 200;
 
 export function normalizeCodeFoldAfter(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value)
-    ? Math.max(0, Math.min(MAX_CODE_FOLD_AFTER, Math.round(value)))
+    ? clamp(Math.round(value), 0, MAX_CODE_FOLD_AFTER)
     : CODE_BLOCK_DEFAULTS.codeFoldAfter;
 }
 
@@ -99,3 +101,104 @@ export const DEFAULTS: MuseConfig = {
   themeMode: 'auto',
   activeThemeId: '',
 };
+
+export const COLOR_CONFIG_KEYS = new Set<keyof MuseConfig>([
+  'bgColor', 'msgAiColor', 'msgAiColor2', 'msgUserColor', 'msgUserColor2',
+]);
+
+const VALID_ENTRY_MODES = new Set(['native', 'topbar', 'floating', 'rail', 'both']);
+const ENUM_CONFIG_SETS: Partial<Record<keyof MuseConfig, ReadonlySet<string>>> = {
+  bgMode: new Set(['off', 'preset', 'color', 'image']),
+  bgPreset: new Set(BG_PRESETS.map((p) => p.id)),
+  bgScope: new Set(['chat', 'global']),
+  bgOverlayTone: new Set(['auto', 'light', 'dark']),
+  bgFit: new Set(['cover', 'contain', 'tile']),
+  bgPos: new Set(['center', 'top', 'bottom']),
+  msgPreset: new Set(['auto', 'frosted', 'crystal', 'tinted', 'paper', 'minimal', 'custom']),
+  msgAiMode: new Set(['auto', 'color', 'gradient', 'transparent']),
+  msgUserMode: new Set(['auto', 'color', 'gradient', 'native']),
+  msgBorder: new Set(['none', 'subtle', 'luminous']),
+  msgShadow: new Set(['none', 'soft', 'float']),
+  phycatTheme: new Set(PHYCAT_THEMES.map((t) => t.id)),
+  fontPreset: new Set(FONT_PRESETS.map((f) => f.id)),
+  monoPreset: new Set(MONO_PRESETS.map((f) => f.id)),
+  fontScope: new Set(['chat', 'global']),
+  timelinePosition: new Set(['left', 'right']),
+  timelineTrigger: new Set(['hover', 'click']),
+  themeMode: new Set(['auto', 'light', 'dark']),
+};
+
+/** Single source of truth for numeric clamping across storage, JSON import, and theme patches. */
+export function sanitizeConfigNumber(key: keyof MuseConfig, n: number): number {
+  switch (key) {
+    case 'width': return clamp(Math.round(n), MIN_WIDTH, MAX_WIDTH);
+    case 'codeFoldAfter': return normalizeCodeFoldAfter(n);
+    case 'timelineWidth':
+    case 'timelineOffset': return normalizeTimelineSize(key, n);
+    case 'bgOverlay':
+    case 'bgToneOverlay': return clamp(Math.round(n), 0, 90);
+    case 'bgBlur': return clamp(Math.round(n), 0, 24);
+    case 'msgAiOpacity': return clamp(Math.round(n), 0, 100);
+    case 'msgUserOpacity': return clamp(Math.round(n), 10, 100);
+    case 'msgBlur': return clamp(Math.round(n), 0, 32);
+    case 'msgSaturate': return clamp(Math.round(n), 100, 200);
+    case 'msgRadius': return clamp(Math.round(n), 6, 26);
+    case 'fontSize': return n < 13 ? 0 : clamp(Math.round(n * 2) / 2, 13, 20);
+    case 'lineHeight': return n < 1.4 ? 0 : clamp(Math.round(n * 100) / 100, 1.4, 2.1);
+    case 'letterSpacing': return clamp(Math.round(n * 1000) / 1000, 0, 0.08);
+    default: return n;
+  }
+}
+
+/** Validates and normalizes an arbitrary record against a chosen subset of MuseConfig keys. */
+export function sanitizeConfigPatch<K extends keyof MuseConfig>(
+  raw: unknown,
+  allowedKeys: readonly K[],
+  excludeKeys?: ReadonlySet<string>,
+): { patch: Partial<Pick<MuseConfig, K>>; matched: number } {
+  const patch: Partial<Record<K, unknown>> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { patch: {}, matched: 0 };
+  const source = raw as Record<string, unknown>;
+  let matched = 0;
+
+  for (const key of allowedKeys) {
+    if (excludeKeys?.has(key) || !(key in source)) continue;
+    const value = source[key];
+    const fallback = DEFAULTS[key];
+
+    if (typeof fallback === 'boolean') {
+      if (typeof value === 'boolean') { patch[key] = value; matched++; }
+      continue;
+    }
+    if (typeof fallback === 'number') {
+      if (typeof value === 'number' && Number.isFinite(value)) {
+        patch[key] = sanitizeConfigNumber(key, value);
+        matched++;
+      }
+      continue;
+    }
+    if (typeof value !== 'string' || value.length > 2048) continue;
+    if (key === 'entryMode') {
+      if (!VALID_ENTRY_MODES.has(value)) continue;
+      patch[key] = normalizeEntryMode(value);
+      matched++;
+      continue;
+    }
+    if (key === 'activeThemeId' && value.length > 64) continue;
+    if (COLOR_CONFIG_KEYS.has(key)) {
+      patch[key] = normalizeHex(value, String(fallback));
+      matched++;
+      continue;
+    }
+    const allowed = ENUM_CONFIG_SETS[key];
+    if (allowed) {
+      if (allowed.has(value)) { patch[key] = value; matched++; }
+      continue;
+    }
+    patch[key] = value;
+    matched++;
+  }
+  return { patch: patch as Partial<Pick<MuseConfig, K>>, matched };
+}
+
+export const ALL_CONFIG_KEYS = Object.keys(DEFAULTS) as (keyof MuseConfig)[];

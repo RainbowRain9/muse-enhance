@@ -152,12 +152,51 @@ describe('Timeline overlay avoidance and flash target', () => {
     document.body.appendChild(dialog);
 
     await vi.waitFor(() => expect(nav.hidden).toBe(true));
-    expect(document.documentElement.style.getPropertyValue('--mcb-timeline-reserve')).toBe('');
+    // 临时灯箱隐藏目录时保留列宽预留，防止底层聊天列抖动重排。
+    expect(document.documentElement.style.getPropertyValue('--mcb-timeline-reserve')).not.toBe('');
 
     dialog.remove();
     await vi.waitFor(() => expect(nav.hidden).toBe(false));
     expect(nav.style.left).toBe('882px');
     expect(document.documentElement.style.getPropertyValue('--mcb-timeline-reserve')).not.toBe('');
+  });
+
+  it('reacts to a nested portal lightbox and fullscreenchange events', async () => {
+    document.body.innerHTML = '<div id="mcb-root"></div><main><div id="hatch-chat-scroll"></div></main><div id="portal-root" data-radix-portal></div>';
+    const scroll = document.getElementById('hatch-chat-scroll')!;
+    const portal = document.getElementById('portal-root')!;
+    vi.spyOn(scroll, 'getBoundingClientRect').mockReturnValue(new DOMRect(72, 0, 848, 678));
+    const config = { ...DEFAULTS };
+    timelinePlugin.onRefresh!({
+      getConfig: () => ({ ...config }),
+      isDark: () => false,
+      getChat: () => ({ scroll, questions }),
+    });
+    const nav = document.getElementById('mcb-timeline')!;
+    await vi.waitFor(() => expect(nav.hidden).toBe(false));
+
+    // 复用常驻 Portal 容器挂载无 role 全屏灯箱
+    const lightbox = document.createElement('div');
+    lightbox.style.position = 'fixed';
+    vi.spyOn(lightbox, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(0, 0, window.innerWidth, window.innerHeight));
+    portal.appendChild(lightbox);
+    await vi.waitFor(() => expect(nav.hidden).toBe(true));
+
+    lightbox.remove();
+    await vi.waitFor(() => expect(nav.hidden).toBe(false));
+
+    // 原生全屏 API 切换
+    const media = document.createElement('div');
+    document.body.appendChild(media);
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: media });
+    document.dispatchEvent(new Event('fullscreenchange'));
+    await vi.waitFor(() => expect(nav.hidden).toBe(true));
+
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: null });
+    document.dispatchEvent(new Event('fullscreenchange'));
+    await vi.waitFor(() => expect(nav.hidden).toBe(false));
+    Reflect.deleteProperty(document, 'fullscreenElement');
   });
 
   it('flashes the inner user surface instead of the outer message row', async () => {

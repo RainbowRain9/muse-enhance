@@ -19,7 +19,6 @@ export interface CodeBlockConfig {
   codeMacDots: boolean;
   codeLineNumbers: boolean;
   codeWrap: boolean;
-  /** 超过该行数时自动折叠，0 表示仅手动折叠。 */
   codeFoldAfter: number;
 }
 
@@ -87,63 +86,26 @@ export interface MuseConfig extends CodeBlockConfig, TimelineConfig {
   activeThemeId: string;
 }
 
-export interface PhycatPalette {
-  primary: string;
-  secondary: string;
-  bold: string;
-  grad: string;
-}
-
-export interface PhycatTheme {
-  id: PhycatThemeId;
-  label: string;
-  light: PhycatPalette;
-  dark: PhycatPalette;
-}
-
-export interface CalloutMeta {
-  label: string;
-  icon: string;
-  wm: string;
-}
-
+export interface PhycatPalette { primary: string; secondary: string; bold: string; grad: string }
+export interface PhycatTheme { id: PhycatThemeId; label: string; light: PhycatPalette; dark: PhycatPalette }
+export interface CalloutMeta { label: string; icon: string; wm: string; light: string; dark: string }
 export interface BgPreset {
   id: string;
   label: string;
   tone: 'light' | 'dark';
+  baseRgb: readonly [number, number, number];
+  accent: string;
   css: string;
 }
-
-export interface BgColorSwatch {
-  hex: string;
-  label: string;
-}
-
-export interface FontPreset {
-  id: string;
-  label: string;
-  family: string;
-  url: string;
-}
-
-export interface LocalBgRecord {
-  blob: Blob;
-  name: string;
-  size: number;
-}
-
-export interface ChatSnapshot {
-  scroll: HTMLElement | null;
-  questions: { element: HTMLElement; text: string }[];
-}
-
+export interface BgColorSwatch { hex: string; label: string }
+export interface FontPreset { id: string; label: string; family: string; url: string }
+export interface LocalBgRecord { blob: Blob; name: string; size: number }
+export interface ChatSnapshot { scroll: HTMLElement | null; questions: { element: HTMLElement; text: string }[] }
 export interface FeatureContext {
   getConfig: () => MuseConfig;
   isDark: () => boolean;
-  /** 复用宿主运行时的消息识别与去重，页面挂载后可用。 */
   getChat?: () => ChatSnapshot;
 }
-
 export interface FeaturePlugin {
   id: string;
   name: string;

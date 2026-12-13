@@ -1,29 +1,21 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULTS } from '../src/config/defaults';
-import { bootLegacyRuntime } from '../src/legacy/boot-runtime.js';
+import { bootRuntime, type RuntimeHandle } from '../src/runtime';
 
-/**
- * boot-runtime 在 happy-dom 中没有真实布局：所有参与识别/收敛的元素都必须显式
- * mock getBoundingClientRect，并给需要 isVisible() 的节点补 opacity: 1
- * （happy-dom 的 computed opacity 默认为空串，Number('') === 0 会被判定为不可见）。
- */
 const config = { ...DEFAULTS };
+let runtime: RuntimeHandle;
 
 function rect(el: Element, x: number, y: number, width: number, height: number): void {
   vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(new DOMRect(x, y, width, height));
 }
 
-function triggerRefresh(): void {
-  window.dispatchEvent(new Event('resize'));
-}
-
 async function waitFor(assertion: () => void): Promise<void> {
-  triggerRefresh();
-  await vi.waitFor(assertion, { timeout: 4000, interval: 25 });
+  runtime.refreshNow();
+  await vi.waitFor(assertion, { timeout: 1000, interval: 10 });
 }
 
 beforeAll(() => {
-  bootLegacyRuntime({ config });
+  runtime = bootRuntime({ config });
 });
 
 beforeEach(() => {
@@ -160,6 +152,95 @@ describe('legacy runtime transient chat UI markers', () => {
     rect(more, 500, 620, 100, 32);
 
     await waitFor(() => expect(more.dataset.mcbScrollBottom).toBe('1'));
+  });
+
+  it('clears pointer-events-none scroll-affordance fades, styles chat_scroll_to_bottom (9条消息) and marks right status panel', async () => {
+    const prevBgMode = config.bgMode;
+    const prevBgScope = config.bgScope;
+    config.bgMode = 'color';
+    config.bgScope = 'global';
+    try {
+      document.body.innerHTML = `
+        <div data-hatch-pane-frame="true">
+          <div data-hatch-chat-content="true" id="pane" style="opacity: 1">
+            <div id="top-fade" class="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b to-transparent" style="pointer-events: none; --tw-gradient-from: var(--hatch-panel-bg); opacity: 1"></div>
+            <div id="hatch-chat-scroll" role="log" style="opacity: 1"></div>
+            <div data-hatch-chat-scroll-affordance="true" id="affordance" class="pointer-events-none relative shrink-0 px-8" style="pointer-events: none; opacity: 1">
+              <div data-hatch-chat-column="true" class="mx-auto w-full max-w-3xl min-w-0 relative h-full">
+                <div class="pointer-events-auto">
+                  <div id="bottom-fade" class="pointer-events-none absolute inset-x-0 -top-12 h-20 bg-gradient-to-t to-transparent" style="pointer-events: none; --tw-gradient-from: var(--hatch-panel-bg); opacity: 1"></div>
+                  <div class="absolute inset-x-0 -top-12 flex justify-center">
+                    <button id="scroll-btn" type="button" data-slot="button" data-pel-click="chat_scroll_to_bottom" style="opacity: 1">
+                      <span><span>9条消息</span></span>
+                      <span><svg viewBox="0 0 24 24" fill="currentColor" width="15" height="15"><path d="M19.38 8.38L12 15.76L4.62 8.38Z"></path></svg></span>
+                    </button>
+                  </div>
+                </div>
+                <div id="bottom-solid" class="pointer-events-none absolute inset-x-0 bottom-0 h-10" style="pointer-events: none; background-color: var(--hatch-panel-bg); opacity: 1"></div>
+              </div>
+            </div>
+            <div id="composer-wrap" style="opacity: 1"><textarea id="composer" style="opacity: 1"></textarea></div>
+          </div>
+          <div data-hatch-status-panel-surface="true" id="right-panel" style="opacity: 1"><div>Kain</div></div>
+        </div>`;
+      const pane = document.getElementById('pane')!;
+      const scroll = document.getElementById('hatch-chat-scroll')!;
+      const topFade = document.getElementById('top-fade')!;
+      const affordance = document.getElementById('affordance')!;
+      const bottomFade = document.getElementById('bottom-fade')!;
+      const bottomSolid = document.getElementById('bottom-solid')!;
+      const scrollBtn = document.getElementById('scroll-btn')!;
+      const composer = document.getElementById('composer')!;
+      const rightPanel = document.getElementById('right-panel')!;
+      rect(pane, 72, 0, 848, 760);
+      rect(scroll, 72, 0, 848, 660);
+      rect(topFade, 72, 0, 848, 64);
+      rect(affordance, 72, 660, 848, 96);
+      rect(bottomFade, 104, 612, 784, 80);
+      rect(bottomSolid, 104, 720, 784, 40);
+      rect(scrollBtn, 440, 612, 96, 32);
+      rect(composer, 120, 700, 720, 44);
+      rect(rightPanel, 920, 0, 320, 760);
+
+      await waitFor(() => {
+        expect(affordance.dataset.mcbComposerDock).toBe('1');
+        expect(bottomFade.dataset.mcbComposerDock).toBe('1');
+        expect(bottomSolid.dataset.mcbComposerDock).toBe('1');
+        expect(topFade.dataset.mcbComposerDock).toBe('1');
+        expect(scrollBtn.dataset.mcbScrollBottom).toBe('1');
+        expect(rightPanel.dataset.mcbBgSide).toBe('1');
+      });
+
+      expect(scrollBtn.hasAttribute('data-mcb-composer-dock')).toBe(false);
+      const css = document.getElementById('mcb-style')?.textContent || '';
+      expect(css).toContain('[data-hatch-chat-scroll-affordance="true"] .pointer-events-none');
+      expect(css).toContain('[data-pel-click="chat_scroll_to_bottom"]');
+      expect(css).toContain('var(--mcb-composer-bg, rgba(255, 255, 255, .58))');
+    } finally {
+      config.bgMode = prevBgMode;
+      config.bgScope = prevBgScope;
+    }
+  });
+
+  it('recognizes an SVG dot-cluster loading capsule', async () => {
+    document.body.innerHTML = `
+      <div id="hatch-chat-scroll" role="log" style="opacity: 1">
+        <div id="row">
+          <div id="capsule" style="opacity: 1; border-radius: 14px">
+            <svg id="dots" viewBox="0 0 36 12" width="36" height="12"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="30" cy="6" r="3"/></svg>
+          </div>
+        </div>
+      </div>`;
+    const scroll = document.getElementById('hatch-chat-scroll')!;
+    const row = document.getElementById('row')!;
+    const capsule = document.getElementById('capsule')!;
+    const dots = document.getElementById('dots')!;
+    rect(scroll, 0, 0, 848, 678);
+    rect(row, 0, 200, 848, 36);
+    rect(capsule, 24, 204, 56, 28);
+    rect(dots, 34, 212, 36, 12);
+
+    await waitFor(() => expect(capsule.dataset.mcbLoadingBubble).toBe('1'));
   });
 });
 

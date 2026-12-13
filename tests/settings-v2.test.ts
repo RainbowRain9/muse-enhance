@@ -329,12 +329,12 @@ describe('Native Muse Settings tab integration & 5-tab workspace', () => {
     expect(detected).not.toBeNull();
     expect(detected?.nativeItems.length).toBe(4);
 
-    const widthSpy = vi.fn();
-    document.getElementById('mcb-width-range')!.addEventListener('input', widthSpy);
-
     const handle = mountSettingsV2('0.13.1');
     expect(handle).not.toBeNull();
     expect(handle!.getTriggerTarget()).toBe('native');
+
+    const widthSpy = vi.fn();
+    document.getElementById('mcb-width-range')!.addEventListener('input', widthSpy);
 
     // Injected nav item lives in native sidebar right after 法律信息
     const injectedTab = dialog.querySelector<HTMLButtonElement>('#mcb-native-nav-btn');

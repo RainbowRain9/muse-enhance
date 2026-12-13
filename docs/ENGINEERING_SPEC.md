@@ -1,0 +1,150 @@
+# Muse Enhance 工程架构与性能规范（防腐败与零延迟铁律）
+
+> 本文档是 Muse Enhance 的强制性工程规范，面向所有人类贡献者与 AI 编程代理。
+> 核心目标只有两条：**防止代码重新堆叠成不可维护的“补丁屎山”**，以及**终身守住 0ms 首屏与零闪烁会话切换性能红线**。
+
+---
+
+## 1. 架构分层与单向依赖
+
+源码按职责严格分层，**严禁跨层复制逻辑或反向依赖**：
+
+```mermaid
+flowchart LR
+  Types["src/types/\n纯类型契约"] --> Config["src/config/\n默认值/预设/双模主题"]
+  Config --> Core["src/core/\n纯函数/存储/IO/浮层检测/插件表"]
+  Core --> Runtime["src/runtime/\n0ms 零延迟 DOM 引擎与样式"]
+  Core --> Features["src/features/*\n按 FeaturePlugin 独立扩展"]
+  Runtime --> UI["src/ui/\n设置面板/原生宿主/入口触发器"]
+  Features --> UI
+  UI --> Main["src/main.ts\n薄入口编排"]
+```
+
+| 目录 | 唯一职责 | 禁止事项 |
+|---|---|---|
+| `src/types/` | `MuseConfig`、`FeaturePlugin` 等纯 TS 类型 | 禁止包含运行时代码或默认值 |
+| `src/config/` | `DEFAULTS`、唯一清洗器 `sanitizeConfigPatch`、预设与双模主题数据 | 禁止操作 DOM 或访问 `window`/`document` |
+| `src/core/` | 颜色/数学纯函数、`localStorage`/IndexedDB 读写、配置导出导入、遮挡检测、插件注册表 | 禁止依赖 `src/ui/` 或具体功能模块 |
+| `src/runtime/` | `document-start` 同步样式与 Token 注入、SPA 路由 Hook、增量 `DomEngine`、Phycat 增强 | 禁止耦合设置面板 DOM 或具体业务插件 |
+| `src/features/*` | 独立插件（如 `timeline`、`code-block`），各自封装逻辑/视图/设置控件/样式 | 禁止修改核心运行时内部状态；关闭时必须通过 `dispose()` 100% 清理 DOM 与样式 |
+| `src/ui/` | v2 设置面板、原生设置宿主融合、快捷入口触发器、主题包卡片 | 禁止维护独立于 `src/config/` 的配置校验或主题逻辑 |
+
+---
+
+## 2. 防屎山铁律（Anti-Entropy Rules）
+
+以下条款为硬性红线，Code Review 命中任意一条直接打回：
+
+### 2.1 严禁“新旧双层寄生”与兼容垃圾堆叠
+- **严禁重新引入 `src/legacy/` 或兼容 monolith**：重构某块能力时必须直接替换原实现，禁止保留旧 DOM 再由新 UI 搬运节点、隐藏旧壳、二次覆盖事件。
+- **严禁死代码留存**：未调用的监听函数、废弃的快捷键分支、冗余迁移路径必须立即删除。
+
+### 2.2 严禁逻辑与数据多处复制（Single Source of Truth）
+- **配置校验唯一归口**：所有数字范围、步长、枚举白名单、合法化逻辑**只允许写在 `src/config/defaults.ts` 的 `sanitizeConfigPatch`**，`loadConfig()`、`parseImportedConfig()`、`sanitizeThemePatch()` 必须复用它，禁止另起炉灶。
+- **色彩与亮度公式唯一归口**：亮度计算统一使用 `src/core/utils.ts` 的 BT.709（`rgbLuminance` / `colorLuminance`）与 WCAG 2.1 sRGB 相对亮度（`srgbRelativeLuminance` / `wcagContrast`），禁止在业务代码里手写 `0.299*r + 0.587*g + 0.114*b` 等分裂公式。
+- **数据驱动优先于枚举样板**：
+  - Callout 配色/图标/水印唯一写在 `CALLOUT_META`，通过 CSS 变量 `--co-l`/`--co-d`/`--co-wm` 注入，**禁止手写 N 组重复 CSS 规则**。
+  - 双模主题共享字段必须通过 `dual(id, label, desc, shared, light, dark)` 声明，禁止把相同字段在 `light`/`dark` 中粘贴两遍。
+  - 设置面板控件必须通过单处声明式工厂（`mkChk` / `mkRng` / `mkSeg` / `mkReset`）同时完成 DOM 生成、事件绑定与 `sync` 注册，禁止“HTML 一处、绑定一处、同步又一处”的三重复制。
+  - SVG 图标、工具函数（如 `isVisible`、`SPARKLES_SVG`）跨模块复用，禁止复制粘贴。
+
+### 2.3 样式表卫生规范
+- **禁止重复同义 CSS Token**：如历史上遗留的 `--mcb-fg` 与 `--v2-fg`、`--mcb-border` 与 `--v2-border` 必须统一，避免明暗切换漏改。
+- **禁止原生 CSS Nesting**：为了保持 `happy-dom` 测试环境与所有目标浏览器渲染一致，所有 `.css` 文件必须使用扁平选择器（可使用标准的 `:is()` / `:not()` / `:has()`）。
+- **新增能力必须按 `FeaturePlugin` 解耦**：不要把新功能的 DOM 扫描、事件或样式塞进 `src/runtime/dom-engine.ts` 或 `src/ui/settings-v2.ts` 主体。
+
+### 2.4 体积与复杂度硬预算
+
+| 指标 | 当前基线 | 警戒线（超限必须先重构删减） |
+|---|---|---|
+| 单文件有效代码行数 | 大部分 $\le 260$ 行 | **450 行**（核心设置面板/引擎上限 500 行） |
+| `src/` 总行数 | 4,455 行 | **5,500 行** |
+| 未压缩产物 `dist/muse-enhance.user.js` | 288 kB（gzip 80 kB） | **320 kB**（gzip **90 kB**） |
+| 生产产物可读性 | `build.minify: false` | 禁止靠开启压缩混淆来伪造体积缩减 |
+
+---
+
+## 3. 零延迟加载与零闪烁性能红线
+
+本脚本运行在高频流式渲染的 Next.js SPA 聊天页中，任何阻塞、回流或延迟都会直接表现为“首屏白闪”或“切对话跳回原生样式”。
+
+### 3.1 启动与首绘红线（0ms Cold Start）
+1. **必须保持 `@run-at document-start` 与 `noframes: true`**（见 `vite.config.ts`）。
+2. **`bootRuntime()` 必须在 `document.body` 出现前同步完成**：
+   - 注入 `<style id="mcb-style">`；
+   - 写入 `html.mcb-*` 开关类与全部 CSS 变量（`--mcb-bg-paint`、`--mcb-bg-left`、`--mcb-bg-width`、`--mcb-width`、`--mcb-ai-*`、`--mcb-user-*` 等）；
+   - 读取同步 `localStorage` 中的 `muse-chat-beautify:hints:v1`（缓存上次暗色态、本地壁纸采样色与聊天区位置/宽度），由 `html.mcb-bg-on:not(.mcb-bg-mounted)::before` 承担首帧背景绘制；
+   - 若启用了本地壁纸，在 `document-start` 立即并行触发 IndexedDB 预取，等待期间由 `ambientRgb` 兜底，绝不闪原生底色。
+
+### 3.2 会话切换与流式输出红线（Zero-Flash SPA）
+1. **稳定宿主结构必须纯 CSS 零帧接管**：
+   - 对具备稳定语义选择器的 Muse 容器（`[data-hatch-pane-frame]`、`[data-hatch-chat-content]`、`#hatch-chat-scroll`、`[data-hatch-chat-column]`、`[data-hatch-chat-composer-anchor]`、`[role="log"]`、`[data-hatch-status-panel-surface]`、`[data-pel-click="chat_scroll_to_bottom"]`、`[data-message-role]`）直接通过 `html.mcb-*` 纯 CSS 接管背景透明、列宽、字体与气泡对齐，不等待任何 JS 执行。
+2. **SPA 路由监听必须完整覆盖 History API**：
+   - Next.js App Router 使用 `history.pushState` / `replaceState` 切对话，不触发 `popstate`。必须同时 Hook `window.history` 与 `unsafeWindow.history`（防沙箱隔离漏听），并联动 `popstate` / `hashchange` / `window.onurlchange`。
+   - `onRoute()` 仅处理尚未标记的新消息行，禁止在旧对话卸载前空扫旧行。
+3. **绘制前微任务增量处理（$O(\text{dirty})$）**：
+   - `MutationObserver` 必须在 React DOM 提交后的同一微任务中收集 `dirtyRows`，仅对受影响行同步执行 `markActionBars(dirtyRows)`、`markMessageSurfaces(dirtyRows)`、`enhancePhycat(cfg, dirtyRows)`；
+   - `characterData` 监听必须先做极低成本字符串预筛（如 `includes('==') || includes('[!')`），绝不让普通流式文本 token 触发重排或 DOM 扫描；
+   - 非首帧视觉项（如 `elementsFromPoint` 兜底扫描、加载胶囊、浮标、Timeline/CodeBlock 插件刷新）统一合并到单帧 `requestAnimationFrame`。
+4. **Diff-and-Patch 零属性抖动**：
+   - 严禁“先 `clear*Markers()` 全量移除属性，再重新 `setAttribute`”——这会在帧间制造肉眼可见闪烁并触发额外样式重算。
+   - 所有动态标记集必须通过 `syncAttrSet(prev, next, attr)` 做差量更新，保证**稳态重扫产生 0 次 DOM 属性变更**。
+
+### 3.3 严禁出现的性能反模式黑名单
+
+| 反模式 | 为什么禁止 | 正确替代方案 |
+|---|---|---|
+| `setInterval` 轮询 URL / DOM | 产生最高 1000ms 切对话延迟与持续后台耗电 | History API Hook + `MutationObserver` |
+| `debounce(refresh, 240 / 750)` 或 `[600, 1500, 3000]` 盲重试 | 直接导致切对话闪原生样式 0.3–1.7 秒 | 绘制前微任务处理 `dirtyRows` + 单帧 rAF 合并 |
+| `el.innerText` | 每次调用强制触发同步 Style + Layout 回流（比 `textContent` 慢 50–100×） | 统一使用 `el.textContent` |
+| `pane.querySelectorAll('div')` 全树扫描 | 200 条消息下扫描数千个无关子节点 | 精确属性/类名选择器（如 `div.pointer-events-none, div[style*="--hatch-panel-bg"]`） |
+| 循环内重复 `getComputedStyle(el)` | 触发重复样式解析与测试/低配设备卡顿 | 先检查廉价属性与尺寸，单次扫描内用 `Map` 缓存 `getComputedStyle` |
+| 流式输出时全量重扫全部消息 | 长会话中复杂度退化为 $O(N^2)$，越聊越卡 | 严格按 `dirtyRows` 做 $O(1)$ 增量更新 |
+
+### 3.4 性能回归门禁（由 `tests/performance.test.ts` 自动守护）
+- 冷启动样式与变量就绪计时器等待：**0ms**；
+- SPA `pushState` + 20 条新消息替换后全部表面/操作栏/Phycat 标记就绪计时器等待：**0ms**（绘制前微任务同步完成）；
+- 200 条消息会话追加单条消息：增量路径相对全量重扫加速比 **$> 50\times$**（随会话长度线性增长）。
+
+---
+
+## 4. React / Next.js Hydration 安全与可逆 DOM 约定
+
+1. **绝不破坏 Hydration 锚点**：禁止向 `document.body` 头部 `prepend` 任何节点，统一 `appendChild` 到尾部。
+2. **禁止破坏宿主管理的文本/按钮节点**：
+   - 尽量不搬移宿主原生按钮（如代码块原生复制/下载按钮），只移动脚本自己的节点；
+   - 高亮与 Callout 必须保留原文结构或可精确还原，不得吞字或误改 `<code>` / `<pre>` / `.katex` / `.MathJax`。
+3. **自生节点防递归隔离**：所有脚本注入节点必须标记 `data-mcb-gen="1"` 或位于 `#mcb-root` / `#mcb-bg-layer` / `#mcb-native-embed` 内，且在所有 `MutationObserver` 回调入口第一时间过滤。
+4. **严格可逆性**：任何功能开关关闭、插件 `dispose()` 或宿主 `cleanup()` 必须 100% 清理自身节点、样式、属性与事件监听（优先使用 `AbortController` 统一解绑）。
+
+---
+
+## 5. 终身守护的 10 条隐式不变量（Core Invariants）
+
+任何改动不得违反以下不变量（已全部编码进 `tests/invariants.test.ts` 与 `tests/bugs-property.test.ts`）：
+
+1. **I1 对比度与亮度统一**：`colorLuminance(hex) === rgbLuminance(hexToRgb(hex))`（统一 BT.709）；对任意 RGB 背景、透明度与宿主明暗，`computeReadableFg`（`#ffffff` / `#030508`，交叉点 $L^* = 0.1823$）保证实际文字 WCAG 2.1 AA 对比度 $\ge 4.5:1$。
+2. **I2 配置清洗全域幂等与无损往返**：`sanitizeConfigPatch` 对任意恶意 JSON 不抛错、不产出 `NaN`/`Infinity`、不将 `null`/`""`/`true`/`[]` 强转为数字，满足 $\text{sanitize}^2 = \text{sanitize}$，且所有内置主题（含 `letterSpacing: 0.005`）导出导入精确一致。
+3. **I3 主题色调回退守恒**：`bgMode === 'off'` 或 `image` 且缺少有效底色时，`themeTone(patch, fallback)` 必须严格返回 `fallback`。
+4. **I4 双模主题切换幂等与材质正交**：用户未覆盖材质时 `light -> dark -> light` 严格回到原主题快照；用户覆盖正交材质后切色调须保留材质；改动 `msgAiColor` 等调色板字段须自动解绑 `activeThemeId`。
+5. **I5 高亮与 Callout 文法无损**：`findHighlightSpans` 绝不匹配 `===`/`====`/跨行/首尾空白，且 `revert(enhance(dom))` 精确还原原文与零残留。
+6. **I6 Timeline 视口内收与边界非反转**：有空间时目录必可达，展开面板严格落在 $[0, \text{viewportWidth}]$ 内；任意重叠侧栏下 `chatBounds` 满足 $0 \le \text{left} \le \text{right} \le W$。
+7. **I7 正反序滚动对称与单调**：`jumpScrollTop` 有界、未钳位时对齐误差为 0 且对 `targetTop` 单调不减；`edgeScrollTop` 绝不返回 `-0`；`max === 0` 时 `isAtBottom` 对正反序对称返回 `false`。
+8. **I8 遮挡守卫与零视口安全**：己方节点与隐藏节点绝不触发阻塞；视口面积为 0 时绝不误判阻塞；全屏元素优先于普通弹窗且严格执行 60% 覆盖率阈值。
+9. **I9 代码块源码与 POSIX 行数代数**：`.line` / `[data-line]` / `div` 逐行容器含 `<br>` 时绝不重复计数；`lineCount` 满足 POSIX 末尾换行语义且 `\r\n`/`\r`/`\n` 等价。
+10. **I10 可见性与 DOM 标记反链/零抖动**：空字符串 `opacity` 视为可见；操作栏 `[data-mcb-actions]` 与消息表面 `[data-mcb-msg-surface]` 严格不相交且表面呈反链（无嵌套）；稳态重扫背景容器产生 0 次属性变更。
+
+---
+
+## 6. 测试与发版门禁（Mandatory Checklist）
+
+### 6.1 “一 Bug 一属性测试”原则
+- **修完任意 Bug 后，禁止只写一个写死样例的单元测试**：必须抽象出导致 Bug 的不变量，使用 `tests/pbt.ts` 的 `forAll` 在 `tests/bugs-property.test.ts` 或 `tests/invariants.test.ts` 中新增属性测试，并保留发现的最小反例作为显式回归用例。
+
+### 6.2 每次提交 / 发版前强制检查清单
+- [ ] **元数据稳定**：`@name` 与 `@namespace`（`https://github.com/RainbowRain9/muse-enhance`）未变动，`@run-at` 保持 `document-start`。
+- [ ] **无重复实现**：新增配置只在 `src/types/config.ts` 与 `src/config/defaults.ts` 定义；未复制已有预设/工具/清洗函数。
+- [ ] **零延迟检查**：未新增 `setInterval`、长 `debounce`、`innerText`、无限定全树 `querySelectorAll('div')` 或全清重打属性逻辑。
+- [ ] **体积检查**：未突破单文件与产物预算；如逼近上限，先删冗余再加功能。
+- [ ] **测试覆盖**：新增功能含单测，修复 Bug 含属性测试（PBT）与不变量断言。
+- [ ] **全量门禁通过**：本地执行 `pnpm verify`（`typecheck` + `test` + `build` + `check:meta`）全部通过且 0 报错。

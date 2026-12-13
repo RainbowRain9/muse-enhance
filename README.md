@@ -4,10 +4,11 @@ Muse Chat（`muse.ai` / `museai.com`）对话美化与效率增强油猴脚本�
 
 - **一键安装（最新 Release）**：[muse-enhance.user.js](https://github.com/RainbowRain9/muse-enhance/releases/latest/download/muse-enhance.user.js)
 - **全部版本发布页**：[GitHub Releases](https://github.com/RainbowRain9/muse-enhance/releases)
+- **更新日志**：[CHANGELOG.md](./CHANGELOG.md)
 - **本地从源码构建**：`pnpm install && pnpm build`（产物输出至 `dist/muse-enhance.user.js`）
 - **开源协议**：[MIT License](./LICENSE)
 
-## 功能特性（v0.14.0）
+## 功能特性（v0.15.0）
 
 - **原生设置无缝融合 + 顶部 5 栏分组卡片面板（`Alt+,`）**：
   - **默认不遮挡主界面**：打开 Muse 自带设置，在「法律信息」下方、「退出」上方选择 **「美化设置」**。点击任意原生分栏即可切回。需要额外入口时，在「通用与数据」中选择右上胶囊或左下悬浮。
@@ -36,6 +37,8 @@ Muse Chat（`muse.ai` / `museai.com`）对话美化与效率增强油猴脚本�
 
 ## 版本历史（Git Tags）
 
+完整分点更新说明见 [CHANGELOG.md](./CHANGELOG.md)。
+
 - `v0.9.0`：宽屏 + Timeline + 自定义字体与阅读排版增强基线
 - `v0.10.0`：新增自定义背景引擎（渐变 / 纯色 / 图片 URL / IndexedDB 本地上传 / 遮罩模糊 / 毛玻璃）
 - `v0.11.0`：新增 Phycat Markdown 风格渲染、Callout 提示框与加粗/高亮解析
@@ -50,6 +53,7 @@ Muse Chat（`muse.ai` / `museai.com`）对话美化与效率增强油猴脚本�
 - `v0.13.4`：代码块优先复用 Muse 原生复制和下载工具栏，语言、行数、换行和折叠同排显示，避免重复占行。
 - `v0.13.5`：Timeline 改为跟随聊天区的玻璃目录，支持左右停靠、调整宽度和边距、紧凑显示、关键词搜索与临时固定。
 - `v0.14.0`：新增双模自适应主题预设包（9 套全亮/暗双模内置主题，含 Claude / Gemini / Codex & ChatGPT 全局还原 + 跟随系统/始终浅色/始终深色自动热切 + 陶土橙/极简墨灰 Phycat 色板 + 真实卡片预览 + 自定义保存与备份恢复）；将气泡页重构为 4 种正交气泡质感（保留当前主题配色不冲突）；修复跨明暗表面与预览对比度、宿主切明暗类丢失及设置面板误关问题。
+- `v0.15.0`：首屏 `document-start` 零延迟渲染与切对话零闪烁生效、增量消息更新与背景差量标记、移除旧版兼容脚本精简 56% 源码、修复 10 项对比度/布局/配置/语法边界问题，新增工程规范、更新日志与属性测试/性能基准。
 
 ## 作者、致谢与参考声明
 

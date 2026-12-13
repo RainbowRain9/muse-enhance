@@ -4,85 +4,40 @@ import { CodeBlock } from './block';
 import { ACTION } from './native-toolbar';
 import css from './style.css?inline';
 
-const MESSAGE_PRE = ':is([data-message-item], [data-message-role], [role="log"]) pre';
-const EXCLUDE = '#mcb-root, #mcb-native-embed, [data-mcb-gen], [data-message-accessibility-surrogate], [contenteditable="true"], .katex, .MathJax, mjx-container';
+const MESSAGE_PRE = ':is([data-message-item],[data-message-role],[role="log"]) pre';
+const EXCL = '#mcb-root,#mcb-native-embed,[data-mcb-gen],[data-message-accessibility-surrogate],[contenteditable="true"],.katex,.MathJax,mjx-container';
+const eligible = (pre: HTMLPreElement) => pre.isConnected && pre.matches(MESSAGE_PRE) && !pre.closest(EXCL) && !pre.parentElement?.closest('pre') && !pre.querySelector('textarea,[contenteditable="true"]');
 
-function eligible(pre: HTMLPreElement): boolean {
-  return pre.isConnected && pre.matches(MESSAGE_PRE) && !pre.closest(EXCLUDE) &&
-    !pre.parentElement?.closest('pre') && !pre.querySelector('textarea, [contenteditable="true"]');
-}
-
-const blocks = new Map<HTMLPreElement, CodeBlock>();
-const dirty = new Set<HTMLPreElement>();
-const optionKeys = Object.keys(CODE_BLOCK_DEFAULTS) as (keyof CodeBlockConfig)[];
-let config: CodeBlockConfig = CODE_BLOCK_DEFAULTS;
-let style: HTMLStyleElement | undefined;
-let observer: MutationObserver | undefined;
-let resize: ResizeObserver | undefined;
-let frame = 0;
-let rescan = false;
+const blocks = new Map<HTMLPreElement, CodeBlock>(), dirty = new Set<HTMLPreElement>();
+const optKeys = Object.keys(CODE_BLOCK_DEFAULTS) as (keyof CodeBlockConfig)[];
+let config: CodeBlockConfig = CODE_BLOCK_DEFAULTS, style: HTMLStyleElement | undefined, obs: MutationObserver | undefined, ro: ResizeObserver | undefined, frame = 0, rescan = false;
 
 function flush(): void {
   frame = 0;
-  if (rescan) {
-    rescan = false;
-    for (const pre of blocks.keys()) dirty.add(pre);
-    document.querySelectorAll<HTMLPreElement>(MESSAGE_PRE).forEach((pre) => dirty.add(pre));
-  }
+  if (rescan) { rescan = false; for (const p of blocks.keys()) dirty.add(p); document.querySelectorAll<HTMLPreElement>(MESSAGE_PRE).forEach((p) => dirty.add(p)); }
   for (const pre of dirty) {
-    let block = blocks.get(pre);
-    if (!eligible(pre)) {
-      if (block) {
-        resize?.unobserve(pre);
-        block.dispose();
-        blocks.delete(pre);
-      }
-      continue;
-    }
-    if (!block) {
-      block = new CodeBlock(pre, config);
-      blocks.set(pre, block);
-      resize?.observe(pre);
-    }
-    block.update(config);
+    let b = blocks.get(pre);
+    if (!eligible(pre)) { if (b) { ro?.unobserve(pre); b.dispose(); blocks.delete(pre); } continue; }
+    if (!b) { b = new CodeBlock(pre, config); blocks.set(pre, b); ro?.observe(pre); }
+    b.update(config);
   }
   dirty.clear();
 }
+const schedule = () => { if (!frame) frame = requestAnimationFrame(flush); };
+const refreshMsg = (el: Element) => el.closest('[data-message-item],[data-message-role],[role="log"]')?.querySelectorAll<HTMLPreElement>('pre').forEach((p) => dirty.add(p));
 
-function schedule(): void {
-  if (!frame) frame = requestAnimationFrame(flush);
-}
-
-function refreshMessage(el: Element): void {
-  el.closest('[data-message-item], [data-message-role], [role="log"]')
-    ?.querySelectorAll<HTMLPreElement>('pre').forEach((item) => dirty.add(item));
-}
-
-function changed(records: MutationRecord[]): void {
-  for (const record of records) {
-    const el = record.target instanceof Element ? record.target : record.target.parentElement;
-    if (!el || el.closest(EXCLUDE)) continue;
-    if (record.type === 'attributes' && !el.matches('pre, code')) {
-      if (record.attributeName !== 'class' && el.matches(ACTION)) refreshMessage(el);
-      continue;
-    }
+function changed(rs: MutationRecord[]): void {
+  for (const r of rs) {
+    const el = r.target instanceof Element ? r.target : r.target.parentElement;
+    if (!el || el.closest(EXCL)) continue;
+    if (r.type === 'attributes' && !el.matches('pre,code')) { if (r.attributeName !== 'class' && el.matches(ACTION)) refreshMsg(el); continue; }
     const pre = el.closest('pre');
-    if (pre) {
-      dirty.add(pre);
-    } else if (record.type === 'childList') {
-      for (const node of [...record.addedNodes, ...record.removedNodes]) {
-        if (!(node instanceof Element)) continue;
-        if (node.matches('pre') || node.querySelector('pre') ||
-            (!node.isConnected && node.classList.contains('mcb-code-bar'))) {
-          rescan = true;
-          break;
-        }
-        // 原生按钮可能晚于 pre 挂载，也可能在流式渲染时单独被替换。
-        if (node.hasAttribute('data-mcb-gen')) continue;
-        if (node.matches(ACTION) || node.querySelector(ACTION) || node.hasAttribute('data-mcb-code-toolbar')) {
-          refreshMessage(el);
-          break;
-        }
+    if (pre) dirty.add(pre);
+    else if (r.type === 'childList') {
+      for (const n of [...r.addedNodes, ...r.removedNodes]) {
+        if (!(n instanceof Element)) continue;
+        if (n.matches('pre') || n.querySelector('pre') || (!n.isConnected && n.classList.contains('mcb-code-bar'))) { rescan = true; break; }
+        if (!n.hasAttribute('data-mcb-gen') && (n.matches(ACTION) || n.querySelector(ACTION) || n.hasAttribute('data-mcb-code-toolbar'))) { refreshMsg(el); break; }
       }
     }
     if (rescan) break;
@@ -92,58 +47,24 @@ function changed(records: MutationRecord[]): void {
 
 function apply(ctx: FeatureContext): void {
   config = ctx.getConfig();
-  if (!config.codeBlocks) {
-    dispose();
-    return;
+  if (!config.codeBlocks) { dispose(); return; }
+  if (!style?.isConnected) { style = document.createElement('style'); style.id = 'mcb-code-style'; style.textContent = css; (document.head || document.documentElement).appendChild(style); }
+  if (!obs) {
+    obs = new MutationObserver(changed);
+    obs.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'data-language', 'data-lang', 'language', 'aria-label', 'title', 'download'] });
+    if (typeof ResizeObserver !== 'undefined') ro = new ResizeObserver((es) => { for (const { target } of es) if (target instanceof HTMLPreElement && target.dataset.mcbWrap === 'true') blocks.get(target)?.updateGutter(); });
   }
-  if (!style?.isConnected) {
-    style = document.createElement('style');
-    style.id = 'mcb-code-style';
-    style.textContent = css;
-    (document.head || document.documentElement).appendChild(style);
-  }
-  if (!observer) {
-    observer = new MutationObserver(changed);
-    observer.observe(document.documentElement, {
-      childList: true, subtree: true, characterData: true,
-      attributes: true, attributeFilter: ['class', 'data-language', 'data-lang', 'language', 'aria-label', 'title', 'download'],
-    });
-    if (typeof ResizeObserver !== 'undefined') {
-      resize = new ResizeObserver((entries) => {
-        for (const { target } of entries) {
-          if (target instanceof HTMLPreElement && target.dataset.mcbWrap === 'true') blocks.get(target)?.updateGutter();
-        }
-      });
-    }
-  }
-  rescan = true;
-  schedule();
+  rescan = true; schedule();
 }
 
 function dispose(): void {
-  observer?.disconnect();
-  observer = undefined;
-  resize?.disconnect();
-  resize = undefined;
-  cancelAnimationFrame(frame);
-  frame = 0;
-  rescan = false;
-  dirty.clear();
-  for (const block of blocks.values()) block.dispose();
-  blocks.clear();
-  style?.remove();
-  style = undefined;
+  obs?.disconnect(); obs = undefined; ro?.disconnect(); ro = undefined;
+  cancelAnimationFrame(frame); frame = 0; rescan = false; dirty.clear();
+  for (const b of blocks.values()) b.dispose(); blocks.clear(); style?.remove(); style = undefined;
 }
 
 export const codeBlockPlugin: FeaturePlugin = {
-  id: 'code-block',
-  name: '代码块美化',
-  init: apply,
-  onRefresh: apply,
-  onAppearance(ctx) {
-    // 背景、气泡等滑块也走此钩子，不为无关变更重扫整段会话。
-    const next = ctx.getConfig();
-    if (optionKeys.some((key) => next[key] !== config[key])) apply(ctx);
-  },
+  id: 'code-block', name: '代码块美化', init: apply, onRefresh: apply,
+  onAppearance(ctx) { const next = ctx.getConfig(); if (optKeys.some((k) => next[k] !== config[k])) apply(ctx); },
   dispose,
 };

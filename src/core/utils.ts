@@ -1,5 +1,7 @@
 import { CALLOUT_ALIAS, CALLOUT_META, GENERIC_FAMILIES } from '../config/presets';
 
+export type RgbTuple = readonly [number, number, number];
+
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
@@ -15,10 +17,42 @@ export function debounce<T extends (...args: unknown[]) => void>(fn: T, ms: numb
 export function normalizeHex(raw: string | null | undefined, fallback = '#f6f3ec'): string {
   const s = String(raw || '').trim();
   if (/^#[0-9a-f]{6}$/i.test(s)) return s.toLowerCase();
-  if (/^#[0-9a-f]{3}$/i.test(s)) {
-    return `#${s[1]}${s[1]}${s[2]}${s[2]}${s[3]}${s[3]}`.toLowerCase();
-  }
+  if (/^#[0-9a-f]{3}$/i.test(s)) return `#${s[1]}${s[1]}${s[2]}${s[2]}${s[3]}${s[3]}`.toLowerCase();
   return fallback;
+}
+
+export function hexToRgb(hex: string | null | undefined, fallback = '#ffffff'): [number, number, number] {
+  const h = normalizeHex(hex, fallback);
+  return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+}
+
+export function mixRgb(a: RgbTuple, b: RgbTuple, t: number): [number, number, number] {
+  const k = clamp(t, 0, 1);
+  return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+}
+
+export function rgbaStr([r, g, b]: RgbTuple, alpha: number): string {
+  return `rgba(${Math.round(clamp(r, 0, 255))}, ${Math.round(clamp(g, 0, 255))}, ${Math.round(clamp(b, 0, 255))}, ${clamp(alpha, 0, 1).toFixed(2)})`;
+}
+
+/** Unified BT.709 linear-channel luminance (0..1) shared by theme polarity & surface heuristics. */
+export function rgbLuminance([r, g, b]: RgbTuple): number {
+  return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+}
+
+/** WCAG 2.1 gamma-decoded sRGB relative luminance (0..1) and contrast ratio (1..21). */
+export function srgbRelativeLuminance([r, g, b]: RgbTuple): number {
+  const lin = (c: number) => {
+    const s = clamp(c, 0, 255) / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+export function wcagContrast(a: RgbTuple, b: RgbTuple): number {
+  const l1 = srgbRelativeLuminance(a);
+  const l2 = srgbRelativeLuminance(b);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
 }
 
 export function formatBytes(bytes: number): string {
@@ -28,26 +62,18 @@ export function formatBytes(bytes: number): string {
 }
 
 export function formatFontFamily(raw: string | null | undefined, fallback = ''): string {
-  const parts = String(raw || '')
-    .split(/[,，\n]+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const parts = String(raw || '').split(/[,，\n]+/).map((s) => s.trim()).filter(Boolean);
   if (!parts.length) return '';
-
   let hasGeneric = false;
   const list = parts
     .map((name) => {
       const clean = name.replace(/^['"]|['"]$/g, '').trim();
       if (!clean) return '';
-      if (GENERIC_FAMILIES.has(clean.toLowerCase())) {
-        hasGeneric = true;
-        return clean;
-      }
+      if (GENERIC_FAMILIES.has(clean.toLowerCase())) { hasGeneric = true; return clean; }
       const esc = clean.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
       return /[\s\u0080-\uffff]/.test(clean) || /[^a-zA-Z0-9_-]/.test(clean) ? `"${esc}"` : esc;
     })
     .filter(Boolean);
-
   if (!list.length) return '';
   if (!hasGeneric && fallback) list.push(fallback);
   return list.join(', ');
@@ -55,42 +81,25 @@ export function formatFontFamily(raw: string | null | undefined, fallback = ''):
 
 export function resolveCalloutType(raw: string | null | undefined): string {
   const key = String(raw || '').trim().toLowerCase();
-  if (CALLOUT_META[key]) return key;
-  return CALLOUT_ALIAS[key] || 'note';
+  return CALLOUT_META[key] ? key : (CALLOUT_ALIAS[key] || 'note');
 }
 
 export function colorLuminance(colorStr: string | null | undefined): number {
   if (!colorStr) return NaN;
   const raw = colorStr.trim();
-
-  // Tailwind v4 oklch(L C H [/ alpha])
   const oklch = raw.match(/^oklch\(\s*([\d.]+)(%?)/i);
   if (oklch) {
     const val = parseFloat(oklch[1]);
     return oklch[2] === '%' ? val / 100 : val;
   }
-
-  // Standard rgb(r, g, b) / rgba(r, g, b, a)
   const rgb = raw.match(/^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:[\s,/]+([\d.]+%?))?/i);
   if (rgb) {
     if (rgb[4] !== undefined) {
       const a = rgb[4].endsWith('%') ? parseFloat(rgb[4]) / 100 : parseFloat(rgb[4]);
       if (Number.isFinite(a) && a <= 0.01) return NaN;
     }
-    const r = parseFloat(rgb[1]);
-    const g = parseFloat(rgb[2]);
-    const b = parseFloat(rgb[3]);
-    return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    return rgbLuminance([parseFloat(rgb[1]), parseFloat(rgb[2]), parseFloat(rgb[3])]);
   }
-
-  // Hex #rgb / #rrggbb
   const hex = normalizeHex(raw, '');
-  if (hex) {
-    const r = parseInt(hex.slice(1, 3), 16);
-    const g = parseInt(hex.slice(3, 5), 16);
-    const b = parseInt(hex.slice(5, 7), 16);
-    return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  }
-
-  return NaN;
+  return hex ? rgbLuminance(hexToRgb(hex)) : NaN;
 }

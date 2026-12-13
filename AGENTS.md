@@ -5,12 +5,15 @@
 - `dist/muse-enhance.user.js`：由 `pnpm build` 生成的单文件油猴构建产物（已被 `.gitignore` 忽略，打 `v*` 标签后由 GitHub Actions 自动上传至 GitHub Release）。
 - `src/`：基于 `Vite + TypeScript + vite-plugin-monkey` 的模块化脚手架源码。
   - `src/types/`：强类型配置与插件生命周期接口。
-  - `src/config/`：默认配置、主题/字体/背景预设与双模主题包数据。
-  - `src/core/`：通用纯函数、配置与 IndexedDB 存储、`FeatureRegistry` 插件注册表。
-  - `src/features/`：新功能模块目录（v0.12+ 新增能力请按 `FeaturePlugin` 接口独立实现并注册）。
-  - `src/legacy/boot-runtime.js`：兼容运行时，供渐进式拆分迁移。
-- `tests/`：Vitest + happy-dom 单元测试。
+  - `src/config/`：默认配置、唯一配置清洗器（`sanitizeConfigPatch`）、主题/字体/背景预设与双模主题包数据。
+  - `src/core/`：通用纯函数（统一 BT.709 / WCAG 2.1）、配置与 IndexedDB 存储、遮挡检测、`FeatureRegistry` 插件注册表。
+  - `src/runtime/`：零延迟 `document-start` 运行时、增量 `DomEngine`、Token 计算、可逆 Phycat 渲染与核心样式。
+  - `src/features/`：独立插件目录（所有新增功能必须按 `FeaturePlugin` 接口独立实现并注册）。
+  - `src/ui/`：声明式设置面板 v2、原生设置融合宿主、快捷入口触发器与主题包视图。
+- `tests/`：Vitest + happy-dom 单元测试、属性测试（`pbt.ts` / `bugs-property.test.ts`）、不变量形式化验证（`invariants.test.ts`）与性能基准（`performance.test.ts`）。
 - `.github/workflows/release.yml`：推送 `v*` 标签时自动执行 `pnpm verify` 并发布 GitHub Release 产物。
+- `CHANGELOG.md`：面向用户的版本更新日志（按 Keep a Changelog 分点排版，每次发版或合入用户可见改动须同步更新）。
+- `docs/ENGINEERING_SPEC.md`：**强制性工程架构、防屎山与零延迟性能规范（改动前必读）**。
 - `docs/ROADMAP.md`：同类 AI 聊天美化产品调研与分阶段开发路线图。
 - `.agents/skills/`：本项目已安装的专业开发与设计 Skill：
   - `tampermonkey`：油猴 API、Header 规范、沙箱模式、SPA 路由监听与常见坑位。
@@ -31,7 +34,10 @@ pnpm verify        # 依次执行 typecheck + test + build + check:meta
 
 ## 编码约定
 
-1. 保持 `@name` 与 `@namespace`（`https://github.com/RainbowRain9/muse-enhance`）稳定，避免油猴将更新识别为新脚本。
+> 完整架构边界、体积/性能红线、10 条核心不变量与“一 Bug 一属性测试”门禁见 `docs/ENGINEERING_SPEC.md`。
+
+1. 保持 `@name`、`@namespace`（`https://github.com/RainbowRain9/muse-enhance`）与 `@run-at document-start` 稳定，避免油猴将更新识别为新脚本或退化首屏加载速度。
 2. 任何 DOM 注入（Callout、高亮、按钮栏等）必须遵循 React/Next.js Hydration 安全原则：不在 `document.body` 头部强行 `prepend`、避免破坏 React 管理的文本节点结构、保证可逆且在 `MutationObserver` 中过滤脚本自生节点。
-3. 所有新增配置项须在 `src/types/config.ts` 与 `src/config/defaults.ts` 声明默认值并保证旧版本 `localStorage` 平滑向后兼容。
-4. 每次改动完成后执行 `pnpm verify` 确保类型、单测、构建与油猴元数据全部通过。
+3. 严禁引入兼容层堆叠、逻辑多处复制、`setInterval` 轮询、长防抖、`innerText` 强制回流、全量清属性再重写或流式 $O(N)$ 全扫。
+4. 所有新增配置项须在 `src/types/config.ts` 与 `src/config/defaults.ts`（唯一清洗器 `sanitizeConfigPatch`）声明默认值并保证旧版本 `localStorage` 平滑向后兼容。
+5. 每次修复 Bug 必须补充对应的属性测试（PBT）与不变量断言；每次改动完成后执行 `pnpm verify` 确保类型、单测、构建与油猴元数据全部通过。

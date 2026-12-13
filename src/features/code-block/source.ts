@@ -25,9 +25,10 @@ export function languageLabel(pre: HTMLElement): string {
 export function readSource(source: HTMLElement): string {
   const text = source.textContent ?? '';
   if (!source.childElementCount) return text;
-  if (!text.includes('\n') && source.children.length > 1 &&
-      [...source.children].every((el) => el.matches('.line, [data-line], div'))) {
-    return [...source.children].map((line) => line.textContent).join('\n');
+  const kids = [...source.children];
+  if (kids.length > 1 && kids.every((el) => el.matches('.line, [data-line], div'))) {
+    // 逐行容器直接按行读取，避免容器间空白换行与空行内的 <br> 重复计数。
+    return kids.map((line) => (line.textContent ?? '').replace(/\r?\n/g, '')).join('\n');
   }
   if (!source.querySelector('br')) return text;
   const walker = document.createTreeWalker(source, 5); // SHOW_ELEMENT | SHOW_TEXT，兼容油猴沙箱

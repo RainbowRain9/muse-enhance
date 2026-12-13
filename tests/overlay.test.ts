@@ -84,6 +84,27 @@ describe('findBlockingOverlay', () => {
     expect(findBlockingOverlay()).toBe(lightbox);
   });
 
+  it('detects a role-less fixed lightbox nested inside a portal wrapper while ignoring app shells', () => {
+    const app = document.createElement('div');
+    app.id = '__next';
+    const appChild = document.createElement('div');
+    appChild.style.position = 'fixed';
+    app.appendChild(appChild);
+    document.body.appendChild(app);
+    mockRect(appChild, window.innerWidth, window.innerHeight);
+    expect(findBlockingOverlay()).toBeNull();
+
+    const portal = document.createElement('div');
+    portal.setAttribute('data-radix-portal', '');
+    const lightbox = document.createElement('div');
+    lightbox.style.position = 'fixed';
+    portal.appendChild(lightbox);
+    document.body.appendChild(portal);
+    mockRect(lightbox, window.innerWidth, window.innerHeight);
+
+    expect(findBlockingOverlay()).toBe(lightbox);
+  });
+
   it('prefers the fullscreen element outside the extension root', () => {
     const fullscreen = document.createElement('div');
     document.body.appendChild(fullscreen);
