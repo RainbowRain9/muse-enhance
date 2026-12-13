@@ -39,12 +39,16 @@ export function parseImportedConfig(rawText: string): { ok: true; patch: Partial
   }
 
   const obj = parsed as Record<string, unknown>;
-  const source =
-    obj.schema === 'muse-chat-beautify-config' && obj.config && typeof obj.config === 'object' && !Array.isArray(obj.config)
-      ? obj.config
-      : obj;
+  const isBundle = obj.schema === 'muse-chat-beautify-config' && !!obj.config && typeof obj.config === 'object' && !Array.isArray(obj.config);
+  const source = isBundle ? (obj.config as Record<string, unknown>) : obj;
 
   const { patch, matched } = sanitizeConfigPatch(source, ALL_CONFIG_KEYS, TRANSIENT_KEYS);
   if (matched === 0) return { ok: false, error: '未识别到有效的 Muse 美化配置字段' };
+  // 完整导出总是携带默认空 CSS；导入时不应清空或关闭本机既有自定义 CSS。
+  if (isBundle && patch.customCss === '') {
+    delete patch.customCss;
+    delete patch.customCssEnabled;
+    delete patch.customCssLive;
+  }
   return { ok: true, patch };
 }

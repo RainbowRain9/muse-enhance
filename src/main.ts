@@ -5,6 +5,7 @@ import { FeatureRegistry } from './core/plugin-registry';
 import { loadConfig, saveConfig } from './core/storage';
 import { FEATURE_PLUGINS } from './features';
 import { bootRuntime, type RuntimeHandle } from './runtime';
+import { applyCustomCss } from './runtime/custom-css';
 import type { FeatureContext } from './types/config';
 import { mountSettingsV2, type SettingsV2Handle } from './ui/settings-v2';
 
@@ -86,6 +87,12 @@ if (window.top === window.self) {
       config.timeline = !config.timeline;
       saveConfig(config);
       registry.runAppearance(ctx);
+      settingsV2?.sync();
+    });
+    GM_registerMenuCommand('安全模式：紧急停用自定义 CSS', () => {
+      config.customCssEnabled = false;
+      saveConfig(config);
+      applyCustomCss(config);
       settingsV2?.sync();
     });
   }

@@ -4,6 +4,7 @@ import { BG_PRESETS, FONT_PRESETS, MONO_PRESETS } from '../config/presets';
 import { deleteLocalBgRecord, loadConfig, loadLocalBgRecord, loadRuntimeHints, saveConfig, saveLocalBgRecord, saveRuntimeHints } from '../core/storage';
 import { clamp, colorLuminance, formatBytes, normalizeHex, type RgbTuple } from '../core/utils';
 import type { ChatSnapshot, MuseConfig } from '../types/config';
+import { applyCustomCss, CUSTOM_CSS_STYLE_ID, isSafeMode, removeCustomCss } from './custom-css';
 import { DomEngine, findChatPane, findComposer, findMessageLog } from './dom-engine';
 import { applyPhycatThemeVars, enhancePhycat } from './phycat';
 import runtimeCss from './style.css?inline';
@@ -67,6 +68,7 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
   for (const id of ['mcb-style', 'mcb-bg-layer']) document.getElementById(id)?.remove();
   const style = document.createElement('style'); style.id = 'mcb-style'; style.textContent = runtimeCss;
   (document.head || document.documentElement).appendChild(style);
+  safe('customCss', () => applyCustomCss(cfg));
 
   const bgLayer = document.createElement('div');
   bgLayer.id = 'mcb-bg-layer'; bgLayer.setAttribute('aria-hidden', 'true');
@@ -96,6 +98,7 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
   const ensureMounted = () => {
     const head = document.head || document.documentElement;
     if (head && !style.isConnected) head.appendChild(style);
+    if (!document.getElementById(CUSTOM_CSS_STYLE_ID)) safe('customCss', () => applyCustomCss(cfg));
     const doc = document.documentElement;
     if (cfg.bgMode === 'off') { if (bgLayer.isConnected) bgLayer.remove(); doc.classList.remove('mcb-bg-mounted'); }
     else if (document.body) { if (!bgLayer.isConnected) document.body.appendChild(bgLayer); doc.classList.add('mcb-bg-mounted'); }
@@ -171,10 +174,13 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
   const syncWebFonts = () => {
     if (!document.head) return;
     const urls = new Set<string>();
+    // 自定义字体 URL 属于外部 CSS：必须受总开关与安全模式约束；内置字体预设只受总开关约束。
     if (cfg.loadWebFont) {
       for (const u of [FONT_PRESETS.find((p) => p.id === cfg.fontPreset)?.url, MONO_PRESETS.find((p) => p.id === cfg.monoPreset)?.url]) if (u) urls.add(u);
+      if (!isSafeMode()) {
+        for (const raw of String(cfg.customFontUrl || '').split(/[\n,]+/)) { const u = raw.trim(); if (/^https?:\/\/\S+$/i.test(u)) urls.add(u); }
+      }
     }
-    for (const raw of String(cfg.customFontUrl || '').split(/[\n,]+/)) { const u = raw.trim(); if (/^https?:\/\/\S+$/i.test(u)) urls.add(u); }
     const ex = new Map([...document.head.querySelectorAll<HTMLLinkElement>('link[data-mcb-font-link]')].map((el) => [el.dataset.mcbFontLink!, el]));
     for (const [u, el] of ex) if (!urls.has(u)) el.remove();
     for (const u of urls) if (!ex.has(u)) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = u; l.dataset.mcbFontLink = u; document.head.appendChild(l); }
@@ -186,6 +192,7 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
     setClasses(doc, { 'mcb-bubbles': !!cfg.bubbles, 'mcb-polish': !!cfg.polish, 'mcb-font-body-on': !!bf, 'mcb-font-mono-on': !!mf, 'mcb-font-scope-chat': cfg.fontScope !== 'global', 'mcb-font-scope-global': cfg.fontScope === 'global', 'mcb-font-size-on': sz, 'mcb-line-height-on': lh, 'mcb-letter-spacing-on': ls });
     setVars(doc, { '--mcb-width': `${cfg.width}px`, '--mcb-font-body': bf, '--mcb-font-mono': mf, '--mcb-font-size': sz ? `${cfg.fontSize}px` : '', '--mcb-line-height': lh ? String(cfg.lineHeight) : '', '--mcb-letter-spacing': ls ? `${cfg.letterSpacing}em` : '' });
     applyPhycatThemeVars(cfg, doc); applyBackground(false); applyMessageStyle();
+    safe('customCss', () => applyCustomCss(cfg));
   };
 
   const getChat = (): ChatSnapshot => { const { scroll, questions } = engine.getChat(); return { scroll, questions }; };
@@ -350,6 +357,6 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
       } catch { bgLoadError = '图片读取失败，请更换文件重试'; return { ok: false, error: bgLoadError }; }
     },
     async clearLocalBg() { await deleteLocalBgRecord(); setLocalBgBlob(null); cfg.bgHasLocal = false; cfg.bgLocalMeta = ''; bgLoadError = ''; saveConfig(cfg); applyAppearance(); },
-    dispose() { abort.abort(); domObs.disconnect(); themeObs.disconnect(); if (rafId) cancelAnimationFrame(rafId); engine.dispose(); },
+    dispose() { abort.abort(); domObs.disconnect(); themeObs.disconnect(); if (rafId) cancelAnimationFrame(rafId); engine.dispose(); removeCustomCss(); },
   };
 }

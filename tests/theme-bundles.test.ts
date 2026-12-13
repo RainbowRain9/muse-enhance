@@ -150,6 +150,27 @@ describe('theme bundles', () => {
     expect(popThemeBackup()?.patch.bgBlur).toBe(8);
   });
 
+  it('captures custom CSS only for import backups and restores it with the snapshot', () => {
+    const cfg = { ...DEFAULTS, customCss: '.old { color: #111; }', customCssEnabled: true, customCssLive: true };
+    pushThemeBackup(cfg);
+    expect(loadThemeBackups()[0]).not.toHaveProperty('customCss');
+
+    const backup = pushThemeBackup(cfg, '导入前', { includeCss: true });
+    expect(backup).toMatchObject({ customCss: '.old { color: #111; }', customCssEnabled: true, customCssLive: true });
+    expect(loadThemeBackups()[0]).toMatchObject({ customCss: '.old { color: #111; }' });
+
+    // 相同主题与相同 CSS 的重复导入备份必须去重。
+    expect(pushThemeBackup(cfg, '导入前', { includeCss: true }).id).toBe(backup.id);
+    expect(loadThemeBackups()).toHaveLength(2);
+
+    // 恢复按钮必须把导入前的 CSS 源码与启用状态一起还原。
+    cfg.customCss = '.new { color: #222; }'; cfg.customCssEnabled = false; cfg.customCssLive = false;
+    const controls = createThemeBundleControls(cfg, vi.fn(), () => false);
+    document.body.append(controls.controls);
+    document.querySelector<HTMLButtonElement>('#mcb-theme-restore')!.click();
+    expect(cfg).toMatchObject({ customCss: '.old { color: #111; }', customCssEnabled: true, customCssLive: true });
+  });
+
   it('stores custom themes and sanitizes corrupt or out-of-range data', () => {
     const cfg = { ...DEFAULTS, bgMode: 'preset' as const, bgPreset: 'warm-paper', bgBlur: 6 };
     const saved = addCustomTheme('  我的暖纸  ', cfg);

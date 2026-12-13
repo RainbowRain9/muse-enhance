@@ -285,3 +285,37 @@ describe('legacy runtime bubbles switch', () => {
     }
   });
 });
+
+describe('web font loading policy', () => {
+  const url = 'https://example.com/mcb-font.css';
+
+  it('loads custom font URLs only when web fonts are enabled and not in safe mode', () => {
+    const appended: HTMLLinkElement[] = [];
+    const original = document.head.appendChild.bind(document.head);
+    const append = vi.spyOn(document.head, 'appendChild').mockImplementation((node: Node) => {
+      if (node instanceof HTMLLinkElement && node.dataset.mcbFontLink === url) { appended.push(node); return node; }
+      return original(node);
+    });
+
+    config.customFontUrl = url;
+    try {
+      config.loadWebFont = false;
+      runtime.applyAppearance();
+      expect(appended).toHaveLength(0);
+
+      config.loadWebFont = true;
+      runtime.applyAppearance();
+      expect(appended).toHaveLength(1);
+
+      history.replaceState(null, '', '/?mcb-safe=1');
+      runtime.applyAppearance();
+      expect(appended).toHaveLength(1);
+    } finally {
+      append.mockRestore();
+      history.replaceState(null, '', '/');
+      config.loadWebFont = DEFAULTS.loadWebFont;
+      config.customFontUrl = DEFAULTS.customFontUrl;
+      runtime.applyAppearance();
+    }
+  });
+});

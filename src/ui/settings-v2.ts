@@ -1,8 +1,9 @@
 import { version as APP_VERSION } from '../../package.json';
-import { DEFAULTS, MAX_WIDTH, MIN_WIDTH, WIDTH_PRESETS } from '../config/defaults';
+import { DEFAULTS, MAX_CUSTOM_CSS, MAX_WIDTH, MIN_WIDTH, WIDTH_PRESETS } from '../config/defaults';
 import { BG_COLOR_SWATCHES, BG_PRESETS, FONT_PRESETS, MONO_PRESETS, MSG_AI_SWATCHES, MSG_USER_SWATCHES, PHYCAT_THEMES } from '../config/presets';
-import { SURFACE_MATERIALS, applyBuiltInTheme, applyMaterialOverlay, getBuiltInTheme, resolveEffectiveTone, resolveThemePatch, themePaletteMatches, type MaterialId } from '../config/theme-bundles';
-import { exportConfigToJson, parseImportedConfig } from '../core/config-io';
+import { SURFACE_MATERIALS, applyBuiltInTheme, applyMaterialOverlay, getBuiltInTheme, pushThemeBackup, resolveEffectiveTone, resolveThemePatch, themePaletteMatches, type MaterialId } from '../config/theme-bundles';
+import { exportConfigToJson } from '../core/config-io';
+import { encodeThemeShareCode, parseConfigInput, SHARE_KEYS } from '../core/share-code';
 import { deleteLocalBgRecord, loadConfig, saveConfig } from '../core/storage';
 import { clamp, debounce, normalizeHex } from '../core/utils';
 import { createCodeBlockControls } from '../features/code-block/settings';
@@ -124,6 +125,7 @@ export function mountSettingsV2(
 
   // Tab 1: Appearance
   const themes = createThemeBundleControls(cfg, commit, isDark);
+  const shareRow = el('<div class="mcb-v2-share-row"><button class="mcb-btn" id="mcb-v2-share-btn" type="button">复制分享码</button><span class="mcb-v2-io-msg" id="mcb-v2-share-msg" role="status" aria-live="polite"></span></div>');
   const bgPresetWrap = el(`<div id="mcb-bg-preset-wrap" class="mcb-col" hidden><label>精选渐变预设</label><div class="mcb-bg-grid" id="mcb-bg-grid">${BG_PRESETS.map((p) => `<button class="mcb-bg-tile" type="button" data-bg-preset="${p.id}" style="background:${p.css}"><span>${p.label}</span></button>`).join('')}</div></div>`);
   const bgColorWrap = el(`<div id="mcb-bg-color-wrap" class="mcb-col" hidden><label for="mcb-bg-color-hex">自定义背景颜色</label><div class="mcb-color-row"><input id="mcb-bg-color-picker" type="color"><input id="mcb-bg-color-hex" type="text" maxlength="9"></div>${hSwatches('mcb-bg-swatches', 'swatch', BG_COLOR_SWATCHES)}</div>`);
   const bgImageWrap = el('<div id="mcb-bg-image-wrap" class="mcb-col" hidden><label for="mcb-bg-url">图片链接（HTTPS URL）</label><input id="mcb-bg-url" type="text" placeholder="粘贴图片直链 https://... 或下方本地上传"><div class="mcb-file-row"><button class="mcb-btn" id="mcb-bg-upload-btn" type="button">上传本地图片</button><button class="mcb-btn" id="mcb-bg-clear-local" type="button" hidden>清除本地图</button><input id="mcb-bg-file" type="file" accept="image/*" hidden></div><div class="mcb-bg-status" id="mcb-bg-status"></div></div>');
@@ -142,7 +144,7 @@ export function mountSettingsV2(
     mkChk('mcb-bg-glass-toggle', 'bgGlass', '消息与输入区毛玻璃卡片'), gotoMsg,
   );
   panelOf('appearance').append(
-    group('主题预设包', [themes.controls]),
+    group('主题预设包', [shareRow, themes.controls]),
     note('每套主题均内置浅/深双模并可跟随系统自动切换；切换前自动备份，自定义主题仅保存在本机。'),
     group(null, [el('<div class="mcb-bg-preview"><div class="mcb-bg-preview-media" id="mcb-bg-preview-media"></div><div class="mcb-bg-preview-scrim" id="mcb-bg-preview-scrim"></div><div class="mcb-bg-preview-card" id="mcb-bg-preview-card"></div></div>')], 'mcb-v2-card-preview'),
     group('背景画布', [mkSeg('mcb-bg-mode-seg', 'bg-mode', [['off', '关闭'], ['preset', '渐变'], ['color', '纯色'], ['image', '图片']], () => cfg.bgMode, (v) => { cfg.bgMode = v as MuseConfig['bgMode']; }, undefined, true), bgPresetWrap, bgColorWrap, bgImageWrap]),
@@ -239,6 +241,23 @@ export function mountSettingsV2(
     group('Timeline 提问目录', [mkChk('mcb-timeline-toggle', 'timeline', '显示提问目录'), timeline.controls]),
     note('Alt+W 切换列宽，Alt+T 开关目录。至少两条提问时显示，窄屏下点击目录图标展开。'),
   );
+  const cssSafeNote = note('当前处于安全模式（?mcb-safe=1），自定义 CSS 已停用；移除 URL 参数并刷新即可恢复');
+  cssSafeNote.classList.add('mcb-v2-safe-note'); cssSafeNote.hidden = true;
+  const cssEditor = el(`<div class="mcb-col mcb-v2-css-editor"><div class="mcb-col-head"><label for="mcb-v2-custom-css">自定义 CSS</label><span class="mcb-v2-css-count" id="mcb-v2-css-count"></span></div><textarea id="mcb-v2-custom-css" maxlength="${MAX_CUSTOM_CSS}" spellcheck="false" placeholder="/* 仅作用于本机聊天页 */"></textarea><div class="mcb-v2-css-actions"><button class="mcb-btn" id="mcb-v2-css-apply" type="button">应用</button><button class="mcb-btn" id="mcb-v2-css-clear" type="button">清空</button></div></div>`);
+  const cssText = cssEditor.querySelector<HTMLTextAreaElement>('#mcb-v2-custom-css')!, cssCount = cssEditor.querySelector<HTMLElement>('#mcb-v2-css-count')!;
+  const cssSave = () => { cfg.customCss = cssText.value.slice(0, MAX_CUSTOM_CSS); commit(); };
+  const cssLive = debounce(cssSave, 180);
+  cssText.addEventListener('input', () => { cssCount.textContent = `已用 ${cssText.value.length} / ${MAX_CUSTOM_CSS} 字符`; if (cfg.customCssLive && cfg.customCssEnabled) cssLive(); });
+  cssText.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing) { e.preventDefault(); cssSave(); } });
+  cssEditor.querySelector('#mcb-v2-css-apply')!.addEventListener('click', cssSave);
+  cssEditor.querySelector('#mcb-v2-css-clear')!.addEventListener('click', () => { cssText.value = ''; cfg.customCss = ''; commit(); });
+  let cssBound: string | null = null;
+  syncers.push(() => {
+    if (cfg.customCss !== cssBound) { if (cssText.value !== cfg.customCss) cssText.value = cfg.customCss; cssBound = cfg.customCss; }
+    cssCount.textContent = `已用 ${cssText.value.length} / ${MAX_CUSTOM_CSS} 字符`;
+    cssSafeNote.hidden = !document.documentElement.hasAttribute('data-mcb-safe-mode');
+  });
+
   panelOf('general').append(
     group('入口与打开方式', [
       mkSeg('mcb-v2-entry-seg', 'entry', [['native', '仅原生设置'], ['topbar', '右上胶囊'], ['floating', '左下悬浮']], () => normalizeEntryMode(cfg.entryMode), (v) => { cfg.entryMode = normalizeEntryMode(v); }, '额外快捷入口', false, () => { saveConfig(cfg); syncAll(); triggerCtrl.update(); }),
@@ -246,9 +265,18 @@ export function mountSettingsV2(
     ]),
     group('快捷键速查', [el(`<div class="mcb-v2-kbd-grid">${[['打开 / 关闭设置', '<kbd>Alt</kbd>+<kbd>,</kbd>'], ['循环切换聊天宽度', '<kbd>Alt</kbd>+<kbd>W</kbd>'], ['开关提问目录', '<kbd>Alt</kbd>+<kbd>T</kbd>'], ['直达外观主题', '<kbd>Alt</kbd>+<kbd>B</kbd>'], ['直达气泡材质', '<kbd>Alt</kbd>+<kbd>M</kbd>'], ['直达排版与 Phycat', '<kbd>Alt</kbd>+<kbd>F</kbd> / <kbd>P</kbd>']].map(([l, k]) => `<div class="mcb-v2-kbd-item"><span>${l}</span><span>${k}</span></div>`).join('')}</div>`)]),
     group('配置备份与分享', [
-      el('<div class="mcb-v2-io-actions"><button class="mcb-btn" id="mcb-v2-export-btn" type="button">复制配置 JSON</button><button class="mcb-btn" id="mcb-v2-import-toggle" type="button">导入配置 JSON</button></div>'),
-      el('<div class="mcb-v2-io-box" id="mcb-v2-import-box" hidden><textarea id="mcb-v2-import-text" placeholder="粘贴导出的配置 JSON…"></textarea><button class="mcb-btn" id="mcb-v2-import-apply" type="button">应用导入并刷新</button></div>'),
-      el('<div class="mcb-v2-io-msg" id="mcb-v2-io-msg"></div>'),
+      el('<div class="mcb-v2-io-actions"><button class="mcb-btn" id="mcb-v2-export-btn" type="button">复制配置 JSON</button><button class="mcb-btn" id="mcb-v2-share-code-btn" type="button">复制分享码</button></div>'),
+      el('<div class="mcb-row"><label for="mcb-v2-share-css">分享码附带自定义 CSS</label><input id="mcb-v2-share-css" type="checkbox"></div>'),
+      el('<div class="mcb-v2-btn-row"><button class="mcb-btn" id="mcb-v2-import-toggle" type="button">导入配置或分享码</button></div>'),
+      el('<div class="mcb-v2-io-box" id="mcb-v2-import-box" hidden><textarea id="mcb-v2-import-text" placeholder="粘贴分享码（MUSE1:...）或配置 JSON"></textarea><button class="mcb-btn" id="mcb-v2-import-apply" type="button">应用导入</button></div>'),
+      el('<div class="mcb-v2-io-msg" id="mcb-v2-io-msg" role="status" aria-live="polite"></div>'),
+    ]),
+    group('高级自定义', [
+      mkChk('mcb-v2-css-enable', 'customCssEnabled', '启用自定义 CSS', () => { cfg.customCss = cssText.value.slice(0, MAX_CUSTOM_CSS); commit(); }),
+      cssEditor,
+      mkChk('mcb-v2-css-live', 'customCssLive', '实时同步（输入即生效）', () => { if (cfg.customCssLive) cfg.customCss = cssText.value.slice(0, MAX_CUSTOM_CSS); commit(); }),
+      cssSafeNote,
+      note('关闭开关只停止注入并清空已生效样式，文本框中的代码仍会保留；安全模式优先于开关。'),
     ]),
     group('维护与诊断', [el('<div class="mcb-v2-btn-row"><button class="mcb-btn" id="mcb-diag" type="button">复制诊断信息</button><button class="mcb-btn" id="mcb-reset" type="button">全部恢复默认</button></div>')]),
   );
@@ -368,17 +396,42 @@ export function mountSettingsV2(
   settingsEl.addEventListener('pointerdown', (e) => { if (!embedded && e.target instanceof HTMLInputElement && e.target.type === 'range') root!.classList.add('mcb-v2-scrubbing'); });
   for (const ev of ['pointerup', 'pointercancel']) window.addEventListener(ev, () => root!.classList.remove('mcb-v2-scrubbing'), { passive: true });
 
-  const showIo = (msg: string, st: 'ok' | 'err' | '' = '') => { ioMsgEl.textContent = msg; ioMsgEl.classList.toggle('is-ok', st === 'ok'); ioMsgEl.classList.toggle('is-err', st === 'err'); };
+  const setMsg = (el: HTMLElement, msg: string, st: 'ok' | 'err' | '' = '') => { el.textContent = msg; el.classList.toggle('is-ok', st === 'ok'); el.classList.toggle('is-err', st === 'err'); };
+  const showIo = (msg: string, st: 'ok' | 'err' | '' = '') => setMsg(ioMsgEl, msg, st);
+  const shareMsgEl = q('#mcb-v2-share-msg');
+  const copyShareCode = async (target: HTMLElement) => {
+    const includeCss = q<HTMLInputElement>('#mcb-v2-share-css').checked && !!cfg.customCss.trim();
+    let code: string;
+    try { code = await encodeThemeShareCode(cfg, { includeCss }); }
+    catch (err) { const msg = err instanceof Error ? err.message : '生成分享码失败'; setMsg(shareMsgEl, msg, 'err'); showIo(msg, 'err'); return; }
+    try { await navigator.clipboard.writeText(code); setMsg(target, `分享码已复制（${includeCss ? '含' : '不含'}自定义 CSS）`, 'ok'); }
+    catch { importBoxEl.hidden = false; importTextEl.value = code; importTextEl.select(); switchTab('general'); showIo('无法写入剪贴板，分享码已填入导入框，可手动复制', 'err'); }
+  };
+  q('#mcb-v2-share-btn').addEventListener('click', () => copyShareCode(shareMsgEl));
+  q('#mcb-v2-share-code-btn').addEventListener('click', () => copyShareCode(ioMsgEl));
   q('#mcb-v2-export-btn').addEventListener('click', async () => {
     const json = exportConfigToJson(cfg);
     try { await navigator.clipboard.writeText(json); showIo('配置 JSON 已复制到剪贴板 ✓', 'ok'); }
     catch { importBoxEl.hidden = false; importTextEl.value = json; importTextEl.select(); showIo('无法写入剪贴板，已展开 JSON 供手动复制'); }
   });
   q('#mcb-v2-import-toggle').addEventListener('click', () => { importBoxEl.hidden = !importBoxEl.hidden; if (!importBoxEl.hidden) importTextEl.focus(); });
-  q('#mcb-v2-import-apply').addEventListener('click', () => {
-    const res = parseImportedConfig(importTextEl.value);
+  q('#mcb-v2-import-apply').addEventListener('click', async () => {
+    const res = await parseConfigInput(importTextEl.value);
     if (!res.ok) { showIo(res.error, 'err'); return; }
-    Object.assign(cfg, res.patch); saveConfig(cfg); showIo('配置已导入，正在刷新页面生效…', 'ok'); setTimeout(() => location.reload(), 420);
+    const count = Object.keys(res.patch).length;
+    if (res.includesCss) { res.patch.customCssEnabled = false; res.patch.customCssLive = false; }
+    pushThemeBackup(cfg, res.via === 'share' ? '导入分享码前' : '导入配置前', { includeCss: res.includesCss });
+    // 分享码只编码与 DEFAULTS 的差量，应用前需先还原视觉键并清除本机壁纸/主题绑定，避免旧主题残留。
+    if (res.via === 'share') {
+      const dst = cfg as unknown as Record<keyof MuseConfig, unknown>;
+      for (const k of SHARE_KEYS) dst[k] = DEFAULTS[k];
+      cfg.bgHasLocal = false; cfg.bgLocalMeta = ''; cfg.activeThemeId = '';
+    }
+    Object.assign(cfg, res.patch);
+    commit(); runtime?.refreshNow(); triggerCtrl.update();
+    const src = res.via === 'share' ? '分享码' : '配置 JSON';
+    const summary = res.via === 'share' && count === 0 ? `已从${src}还原默认外观并即时生效` : `已从${src}导入 ${count} 项配置并即时生效`;
+    showIo(`${summary}${res.includesCss ? '；已导入自定义 CSS，但默认关闭；请检查代码后到高级自定义手动开启' : ''}`, 'ok');
   });
   q('#mcb-diag').addEventListener('click', async (e) => {
     const btn = e.currentTarget as HTMLButtonElement, txt = JSON.stringify(runtime?.getDiagnostics() ?? { version, cfg }, null, 2);
@@ -388,7 +441,7 @@ export function mountSettingsV2(
   });
   q('#mcb-reset').addEventListener('click', async () => {
     await (runtime ? runtime.clearLocalBg() : deleteLocalBgRecord());
-    Object.assign(cfg, DEFAULTS); commit(); triggerCtrl.update(); runtime?.refreshNow();
+    cssBound = null; Object.assign(cfg, DEFAULTS); commit(); triggerCtrl.update(); runtime?.refreshNow();
   });
 
   document.addEventListener('keydown', (e) => {

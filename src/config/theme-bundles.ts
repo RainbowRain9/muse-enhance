@@ -1,6 +1,6 @@
 import { clamp, colorLuminance, formatFontFamily, hexToRgb, normalizeHex } from '../core/utils';
-import type { MsgBorderStyle, MsgShadowStyle, MuseConfig, ThemeMode } from '../types/config';
-import { DEFAULTS, sanitizeConfigPatch } from './defaults';
+import type { CodeThemeId, MsgBorderStyle, MsgShadowStyle, MuseConfig, ThemeMode } from '../types/config';
+import { DEFAULTS, MAX_CUSTOM_CSS, sanitizeConfigPatch } from './defaults';
 import { BG_PRESETS, FONT_PRESETS, PHYCAT_THEMES } from './presets';
 
 export const THEME_KEYS = [
@@ -33,7 +33,12 @@ export const SURFACE_MATERIALS: readonly SurfaceMaterial[] = [
 
 export interface ThemeBundle { id: string; label: string; description: string; light: ThemePatch; dark: ThemePatch }
 export interface CustomTheme { id: string; label: string; createdAt: string; tone: ThemeTone; patch: ThemePatch }
-export interface ThemeBackup { id: string; at: string; label: string; activeThemeId?: string; patch: ThemePatch }
+export interface ThemeBackup {
+  id: string; at: string; label: string; activeThemeId?: string; codeTheme?: CodeThemeId; patch: ThemePatch;
+  /** 仅导入前备份会附带本机自定义 CSS，用于恢复被导入内容覆盖的样式。 */
+  customCss?: string; customCssEnabled?: boolean; customCssLive?: boolean;
+}
+export interface ThemeBackupOptions { includeCss?: boolean }
 export interface ThemePreview {
   tone: ThemeTone; aiFrameless: boolean; userRadius: number; background: string;
   accent: string; accent2: string; bubbleAi: string; bubbleUser: string; ink: string; muted: string;
@@ -197,21 +202,34 @@ export function loadThemeBackups(): ThemeBackup[] {
     if (!item || typeof item !== 'object') continue;
     const rec = item as Record<string, unknown>, patch = sanitizeThemePatch(rec.patch);
     if (!patch) continue;
+    const extra = sanitizeConfigPatch(rec, ['codeTheme', 'customCss']).patch;
+    const hasCss = typeof rec.customCss === 'string';
     list.push({
       id: typeof rec.id === 'string' && rec.id ? rec.id : uid('backup'),
       at: typeof rec.at === 'string' ? rec.at : new Date().toISOString(),
       label: typeof rec.label === 'string' && rec.label ? rec.label.slice(0, 32) : '切换前外观',
-      activeThemeId: typeof rec.activeThemeId === 'string' ? rec.activeThemeId.slice(0, 64) : undefined, patch,
+      activeThemeId: typeof rec.activeThemeId === 'string' ? rec.activeThemeId.slice(0, 64) : undefined,
+      ...(extra.codeTheme ? { codeTheme: extra.codeTheme } : {}), patch,
+      ...(hasCss ? { customCss: extra.customCss ?? '', customCssEnabled: rec.customCssEnabled === true, customCssLive: rec.customCssLive === true } : {}),
     });
     if (list.length >= MAX_BACKUPS) break;
   }
   return list;
 }
 export const saveThemeBackups = (list: ThemeBackup[]): void => writeJson(BACKUP_KEY, list.slice(0, MAX_BACKUPS));
-export function pushThemeBackup(cfg: MuseConfig, label = '切换前外观'): ThemeBackup {
+export function pushThemeBackup(cfg: MuseConfig, label = '切换前外观', opts: ThemeBackupOptions = {}): ThemeBackup {
   const patch = themePatch(cfg), list = loadThemeBackups();
-  if (list[0] && sameThemePatch(list[0].patch, patch)) return list[0];
-  const b: ThemeBackup = { id: uid('backup'), at: new Date().toISOString(), label: label.trim().slice(0, 32) || '切换前外观', activeThemeId: cfg.activeThemeId || undefined, patch };
+  const includeCss = !!opts.includeCss;
+  const css = includeCss ? String(cfg.customCss || '').slice(0, MAX_CUSTOM_CSS) : undefined;
+  const sameCss = !includeCss || (list[0]?.customCss === css
+    && list[0]?.customCssEnabled === !!cfg.customCssEnabled
+    && list[0]?.customCssLive === !!cfg.customCssLive);
+  if (list[0] && sameThemePatch(list[0].patch, patch) && (list[0].codeTheme ?? DEFAULTS.codeTheme) === cfg.codeTheme && sameCss) return list[0];
+  const b: ThemeBackup = {
+    id: uid('backup'), at: new Date().toISOString(), label: label.trim().slice(0, 32) || '切换前外观',
+    activeThemeId: cfg.activeThemeId || undefined, codeTheme: cfg.codeTheme, patch,
+    ...(includeCss ? { customCss: css ?? '', customCssEnabled: !!cfg.customCssEnabled, customCssLive: !!cfg.customCssLive } : {}),
+  };
   saveThemeBackups([b, ...list]);
   return b;
 }

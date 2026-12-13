@@ -13,6 +13,16 @@ export type MsgShadowStyle = 'none' | 'soft' | 'float';
 export type EntryMode = 'native' | 'topbar' | 'floating';
 export type ThemeMode = 'auto' | 'light' | 'dark';
 export type SettingsTabId = 'appearance' | 'bubbles' | 'typography' | 'layout' | 'general';
+export type CodeThemeId =
+  | 'auto'
+  | 'one-dark'
+  | 'tokyo-night'
+  | 'tokyo-night-day'
+  | 'github-dark'
+  | 'github-light'
+  | 'catppuccin-mocha'
+  | 'catppuccin-latte'
+  | 'nord';
 
 export interface CodeBlockConfig {
   codeBlocks: boolean;
@@ -20,6 +30,7 @@ export interface CodeBlockConfig {
   codeLineNumbers: boolean;
   codeWrap: boolean;
   codeFoldAfter: number;
+  codeTheme: CodeThemeId;
 }
 
 export interface TimelineConfig {
@@ -82,6 +93,9 @@ export interface MuseConfig extends CodeBlockConfig, TimelineConfig {
   phycatWatermark: boolean;
   entryMode: EntryMode;
   settingsPeek: boolean;
+  customCssEnabled: boolean;
+  customCss: string;
+  customCssLive: boolean;
   themeMode: ThemeMode;
   activeThemeId: string;
 }

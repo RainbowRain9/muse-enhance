@@ -206,6 +206,17 @@ html.mcb-dark .mcb-native-nav-btn { --nv-fg: #d1d5db; --nv-ico: #9ca3af; --nv-hb
 .mcb-v2-kbd-item kbd { font-size: 11px; padding: 2px 6px; border-radius: 6px; background: var(--v2-card-elev); border: 1px solid var(--v2-border); color: var(--v2-muted); }
 .mcb-v2-io-box { padding: 8px 0 6px; display: flex; flex-direction: column; gap: 8px; }
 
+/* Share code & advanced custom CSS */
+.mcb-v2-share-row { display: flex; align-items: center; gap: 8px; padding: 2px 0 10px; margin-bottom: 8px; border-bottom: 1px solid var(--v2-divider); }
+.mcb-v2-share-row .mcb-btn { flex: none; }
+.mcb-v2-share-row .mcb-v2-io-msg { flex: 1 1 auto; min-width: 0; padding-top: 0; text-align: right; }
+#mcb-settings .mcb-v2-css-editor textarea { min-height: 132px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; line-height: 1.55; tab-size: 2; }
+#mcb-settings .mcb-v2-css-count { font-size: 11px; color: var(--v2-muted); font-variant-numeric: tabular-nums; }
+.mcb-v2-css-actions { display: flex; gap: 8px; }
+.mcb-v2-css-actions .mcb-btn { flex: 1 1 0; }
+#mcb-settings .mcb-v2-safe-note { margin: 0; padding: 7px 10px; border-radius: 9px; background: rgba(245,158,11,.12); border: 1px solid rgba(245,158,11,.42); color: #b45309; }
+#mcb-root.mcb-v2.mcb-dark .mcb-v2-safe-note, html.mcb-dark #mcb-native-embed .mcb-v2-safe-note { color: #fbbf24; }
+
 @container (max-width: 514px) {
   .mcb-v2-tab-btn svg { display: none; }
   .mcb-v2-tab-btn { font-size: 12px; padding: 0 2px; }

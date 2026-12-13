@@ -24,8 +24,10 @@ export const CODE_BLOCK_DEFAULTS: CodeBlockConfig = {
   codeLineNumbers: true,
   codeWrap: false,
   codeFoldAfter: 40,
+  codeTheme: 'auto',
 };
 export const MAX_CODE_FOLD_AFTER = 200;
+export const MAX_CUSTOM_CSS = 32768;
 
 export function normalizeCodeFoldAfter(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value)
@@ -98,6 +100,9 @@ export const DEFAULTS: MuseConfig = {
   phycatWatermark: true,
   entryMode: 'native',
   settingsPeek: false,
+  customCssEnabled: false,
+  customCss: '',
+  customCssLive: false,
   themeMode: 'auto',
   activeThemeId: '',
 };
@@ -125,6 +130,7 @@ const ENUM_CONFIG_SETS: Partial<Record<keyof MuseConfig, ReadonlySet<string>>> =
   fontScope: new Set(['chat', 'global']),
   timelinePosition: new Set(['left', 'right']),
   timelineTrigger: new Set(['hover', 'click']),
+  codeTheme: new Set(['auto', 'one-dark', 'tokyo-night', 'tokyo-night-day', 'github-dark', 'github-light', 'catppuccin-mocha', 'catppuccin-latte', 'nord']),
   themeMode: new Set(['auto', 'light', 'dark']),
 };
 
@@ -177,7 +183,14 @@ export function sanitizeConfigPatch<K extends keyof MuseConfig>(
       }
       continue;
     }
-    if (typeof value !== 'string' || value.length > 2048) continue;
+    if (typeof value !== 'string') continue;
+    // 自定义 CSS 单独限流：超长时截断而非整段丢弃，其余字符串仍保持 2048 上限。
+    if (key === 'customCss') {
+      patch[key] = value.slice(0, MAX_CUSTOM_CSS);
+      matched++;
+      continue;
+    }
+    if (value.length > 2048) continue;
     if (key === 'entryMode') {
       if (!VALID_ENTRY_MODES.has(value)) continue;
       patch[key] = normalizeEntryMode(value);

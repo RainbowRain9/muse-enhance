@@ -159,6 +159,12 @@ export function createThemeBundleControls(cfg: MuseConfig, commit: () => void, g
     const b = popThemeBackup();
     if (!b) { status('没有可恢复的切换记录', true); return; }
     applyThemePatch(cfg, b.patch); cfg.activeThemeId = b.activeThemeId || '';
+    cfg.codeTheme = b.codeTheme || 'auto';
+    if (typeof b.customCss === 'string') {
+      cfg.customCss = b.customCss;
+      cfg.customCssEnabled = !!b.customCssEnabled;
+      cfg.customCssLive = !!b.customCssLive;
+    }
     commit(); backups = loadThemeBackups(); sync(); status(`已恢复「${b.label}」`);
   });
 

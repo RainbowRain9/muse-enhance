@@ -1,7 +1,8 @@
-import { CODE_BLOCK_DEFAULTS } from '../../config/defaults';
-import type { CodeBlockConfig, FeatureContext, FeaturePlugin } from '../../types/config';
+import { CODE_BLOCK_DEFAULTS, DEFAULTS } from '../../config/defaults';
+import type { CodeBlockConfig, FeatureContext, FeaturePlugin, MuseConfig } from '../../types/config';
 import { CodeBlock } from './block';
 import { ACTION } from './native-toolbar';
+import { codeThemeState, type CodeThemeState } from './theme';
 import css from './style.css?inline';
 
 const MESSAGE_PRE = ':is([data-message-item],[data-message-role],[role="log"]) pre';
@@ -10,7 +11,8 @@ const eligible = (pre: HTMLPreElement) => pre.isConnected && pre.matches(MESSAGE
 
 const blocks = new Map<HTMLPreElement, CodeBlock>(), dirty = new Set<HTMLPreElement>();
 const optKeys = Object.keys(CODE_BLOCK_DEFAULTS) as (keyof CodeBlockConfig)[];
-let config: CodeBlockConfig = CODE_BLOCK_DEFAULTS, style: HTMLStyleElement | undefined, obs: MutationObserver | undefined, ro: ResizeObserver | undefined, frame = 0, rescan = false;
+const watchKeys: (keyof MuseConfig)[] = [...optKeys, 'phycatTheme', 'msgAiColor', 'bgColor', 'activeThemeId', 'bgMode'];
+let config: MuseConfig = DEFAULTS, theme: CodeThemeState = codeThemeState(DEFAULTS), style: HTMLStyleElement | undefined, obs: MutationObserver | undefined, ro: ResizeObserver | undefined, frame = 0, rescan = false;
 
 function flush(): void {
   frame = 0;
@@ -19,7 +21,7 @@ function flush(): void {
     let b = blocks.get(pre);
     if (!eligible(pre)) { if (b) { ro?.unobserve(pre); b.dispose(); blocks.delete(pre); } continue; }
     if (!b) { b = new CodeBlock(pre, config); blocks.set(pre, b); ro?.observe(pre); }
-    b.update(config);
+    b.update(config, theme);
   }
   dirty.clear();
 }
@@ -48,7 +50,8 @@ function changed(rs: MutationRecord[]): void {
 function apply(ctx: FeatureContext): void {
   config = ctx.getConfig();
   if (!config.codeBlocks) { dispose(); return; }
-  if (!style?.isConnected) { style = document.createElement('style'); style.id = 'mcb-code-style'; style.textContent = css; (document.head || document.documentElement).appendChild(style); }
+  theme = codeThemeState(config);
+  if (!style?.isConnected) { style = document.createElement('style'); style.id = 'mcb-code-style'; style.dataset.mcbGen = '1'; style.textContent = css; (document.head || document.documentElement).appendChild(style); }
   if (!obs) {
     obs = new MutationObserver(changed);
     obs.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'data-language', 'data-lang', 'language', 'aria-label', 'title', 'download'] });
@@ -65,6 +68,6 @@ function dispose(): void {
 
 export const codeBlockPlugin: FeaturePlugin = {
   id: 'code-block', name: '代码块美化', init: apply, onRefresh: apply,
-  onAppearance(ctx) { const next = ctx.getConfig(); if (optKeys.some((k) => next[k] !== config[k])) apply(ctx); },
+  onAppearance(ctx) { const next = ctx.getConfig(); if (watchKeys.some((k) => next[k] !== config[k])) apply(ctx); },
   dispose,
 };
