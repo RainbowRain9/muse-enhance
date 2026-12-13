@@ -1,17 +1,43 @@
 // ==UserScript==
 // @name         Muse Chat 美化：宽屏 + Timeline + 字体 + 背景 + Phycat 渲染
 // @namespace    local.muse.beautify
-// @version      0.11.0
+// @version      0.11.1
 // @description  美化 Muse Chat：Phycat 风格 Markdown 渲染（Callout 提示框解析与折叠水印、==高亮== 与强调色加粗、6 套主题配色、胶囊标题与菱形分割线）、自定义背景（渐变/纯色/图片/本地上传 + 毛玻璃）、自定义字体、宽屏聊天列、DeepSeek 式右侧 Timeline。
 // @author       Herberht (local)
 // @match        *://muse.ai/*
 // @match        *://*.muse.ai/*
+// @match        *://museai.com/*
+// @match        *://*.museai.com/*
 // @run-at       document-idle
 // @grant        GM_registerMenuCommand
+// @grant        unsafeWindow
 // ==/UserScript==
 
 (() => {
   'use strict';
+  if (window.top !== window.self) return;
+
+  const lastErrors = [];
+  function safeRun(label, fn) {
+    try { return fn(); }
+    catch (err) {
+      const msg = `${label}: ${err?.message || String(err)}`;
+      lastErrors.push(msg);
+      if (lastErrors.length > 20) lastErrors.shift();
+      console.error('[Muse 美化]', label, err);
+      return undefined;
+    }
+  }
+
+  function boot() {
+    if (!document.body) {
+      document.addEventListener('DOMContentLoaded', boot, { once: true });
+      return;
+    }
+    // 清理可能残留的旧版节点，防止重复安装冲突
+    for (const id of ['mcb-style', 'mcb-root', 'mcb-bg-layer']) {
+      document.getElementById(id)?.remove();
+    }
 
   /* ------------------------------------------------------------------ *
    * v0.11 升级说明（基于实测 DOM：[data-hatch-chat-column] / #hatch-chat-scroll）
@@ -1051,11 +1077,14 @@
   let bgImgReqSeq = 0;
 
   function ensureBgLayer() {
-    if (document.body && bgLayer.parentElement !== document.body) {
-      document.body.prepend(bgLayer);
+    if (cfg.bgMode === 'off') {
+      if (bgLayer.isConnected) bgLayer.remove();
+      return;
+    }
+    if (document.body && !bgLayer.isConnected) {
+      document.body.appendChild(bgLayer);
     }
   }
-  ensureBgLayer();
 
   function resolveBgImageSrc() {
     if (cfg.bgHasLocal && localBgObjectUrl) return localBgObjectUrl;
@@ -1270,7 +1299,7 @@
 
   const CALLOUT_HEAD_RE = /^\s*\[!([a-zA-Z0-9_-]+)\]([+-])?(?:[ \t]+([^\n]*))?/;
   const MARK_SKIP_SEL = 'pre, code, kbd, samp, .katex, .MathJax, mjx-container, svg, textarea, input, select, option, button, script, style, mark, #mcb-root, [data-mcb-callout-src="1"], [data-mcb-mark-delim="1"]';
-  const HIGHLIGHT_RE = /==(?=\S)([^=\n]+?(?<=\S))==/g;
+  const HIGHLIGHT_RE = /==([^\s=](?:[^=\n]*?[^\s=])?)==/g;
 
   function revertCallouts() {
     for (const bq of $$('blockquote.mcb-callout')) {
@@ -1455,17 +1484,18 @@
         }
       }
 
-      // 2) 处理纯文本节点内的 ==高亮文字==（安全排除代码/数学公式/等号比较）
-      const walker = document.createTreeWalker(msg, NodeFilter.SHOW_TEXT, {
-        acceptNode(node) {
-          if (!node.nodeValue || !node.nodeValue.includes('==')) return NodeFilter.FILTER_REJECT;
-          const p = node.parentElement;
-          if (!p || p.closest(MARK_SKIP_SEL)) return NodeFilter.FILTER_REJECT;
-          return NodeFilter.FILTER_ACCEPT;
-        },
-      });
+      // 2) 处理纯文本节点内的 ==高亮文字==（递归遍历，兼容油猴沙箱，排除代码/公式/等号比较）
       const textNodes = [];
-      for (let n = walker.nextNode(); n; n = walker.nextNode()) textNodes.push(n);
+      const walkText = (node) => {
+        for (let cur = node.firstChild; cur; cur = cur.nextSibling) {
+          if (cur.nodeType === 3) {
+            if (cur.nodeValue && cur.nodeValue.includes('==')) textNodes.push(cur);
+          } else if (cur.nodeType === 1) {
+            if (!cur.matches?.(MARK_SKIP_SEL)) walkText(cur);
+          }
+        }
+      };
+      walkText(msg);
       for (const node of textNodes) {
         const text = node.nodeValue;
         HIGHLIGHT_RE.lastIndex = 0;
@@ -1541,14 +1571,14 @@
     doc.classList.toggle('mcb-letter-spacing-on', hasLS);
     hasLS ? doc.style.setProperty('--mcb-letter-spacing', `${cfg.letterSpacing}em`) : doc.style.removeProperty('--mcb-letter-spacing');
 
-    syncWebFonts();
-    applyPhycatTheme();
-    applyBackground();
-    enhancePhycatContent();
+    safeRun('syncWebFonts', syncWebFonts);
+    safeRun('applyPhycatTheme', applyPhycatTheme);
+    safeRun('applyBackground', applyBackground);
+    safeRun('enhancePhycatContent', enhancePhycatContent);
   }
   // 首次开启自定义背景前先采样页面原生背景亮度，避免透明化后丢判
   let cachedNativeDark = null;
-  {
+  safeRun('probeNativeDark', () => {
     const doc = document.documentElement;
     const rawBg = getComputedStyle(document.body || doc).backgroundColor;
     const rawDocBg = getComputedStyle(doc).backgroundColor;
@@ -1557,8 +1587,7 @@
       const [r, g, b, a = 1] = m[1].split(',').map(parseFloat);
       if (a >= 0.1) cachedNativeDark = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 < 0.42;
     }
-  }
-  applyAppearance();
+  });
 
   /* ---------------- DOM 发现 ---------------- */
   function findComposer() {
@@ -1747,7 +1776,7 @@
 
     <div id="mcb-settings" hidden>
       <div class="mcb-head">
-        <div class="mcb-head-title"><strong>Muse 美化</strong><span>v0.11</span></div>
+        <div class="mcb-head-title"><strong>Muse 美化</strong><span>v0.11.1</span></div>
         <button id="mcb-close" type="button" aria-label="关闭设置">×</button>
       </div>
       <div class="mcb-tabs" role="tablist">
@@ -2103,7 +2132,9 @@
     const scrollEl = findScrollContainer(), logEl = findMessageLog();
     const bgRect = bgLayer.getBoundingClientRect();
     return {
-      version: '0.11.0', url: location.href, viewport: { w: innerWidth, h: innerHeight }, cfg: { ...cfg },
+      version: '0.11.1', url: location.href, viewport: { w: innerWidth, h: innerHeight }, cfg: { ...cfg },
+      mounted: { style: style.isConnected, root: root.isConnected, bgLayer: bgLayer.isConnected },
+      lastErrors: [...lastErrors],
       resolvedFonts: {
         body: resolveBodyFont() || '(default)', mono: resolveMonoFont() || '(default)',
         loadedLinks: $$('link[data-mcb-font-link]', document.head).map((l) => l.href),
@@ -2130,6 +2161,7 @@
     };
   }
   window.__MUSE_BEAUTIFY_DEBUG__ = diagnostics;
+  try { if (typeof unsafeWindow !== 'undefined' && unsafeWindow) unsafeWindow.__MUSE_BEAUTIFY_DEBUG__ = diagnostics; } catch {}
 
   /* ---------------- 设置面板交互 ---------------- */
   const el = {
@@ -2535,13 +2567,30 @@
     requestAnimationFrame(() => markActionBars(row));
   }, { passive: true });
 
-  /* ---------------- 生命周期 ---------------- */
-  function refresh() { syncTheme(); discoverAndWiden(); markBgContainers(); enhancePhycatContent(); markActionBars(); renderTimeline(); }
+  /* ---------------- 生命周期与浮窗自愈守护 ---------------- */
+  function ensureMounted() {
+    const headOrDoc = document.head || document.documentElement;
+    if (headOrDoc && !style.isConnected) headOrDoc.appendChild(style);
+    const host = document.body || document.documentElement;
+    if (host && !root.isConnected) host.appendChild(root);
+    ensureBgLayer();
+  }
+
+  function refresh() {
+    safeRun('ensureMounted', ensureMounted);
+    safeRun('syncTheme', syncTheme);
+    safeRun('discoverAndWiden', discoverAndWiden);
+    safeRun('markBgContainers', markBgContainers);
+    safeRun('enhancePhycatContent', enhancePhycatContent);
+    safeRun('markActionBars', markActionBars);
+    safeRun('renderTimeline', renderTimeline);
+  }
   const refreshDebounced = debounce(refresh, 750);
   const refreshFast = debounce(refresh, 240);
 
   let lastHref = location.href;
   function checkRouteChange() {
+    ensureMounted();
     if (location.href !== lastHref) {
       lastHref = location.href; renderedSignature = ''; activeIndex = -1; refreshFast();
     }
@@ -2552,18 +2601,24 @@
     const relevant = mutations.some((m) => {
       const t = m.target instanceof Element ? m.target : m.target.parentElement;
       if (!t || t.closest('#mcb-root') || t.closest('#mcb-bg-layer')) return false;
-      if (t.closest('[role="log"]')) return true;
+      if (t.closest('[role="log"]')) {
+        // 忽略脚本自身注入的 Callout 标题与高亮标记，避免多余重扫
+        if (m.addedNodes.length && [...m.addedNodes].every((n) =>
+          n instanceof Element && (n.classList.contains('mcb-callout-title') || n.dataset?.mcbGen === '1' || n.dataset?.mcbCalloutSrc === '1' || n.dataset?.mcbMarkDelim === '1')
+        )) return false;
+        return true;
+      }
       return [...m.addedNodes].some((n) => n instanceof Element && (n.matches?.('[data-message-item], [role="log"]') || n.querySelector?.('[data-message-item]')));
     });
     if (relevant) refreshDebounced();
-  }).observe(document.body, { childList: true, subtree: true });
+  }).observe(document.documentElement, { childList: true, subtree: true });
 
-  new MutationObserver(() => syncTheme()).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] });
+  new MutationObserver(() => safeRun('syncTheme', syncTheme)).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] });
 
   let scrollRaf = 0;
   document.addEventListener('scroll', () => {
     if (scrollRaf) return;
-    scrollRaf = requestAnimationFrame(() => { scrollRaf = 0; updateActiveByScroll(); });
+    scrollRaf = requestAnimationFrame(() => { scrollRaf = 0; safeRun('updateActiveByScroll', updateActiveByScroll); });
   }, { capture: true, passive: true });
   addEventListener('resize', refreshDebounced);
   addEventListener('popstate', checkRouteChange);
@@ -2575,19 +2630,23 @@
       if (rec?.blob) {
         setLocalBgBlob(rec.blob);
         if (!cfg.bgLocalMeta && rec.name) cfg.bgLocalMeta = `${rec.name} · ${formatBytes(rec.size || rec.blob.size)}`;
-        applyBackground();
-        syncSettingsUI();
+        safeRun('applyBackground', applyBackground);
+        safeRun('syncSettingsUI', syncSettingsUI);
       } else {
         cfg.bgHasLocal = false;
         cfg.bgLocalMeta = '';
         saveCfg();
-        syncSettingsUI();
+        safeRun('syncSettingsUI', syncSettingsUI);
       }
     }).catch(() => {});
   }
 
-  syncSettingsUI();
-  applyAppearance();
+  safeRun('syncSettingsUI', syncSettingsUI);
+  safeRun('applyAppearance', applyAppearance);
   refresh();
-  [600, 1500, 3000].forEach((ms) => setTimeout(refresh, ms));
+  [600, 1500, 3000, 6000].forEach((ms) => setTimeout(refresh, ms));
+  console.info('[Muse 美化] v0.11.1 已启动', location.href);
+  }
+
+  boot();
 })();
