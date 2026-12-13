@@ -30,11 +30,15 @@ describe('Timeline docking', () => {
     expect(left.left + RAIL_WIDTH + left.panelWidth + 8).toBeLessThan(box.right);
   });
 
-  it('shrinks the panel to fit, then hides it when the remaining area cannot be used', () => {
+  it('shrinks the panel to fit, then keeps the rail when only an overlay sliver remains', () => {
     const small = timelineLayout({ ...box, right: 392 }, { ...DEFAULTS, timelineWidth: 420 })!;
     expect(small.small).toBe(true);
     expect(small.panelWidth).toBeLessThan(320 - RAIL_WIDTH);
-    expect(timelineLayout({ ...box, right: 260 }, DEFAULTS)).toBeNull();
+    // 浮层侧栏压窄聊天区时仍保留按钮入口，面板翻向空间更大的一侧。
+    const sliver = timelineLayout({ left: 0, right: 140, top: 0, bottom: 600 }, DEFAULTS, 500)!;
+    expect(sliver).toMatchObject({ small: true, panelSide: 'end' });
+    expect(sliver.panelWidth).toBeLessThanOrEqual(500 - 16);
+    expect(timelineLayout({ ...box, right: 100 }, DEFAULTS)).toBeNull();
     expect(timelineLayout({ ...box, bottom: 162 }, DEFAULTS)).toBeNull();
   });
 

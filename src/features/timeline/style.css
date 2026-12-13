@@ -114,6 +114,19 @@ html.mcb-dark #mcb-timeline {
   padding: 0 0 0 8px;
   --tl-enter: -5px;
 }
+/* 聊天区被浮层侧栏压窄时，面板翻向空间更大的一侧，避免展开到屏幕外。 */
+#mcb-timeline[data-panel-side="end"] #mcb-panel-list {
+  left: 100%;
+  right: auto;
+  padding: 0 0 0 8px;
+  --tl-enter: -5px;
+}
+#mcb-timeline[data-position="left"][data-panel-side="end"] #mcb-panel-list {
+  left: auto;
+  right: 100%;
+  padding: 0 8px 0 0;
+  --tl-enter: 5px;
+}
 #mcb-timeline .mcb-directory {
   display: flex;
   flex-direction: column;

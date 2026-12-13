@@ -35,19 +35,32 @@ export function sidePanels(pane: HTMLElement): HTMLElement[] {
   );
 }
 
-export function timelineLayout(box: Bounds, cfg: TimelineConfig) {
+export function timelineLayout(box: Bounds, cfg: TimelineConfig, viewportWidth = innerWidth) {
   const width = Math.floor(box.right - box.left);
   const height = Math.floor(box.bottom - box.top);
-  const panelWidth = Math.min(cfg.timelineWidth, width - cfg.timelineOffset - RAIL_WIDTH - PANEL_GAP - 10);
   const maxHeight = Math.min(540, height - 124);
-  if (panelWidth < 218 || maxHeight < 150) return null;
+  const left = cfg.timelinePosition === 'left'
+    ? Math.ceil(box.left) + cfg.timelineOffset
+    : Math.floor(box.right) - cfg.timelineOffset - RAIL_WIDTH;
+  // 浮层侧栏可能把聊天区压到只剩一条窄缝，此时仍保留按钮入口，而不是整体消失。
+  if (width < RAIL_WIDTH + cfg.timelineOffset + 4 || maxHeight < 150) return null;
+  // 内侧优先留在聊天区内；只有聊天区窄到放不下可用目录时才向另一侧溢出。
+  const inward = cfg.timelinePosition === 'left'
+    ? box.right - 10 - (left + RAIL_WIDTH + PANEL_GAP)
+    : left - PANEL_GAP - (box.left + 10);
+  const outward = cfg.timelinePosition === 'left'
+    ? left - PANEL_GAP - 8
+    : viewportWidth - (left + RAIL_WIDTH + PANEL_GAP) - 8;
+  // 默认朝聊天区内部展开；内侧放不下时才翻向另一侧，优先保证目录完整可见。
+  const panelSide = inward >= 218 || inward >= outward ? 'start' : 'end';
+  const room = Math.max(0, panelSide === 'start' ? inward : outward);
+  const panelWidth = Math.min(cfg.timelineWidth, Math.max(room, 218));
   return {
-    left: cfg.timelinePosition === 'left'
-      ? Math.ceil(box.left) + cfg.timelineOffset
-      : Math.floor(box.right) - cfg.timelineOffset - RAIL_WIDTH,
+    left,
     top: Math.round((box.top + box.bottom) / 2),
     panelWidth,
     maxHeight,
-    small: width < 540 || height < 380,
-  };
+    panelSide,
+    small: width < 540 || height < 380 || room < 218,
+  } as const;
 }

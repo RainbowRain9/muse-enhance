@@ -102,7 +102,7 @@ class Timeline {
 
   private place() {
     const bounds = chatBounds(this.scroll, this.pane, this.sides);
-    const layout = timelineLayout(bounds, this.config);
+    const layout = timelineLayout(bounds, this.config, innerWidth);
     const nav = this.view.nav;
     nav.hidden = !layout;
     if (!layout) {
@@ -116,7 +116,9 @@ class Timeline {
     nav.style.setProperty('--tl-height', `${layout.maxHeight}px`);
     nav.style.setProperty('--tl-rail', `${RAIL_WIDTH}px`);
     nav.dataset.small = String(layout.small);
-    const reserve = layout.small ? 36 : 2 * (RAIL_WIDTH + this.config.timelineOffset + 6);
+    nav.dataset.panelSide = layout.panelSide;
+    // 消息列居中，左右都要为刻度让位；窄屏也不能只留一侧。
+    const reserve = 2 * (RAIL_WIDTH + this.config.timelineOffset + 6);
     const style = document.documentElement.style;
     if (style.getPropertyValue('--mcb-timeline-reserve') !== `${reserve}px`) style.setProperty('--mcb-timeline-reserve', `${reserve}px`);
   }
