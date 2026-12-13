@@ -16,9 +16,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "import:legacy": "node scripts/import-legacy.mjs",
     "build": "vite build",
-    "build:sync": "vite build && node scripts/sync-root-userscript.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",

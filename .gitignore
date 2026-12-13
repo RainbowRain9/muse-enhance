@@ -1,9 +1,59 @@
-.DS_Store
-*.tmp
+# Dependencies & package manager
 node_modules/
+.pnpm-store/
+*.tgz
+
+# Build & test outputs
 dist/
 coverage/
 .vite/
+*.tsbuildinfo
+
+# Logs & temporary files
+logs/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+*.tmp
+*.bak
+*.swp
+*.swo
+*~
+tests/__tmp_*
+
+# Environment & local overrides
+.env
+.env.*
+!.env.example
 *.local
+
+# Editor & IDE
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+
+# AI agent & local tool caches
+.zcode/
+.claude/
+.cursor/
+.codex/
+
+# OS generated files
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Python (for local skill scripts)
 __pycache__/
-*.pyc
+*.py[cod]
+.pytest_cache/

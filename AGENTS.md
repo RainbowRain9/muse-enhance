@@ -2,14 +2,15 @@
 
 ## 项目结构
 
-- `muse-enhance.user.js`：当前根目录单文件发行版油猴脚本（供直接安装或同步）。
+- `dist/muse-enhance.user.js`：由 `pnpm build` 生成的单文件油猴构建产物（已被 `.gitignore` 忽略，打 `v*` 标签后由 GitHub Actions 自动上传至 GitHub Release）。
 - `src/`：基于 `Vite + TypeScript + vite-plugin-monkey` 的模块化脚手架源码。
   - `src/types/`：强类型配置与插件生命周期接口。
-  - `src/config/`：默认配置与主题/字体/背景预设数据。
+  - `src/config/`：默认配置、主题/字体/背景预设与双模主题包数据。
   - `src/core/`：通用纯函数、配置与 IndexedDB 存储、`FeatureRegistry` 插件注册表。
   - `src/features/`：新功能模块目录（v0.12+ 新增能力请按 `FeaturePlugin` 接口独立实现并注册）。
-  - `src/legacy/boot-runtime.js`：由 `pnpm import:legacy` 从根目录单文件脚本自动抽取的兼容运行时，供渐进式拆分迁移。
+  - `src/legacy/boot-runtime.js`：兼容运行时，供渐进式拆分迁移。
 - `tests/`：Vitest + happy-dom 单元测试。
+- `.github/workflows/release.yml`：推送 `v*` 标签时自动执行 `pnpm verify` 并发布 GitHub Release 产物。
 - `docs/ROADMAP.md`：同类 AI 聊天美化产品调研与分阶段开发路线图。
 - `.agents/skills/`：本项目已安装的专业开发与设计 Skill：
   - `tampermonkey`：油猴 API、Header 规范、沙箱模式、SPA 路由监听与常见坑位。
@@ -21,9 +22,7 @@
 
 ```bash
 pnpm dev           # 启动 Vite + vite-plugin-monkey 开发服务（支持浏览器油猴热重载）
-pnpm import:legacy # 将根目录 muse-enhance.user.js 同步导入至 src/legacy/boot-runtime.js
 pnpm build         # 打包生成 dist/muse-enhance.user.js
-pnpm build:sync    # 打包并覆盖同步至根目录 muse-enhance.user.js
 pnpm typecheck     # TypeScript 类型检查
 pnpm test          # 运行 Vitest 单元测试
 pnpm check:meta    # 使用 scriptcat-userscript 静态检查构建产物的 UserScript Header 与 @grant

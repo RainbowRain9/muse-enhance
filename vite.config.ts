@@ -20,8 +20,8 @@ export default defineConfig({
         license: 'MIT',
         homepageURL: 'https://github.com/RainbowRain9/muse-enhance',
         supportURL: 'https://github.com/RainbowRain9/muse-enhance/issues',
-        downloadURL: 'https://raw.githubusercontent.com/RainbowRain9/muse-enhance/main/muse-enhance.user.js',
-        updateURL: 'https://raw.githubusercontent.com/RainbowRain9/muse-enhance/main/muse-enhance.user.js',
+        downloadURL: 'https://github.com/RainbowRain9/muse-enhance/releases/latest/download/muse-enhance.user.js',
+        updateURL: 'https://github.com/RainbowRain9/muse-enhance/releases/latest/download/muse-enhance.user.js',
         match: [
           '*://muse.ai/*',
           '*://*.muse.ai/*',

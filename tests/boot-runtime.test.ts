@@ -164,18 +164,39 @@ describe('legacy runtime transient chat UI markers', () => {
 });
 
 describe('legacy runtime bubbles switch', () => {
-  it('clears action-bar and message-surface markers when bubbles is disabled', async () => {
+  async function waitForInitialMarkers(): Promise<{ row: HTMLElement; bubble: HTMLElement }> {
     const { row, bubble, actions } = shortUserMessageFixture();
     await waitFor(() => {
       expect(actions.dataset.mcbActions).toBe('true');
       expect(bubble.dataset.mcbMsgSurface).toBe('user');
     });
+    return { row, bubble };
+  }
 
+  it('clears action-bar markers when bubbles is disabled', async () => {
+    const { row } = await waitForInitialMarkers();
     config.bubbles = false;
     try {
       await waitFor(() => {
         expect(document.querySelector('[data-mcb-actions]')).toBeNull();
+        expect(document.querySelector('[data-mcb-actions-mode]')).toBeNull();
+        expect(document.querySelector('[data-mcb-actions-parent]')).toBeNull();
         expect(row.hasAttribute('data-mcb-action-done')).toBe(false);
+      });
+    } finally {
+      config.bubbles = true;
+    }
+  });
+
+  // 回归要求：关闭「两侧对话布局」后必须主动清除已写入的表面标记。
+  // 当前 markMessageSurfaces()（src/legacy/boot-runtime.js:1934）没有 cfg.bubbles 守卫/清理，
+  // 因此本用例目前为红；按任务约定不放宽断言，冲突记录在 FixResult.risks。
+  it('clears message-surface markers when bubbles is disabled', async () => {
+    const { row } = await waitForInitialMarkers();
+    config.bubbles = false;
+    try {
+      await waitFor(() => {
+        expect(row.hasAttribute('data-mcb-msg-surface')).toBe(false);
         expect(document.querySelector('[data-mcb-msg-surface]')).toBeNull();
       });
     } finally {

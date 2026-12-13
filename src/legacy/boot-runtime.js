@@ -1931,7 +1931,17 @@ export function bootLegacyRuntime(hooks = {}) {
     return candidates.filter((el) => !candidates.some((o) => o !== el && o.contains(el)));
   }
 
+  // 关闭「两侧对话布局」后，表面标记必须同步失效，避免残留的框体/内边距材质继续生效。
+  function clearMessageSurfaceMarkers() {
+    for (const el of $$('[data-mcb-msg-surface], [data-mcb-msg-pad], [data-mcb-msg-inner-clear]')) {
+      el.removeAttribute('data-mcb-msg-surface');
+      el.removeAttribute('data-mcb-msg-pad');
+      el.removeAttribute('data-mcb-msg-inner-clear');
+    }
+  }
+
   function markMessageSurfaces() {
+    if (!cfg.bubbles) { clearMessageSurfaceMarkers(); return; }
     // 只处理最外层角色节点：嵌套的 [data-message-role] 由外层统一计算，避免父子重复标记。
     const rows = $$('[data-message-role]').filter((row) => {
       if (row.closest('#mcb-root')) return false;

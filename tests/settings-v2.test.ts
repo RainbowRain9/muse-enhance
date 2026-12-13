@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULTS, STORE_KEY } from '../src/config/defaults';
 import { exportConfigToJson, parseImportedConfig } from '../src/core/config-io';
 import { loadConfig } from '../src/core/storage';
+import { timelinePlugin } from '../src/features/timeline';
 import { normalizeEntryMode } from '../src/ui/entry-trigger';
 import { findNativeSettingsDialog, NativeSettingsHost } from '../src/ui/native-settings-host';
 import { mapLegacyTab, mountSettingsV2 } from '../src/ui/settings-v2';
@@ -157,6 +158,72 @@ function appendNativeMuseSettingsDialog(): { dialog: HTMLElement; nativeGeneralB
     nativeCloseBtn: dialog.querySelector<HTMLButtonElement>('#native-close-btn')!,
   };
 }
+
+describe('Font propagation and blocking-overlay entry triggers', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    document.head.innerHTML = '';
+    createBaseScriptDom();
+  });
+
+  it('injects font stacks that follow --mcb-font-body for the settings panel and Timeline', () => {
+    const handle = mountSettingsV2('0.14.0');
+    expect(handle).not.toBeNull();
+    const v2Css = document.getElementById('mcb-v2-style')?.textContent ?? '';
+    expect(v2Css).toMatch(/#mcb-root\.mcb-v2[^{]*\{[^}]*font-family:\s*var\(--mcb-font-body/);
+
+    const scroll = document.createElement('div');
+    scroll.id = 'hatch-chat-scroll';
+    document.body.appendChild(scroll);
+    vi.spyOn(scroll, 'getBoundingClientRect').mockReturnValue(new DOMRect(72, 0, 848, 678));
+    const timelineQuestions = [0, 1].map((i) => ({ element: document.createElement('article'), text: `提问${i}` }));
+    timelinePlugin.onRefresh!({
+      getConfig: () => ({ ...DEFAULTS }),
+      isDark: () => false,
+      getChat: () => ({ scroll, questions: timelineQuestions }),
+    });
+    const timelineCss = document.getElementById('mcb-timeline-style')?.textContent ?? '';
+    expect(timelineCss).toMatch(/#mcb-timeline\s*\{[^}]*font-family:\s*var\(--mcb-font-body/);
+    timelinePlugin.dispose?.();
+  });
+
+  async function addBlockingDialog(): Promise<HTMLElement> {
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    dialog.style.position = 'fixed';
+    vi.spyOn(dialog, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(0, 0, window.innerWidth, window.innerHeight));
+    document.body.appendChild(dialog);
+    return dialog;
+  }
+
+  it('hides the topbar entry trigger while a fullscreen dialog is open', async () => {
+    const call = document.createElement('button');
+    call.type = 'button';
+    call.textContent = '通话';
+    document.body.appendChild(call);
+    vi.spyOn(call, 'getBoundingClientRect').mockReturnValue(new DOMRect(900, 20, 80, 36));
+    const handle = mountSettingsV2('0.14.0', { ...DEFAULTS, entryMode: 'topbar' });
+    expect(handle).not.toBeNull();
+    const triggers = () => [...document.querySelectorAll<HTMLElement>('.mcb-trigger')];
+    await vi.waitFor(() => expect(document.getElementById('mcb-trigger-topbar')!.hidden).toBe(false));
+    expect(triggers().filter((el) => !el.hidden)).toHaveLength(1);
+
+    await addBlockingDialog();
+    await vi.waitFor(() => expect(triggers().every((el) => el.hidden)).toBe(true));
+  });
+
+  it('hides the floating entry trigger while a fullscreen dialog is open', async () => {
+    const handle = mountSettingsV2('0.14.0', { ...DEFAULTS, entryMode: 'floating' });
+    expect(handle).not.toBeNull();
+    const triggers = () => [...document.querySelectorAll<HTMLElement>('.mcb-trigger')];
+    await vi.waitFor(() => expect(document.getElementById('mcb-trigger-fallback')!.hidden).toBe(false));
+    expect(triggers().filter((el) => !el.hidden)).toHaveLength(1);
+
+    await addBlockingDialog();
+    await vi.waitFor(() => expect(triggers().every((el) => el.hidden)).toBe(true));
+  });
+});
 
 describe('Native Muse Settings tab integration & 5-tab workspace', () => {
   beforeEach(() => {

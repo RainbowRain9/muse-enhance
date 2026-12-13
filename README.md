@@ -2,8 +2,9 @@
 
 Muse Chat（`muse.ai` / `museai.com`）对话美化与效率增强油猴脚本（兼容 Tampermonkey / ScriptCat / Violentmonkey）。
 
-- **一键安装（GitHub Raw）**：[muse-enhance.user.js](https://raw.githubusercontent.com/RainbowRain9/muse-enhance/main/muse-enhance.user.js)
-- **仓库内脚本文件**：[muse-enhance.user.js](./muse-enhance.user.js)
+- **一键安装（最新 Release）**：[muse-enhance.user.js](https://github.com/RainbowRain9/muse-enhance/releases/latest/download/muse-enhance.user.js)
+- **全部版本发布页**：[GitHub Releases](https://github.com/RainbowRain9/muse-enhance/releases)
+- **本地从源码构建**：`pnpm install && pnpm build`（产物输出至 `dist/muse-enhance.user.js`）
 - **开源协议**：[MIT License](./LICENSE)
 
 ## 功能特性（v0.14.0）
