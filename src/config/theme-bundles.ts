@@ -47,6 +47,9 @@ export interface ThemeBackup {
 }
 
 export interface ThemePreview {
+  tone: ThemeTone;
+  aiFrameless: boolean;
+  userRadius: number;
   background: string;
   accent: string;
   accent2: string;
@@ -151,14 +154,18 @@ export function themePreview(patch: ThemePatch): ThemePreview {
   const phycat = PHYCAT_THEMES.find((theme) => theme.id === patch.phycatTheme) ?? PHYCAT_THEMES[0];
   const palette = tone === 'dark' ? phycat.dark : phycat.light;
   const ai = normalizeHex(patch.msgAiColor, tone === 'dark' ? '#24283b' : '#ffffff');
+  const aiFrameless = patch.msgAiMode === 'transparent' || (patch.msgAiOpacity ?? 64) <= 0;
   const user = normalizeHex(patch.msgUserColor, '#4d6bfe');
   const user2 = normalizeHex(patch.msgUserColor2, '#8b5cf6');
   const userOpacity = (patch.msgUserOpacity ?? 22) / 100;
   return {
+    tone,
+    aiFrameless,
+    userRadius: clamp(Math.round(patch.msgRadius ?? 16), 6, 26),
     background,
     accent: palette.primary,
     accent2: palette.secondary,
-    bubbleAi: withAlpha(ai, (patch.msgAiOpacity ?? 64) / 100),
+    bubbleAi: withAlpha(ai, aiFrameless ? 0 : (patch.msgAiOpacity ?? 64) / 100),
     bubbleUser: patch.msgUserMode === 'gradient'
       ? `linear-gradient(135deg, ${withAlpha(user, userOpacity)}, ${withAlpha(user2, userOpacity)})`
       : patch.msgUserMode === 'native'
@@ -190,41 +197,58 @@ export const BUILT_IN_THEMES: readonly ThemeBundle[] = [
   },
   {
     id: 'claude-warm',
-    label: 'Claude 暖沙',
-    description: '奶油纸色、陶土橙强调与衬线正文，接近 Claude 的温暖阅读感。',
+    label: 'Claude 暖纸',
+    description: '奶油纸色、陶土橙强调、无框正文与思源宋体，还原 Claude 阅读感。',
     tone: 'light',
     patch: basePatch({
-      bgMode: 'color', bgColor: '#f5f4ef', bgToneOverlay: 0, bgBlur: 0, bgGlass: true,
-      msgPreset: 'paper', msgAiMode: 'color', msgAiColor: '#fffdf8', msgAiColor2: '#f7f3ea',
-      msgAiOpacity: 78, msgUserMode: 'color', msgUserColor: '#c15f3c', msgUserColor2: '#d97757',
-      msgUserOpacity: 14, msgBlur: 10, msgSaturate: 112, msgRadius: 14, msgBorder: 'subtle', msgShadow: 'soft',
-      phycatTheme: 'amber', fontPreset: 'noto-serif', fontSize: 15.5, lineHeight: 1.78, letterSpacing: 0.005,
+      bgMode: 'color', bgColor: '#faf9f5', bgScope: 'global', bgToneOverlay: 0, bgBlur: 0, bgGlass: true,
+      msgPreset: 'minimal', msgAiMode: 'transparent', msgAiColor: '#faf9f5', msgAiColor2: '#f3f0e8',
+      msgAiOpacity: 0, msgUserMode: 'color', msgUserColor: '#ece7dc', msgUserColor2: '#e4ded0',
+      msgUserOpacity: 96, msgBlur: 0, msgSaturate: 100, msgRadius: 14, msgBorder: 'none', msgShadow: 'none',
+      msgSyncComposer: true, phycatTheme: 'terracotta', fontPreset: 'noto-serif',
+      fontSize: 15.5, lineHeight: 1.78, letterSpacing: 0.005,
     }),
   },
   {
-    id: 'gemini-glow',
-    label: 'Gemini 星云',
-    description: '蓝紫粉渐变、圆润气泡与 Noto 字体，接近 Gemini 的轻盈科技感。',
+    id: 'gemini-light',
+    label: 'Gemini 晴白',
+    description: '柔白画布、大圆角浅灰胶囊、Google 蓝强调与无框排版，还原 Gemini 质感。',
     tone: 'light',
     patch: basePatch({
-      bgMode: 'preset', bgPreset: 'aurora-mist', bgToneOverlay: 38, bgBlur: 8, bgGlass: true,
-      msgPreset: 'crystal', msgAiMode: 'color', msgAiColor: '#ffffff', msgAiColor2: '#f4f7ff',
-      msgAiOpacity: 66, msgUserMode: 'gradient', msgUserColor: '#4285f4', msgUserColor2: '#9b72cb',
-      msgUserOpacity: 24, msgBlur: 20, msgSaturate: 150, msgRadius: 18, msgBorder: 'luminous', msgShadow: 'float',
-      phycatTheme: 'sky', fontPreset: 'noto-sans', fontSize: 15, lineHeight: 1.72,
+      bgMode: 'color', bgColor: '#faf9f9', bgScope: 'global', bgToneOverlay: 0, bgBlur: 0, bgGlass: true,
+      msgPreset: 'minimal', msgAiMode: 'transparent', msgAiColor: '#faf9f9', msgAiColor2: '#f2f0f0',
+      msgAiOpacity: 0, msgUserMode: 'color', msgUserColor: '#f2f0f0', msgUserColor2: '#e9eef6',
+      msgUserOpacity: 100, msgBlur: 0, msgSaturate: 100, msgRadius: 22, msgBorder: 'none', msgShadow: 'none',
+      msgSyncComposer: true, phycatTheme: 'sky', fontPreset: 'noto-sans',
+      fontSize: 15, lineHeight: 1.72,
     }),
   },
   {
-    id: 'codex-terminal',
-    label: 'Codex 终端',
-    description: '近黑终端底色、OpenAI 绿强调与等宽代码字体，接近 Codex 的工作台气质。',
+    id: 'codex-light',
+    label: 'Codex 极简',
+    description: '纯白画布、浅灰胶囊、极简墨灰单色强调与等宽代码，还原 Codex 桌面端。',
+    tone: 'light',
+    patch: basePatch({
+      bgMode: 'color', bgColor: '#ffffff', bgScope: 'global', bgToneOverlay: 0, bgBlur: 0, bgGlass: true,
+      msgPreset: 'minimal', msgAiMode: 'transparent', msgAiColor: '#ffffff', msgAiColor2: '#fafafa',
+      msgAiOpacity: 0, msgUserMode: 'color', msgUserColor: '#f1f1f1', msgUserColor2: '#eaeaea',
+      msgUserOpacity: 100, msgBlur: 0, msgSaturate: 100, msgRadius: 14, msgBorder: 'subtle', msgShadow: 'none',
+      msgSyncComposer: true, phycatTheme: 'mono', fontPreset: 'pingfang', monoPreset: 'jetbrains',
+      fontSize: 14.5, lineHeight: 1.68,
+    }),
+  },
+  {
+    id: 'chatgpt-dark',
+    label: 'ChatGPT 暗夜',
+    description: '中性炭灰画布、深灰胶囊、无框正文与单色强调，还原 ChatGPT / Codex 深色模式。',
     tone: 'dark',
     patch: basePatch({
-      bgMode: 'color', bgColor: '#0d0d0d', bgToneOverlay: 0, bgBlur: 0, bgGlass: true,
-      msgPreset: 'minimal', msgAiMode: 'color', msgAiColor: '#1a1a1a', msgAiColor2: '#232323',
-      msgAiOpacity: 86, msgUserMode: 'color', msgUserColor: '#10a37f', msgUserColor2: '#34d399',
-      msgUserOpacity: 18, msgBlur: 14, msgSaturate: 120, msgRadius: 12, msgBorder: 'subtle', msgShadow: 'none',
-      phycatTheme: 'forest', monoPreset: 'jetbrains', fontSize: 14.5, lineHeight: 1.68,
+      bgMode: 'color', bgColor: '#212121', bgScope: 'global', bgToneOverlay: 0, bgBlur: 0, bgGlass: true,
+      msgPreset: 'minimal', msgAiMode: 'transparent', msgAiColor: '#212121', msgAiColor2: '#2a2a2a',
+      msgAiOpacity: 0, msgUserMode: 'color', msgUserColor: '#2f2f2f', msgUserColor2: '#383838',
+      msgUserOpacity: 100, msgBlur: 0, msgSaturate: 100, msgRadius: 16, msgBorder: 'subtle', msgShadow: 'none',
+      msgSyncComposer: true, phycatTheme: 'mono', fontPreset: 'pingfang', monoPreset: 'jetbrains',
+      fontSize: 14.5, lineHeight: 1.68,
     }),
   },
   {

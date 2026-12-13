@@ -43,6 +43,18 @@ export const PHYCAT_THEMES: readonly PhycatTheme[] = [
     light: { primary: '#f59e0b', secondary: '#fb7185', bold: '#c25e00', grad: 'linear-gradient(120deg, #f59e0b, #fb7185, #f59e0b)' },
     dark: { primary: '#fbbf24', secondary: '#fb923c', bold: '#fcd34d', grad: 'linear-gradient(120deg, #d97706, #fb7185, #fbbf24)' },
   },
+  {
+    id: 'terracotta',
+    label: '陶土橙',
+    light: { primary: '#c15f3c', secondary: '#d97757', bold: '#9f4729', grad: 'linear-gradient(120deg, #c15f3c, #d97757, #c15f3c)' },
+    dark: { primary: '#e08a6b', secondary: '#d97757', bold: '#f0ab91', grad: 'linear-gradient(120deg, #c15f3c, #d97757, #e08a6b)' },
+  },
+  {
+    id: 'mono',
+    label: '极简墨灰',
+    light: { primary: '#18181b', secondary: '#52525b', bold: '#09090b', grad: 'linear-gradient(120deg, #18181b, #52525b, #18181b)' },
+    dark: { primary: '#e4e4e7', secondary: '#a1a1aa', bold: '#fafafa', grad: 'linear-gradient(120deg, #d4d4d8, #71717a, #e4e4e7)' },
+  },
 ];
 
 export const CALLOUT_META: Record<string, CalloutMeta> = {

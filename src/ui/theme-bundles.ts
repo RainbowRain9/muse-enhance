@@ -46,6 +46,7 @@ function makeCard(theme: ThemeBundle | CustomTheme, custom: boolean, onApply: ()
 
   const thumb = document.createElement('span');
   thumb.className = 'mcb-theme-thumb';
+  thumb.dataset.tone = preview.tone;
   thumb.style.background = preview.background;
   thumb.style.setProperty('--t-accent', preview.accent);
   thumb.style.setProperty('--t-accent2', preview.accent2);
@@ -61,8 +62,12 @@ function makeCard(theme: ThemeBundle | CustomTheme, custom: boolean, onApply: ()
   type.style.color = preview.ink;
   const ai = document.createElement('span');
   ai.className = 'mcb-theme-thumb-ai';
+  ai.classList.toggle('is-frameless', preview.aiFrameless);
   const user = document.createElement('span');
   user.className = 'mcb-theme-thumb-user';
+  user.style.borderRadius = preview.userRadius >= 20
+    ? '999px'
+    : `${Math.max(4, Math.round(preview.userRadius / 3))}px`;
   const accent = document.createElement('span');
   accent.className = 'mcb-theme-thumb-accent';
   thumb.append(type, ai, user, accent);

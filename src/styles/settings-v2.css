@@ -602,7 +602,7 @@ html.mcb-dark .mcb-native-nav-btn.is-active svg {
 /* Phycat 配色色板优化 */
 #mcb-settings #mcb-phy-themes {
   display: grid !important;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)) !important;
   gap: 8px !important;
 }
 #mcb-settings #mcb-phy-themes .mcb-phy-chip {
@@ -765,12 +765,18 @@ html.mcb-dark .mcb-native-nav-btn.is-active svg {
   background-position: center;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
 }
+#mcb-settings .mcb-theme-thumb[data-tone="light"] {
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, .09);
+}
 #mcb-settings .mcb-theme-thumb::after {
   content: '';
   position: absolute;
   inset: 0;
   background: linear-gradient(180deg, rgba(255, 255, 255, .06), rgba(15, 23, 42, .1));
   pointer-events: none;
+}
+#mcb-settings .mcb-theme-thumb[data-tone="light"]::after {
+  background: linear-gradient(180deg, rgba(255, 255, 255, .02), rgba(15, 23, 42, .035));
 }
 #mcb-settings .mcb-theme-thumb-type {
   position: absolute;
@@ -781,7 +787,7 @@ html.mcb-dark .mcb-native-nav-btn.is-active svg {
   font-weight: 700;
   line-height: 1;
   letter-spacing: .01em;
-  text-shadow: 0 1px 3px rgba(15, 23, 42, .18);
+  text-shadow: 0 1px 2px rgba(15, 23, 42, .1);
 }
 #mcb-settings .mcb-theme-thumb-ai,
 #mcb-settings .mcb-theme-thumb-user {
@@ -791,12 +797,39 @@ html.mcb-dark .mcb-native-nav-btn.is-active svg {
   border-radius: 5px;
   box-shadow: 0 1px 4px rgba(15, 23, 42, .1), inset 0 0 0 1px rgba(255, 255, 255, .18);
 }
+#mcb-settings .mcb-theme-thumb[data-tone="light"] .mcb-theme-thumb-user {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .06), inset 0 0 0 1px rgba(15, 23, 42, .07);
+}
 #mcb-settings .mcb-theme-thumb-ai {
   left: 9px;
   bottom: 22px;
   width: 58%;
   height: 16px;
   background: var(--t-ai);
+}
+#mcb-settings .mcb-theme-thumb-ai.is-frameless {
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+}
+#mcb-settings .mcb-theme-thumb-ai.is-frameless::before,
+#mcb-settings .mcb-theme-thumb-ai.is-frameless::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  height: 3.5px;
+  border-radius: 999px;
+  background: var(--t-muted);
+}
+#mcb-settings .mcb-theme-thumb-ai.is-frameless::before {
+  top: 3px;
+  width: 100%;
+  opacity: .72;
+}
+#mcb-settings .mcb-theme-thumb-ai.is-frameless::after {
+  bottom: 3px;
+  width: 72%;
+  opacity: .46;
 }
 #mcb-settings .mcb-theme-thumb-user {
   right: 9px;

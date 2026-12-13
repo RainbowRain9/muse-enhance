@@ -1,4 +1,5 @@
 import { DEFAULTS, MAX_WIDTH, MIN_WIDTH, normalizeCodeFoldAfter, normalizeEntryMode, normalizeTimelineSize } from '../config/defaults';
+import { PHYCAT_THEMES } from '../config/presets';
 import type { MuseConfig } from '../types/config';
 import { clamp, normalizeHex } from './utils';
 
@@ -12,7 +13,7 @@ export interface ExportedConfigBundle {
 const VALID_ENTRY_MODES = new Set(['native', 'topbar', 'floating', 'rail', 'both']);
 const VALID_BG_MODES = new Set(['off', 'preset', 'color', 'image']);
 const VALID_SCOPES = new Set(['chat', 'global']);
-const VALID_PHYCAT_THEMES = new Set(['mint', 'sakura', 'sky', 'forest', 'prune', 'amber']);
+const VALID_PHYCAT_THEMES = new Set<string>(PHYCAT_THEMES.map((theme) => theme.id));
 
 /**
  * 序列化当前配置为可分享 JSON（自动剥离本机 IndexedDB 图片标记，避免导入到其他设备出现失效状态）

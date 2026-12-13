@@ -37,7 +37,7 @@ afterEach(() => {
 
 describe('theme bundles', () => {
   it('ships complete, uniquely identified presets with a matching default', () => {
-    expect(BUILT_IN_THEMES).toHaveLength(10);
+    expect(BUILT_IN_THEMES).toHaveLength(11);
     expect(new Set(BUILT_IN_THEMES.map((theme) => theme.id)).size).toBe(BUILT_IN_THEMES.length);
     expect(new Set(BUILT_IN_THEMES.map((theme) => theme.label)).size).toBe(BUILT_IN_THEMES.length);
     for (const theme of BUILT_IN_THEMES) {
@@ -45,11 +45,31 @@ describe('theme bundles', () => {
       expect(theme.description.length).toBeGreaterThan(0);
       expect(themeTone(theme.patch)).toBe(theme.tone);
       const preview = themePreview(theme.patch);
+      expect(preview.tone).toBe(theme.tone);
       expect(preview.background.length).toBeGreaterThan(0);
       expect(preview.accent).toMatch(/^#[0-9a-f]{6}$/i);
       expect(preview.bubbleAi).toMatch(/^rgba\(/);
     }
     expect(findActiveTheme({ ...DEFAULTS })).toBe('default');
+
+    for (const [id, phycatTheme, tone] of [
+      ['claude-warm', 'terracotta', 'light'],
+      ['gemini-light', 'sky', 'light'],
+      ['codex-light', 'mono', 'light'],
+      ['chatgpt-dark', 'mono', 'dark'],
+    ] as const) {
+      const bundle = BUILT_IN_THEMES.find((theme) => theme.id === id)!;
+      expect(bundle).toBeDefined();
+      expect(bundle.tone).toBe(tone);
+      expect(bundle.patch).toMatchObject({
+        bgMode: 'color',
+        bgScope: 'global',
+        msgAiMode: 'transparent',
+        msgAiOpacity: 0,
+        phycatTheme,
+      });
+      expect(themePreview(bundle.patch).aiFrameless).toBe(true);
+    }
   });
 
   it('applies a preset, restores the pre-switch snapshot and keeps a bounded backup stack', () => {
@@ -120,7 +140,10 @@ describe('theme bundle controls', () => {
     document.body.append(controls.controls);
 
     const aurora = document.querySelector<HTMLButtonElement>('.mcb-theme-card[data-theme-id="aurora-glass"]')!;
+    const codex = document.querySelector<HTMLButtonElement>('.mcb-theme-card[data-theme-id="codex-light"]')!;
     expect(aurora).not.toBeNull();
+    expect(codex.querySelector('.mcb-theme-thumb-ai')!.classList.contains('is-frameless')).toBe(true);
+    expect(aurora.querySelector('.mcb-theme-thumb-ai')!.classList.contains('is-frameless')).toBe(false);
     aurora.click();
     expect(commit).toHaveBeenCalledTimes(1);
     expect(cfg.bgPreset).toBe('aurora-mist');
