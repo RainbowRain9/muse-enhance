@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Muse Chat 美化：宽屏 + Timeline + 字体 + 背景 + Phycat 渲染
 // @namespace    local.muse.beautify
-// @version      0.13.5
+// @version      0.14.0
 // @author       Herberht (local)
 // @description  美化 Muse Chat：无缝嵌入原版设置左侧 Tab 栏（零遮挡，右侧面板含 5 大分栏 + 贴边实时预览 + JSON 备份）、代码块增强（行号、折叠、换行、复制）、自定义消息框与毛玻璃材质（AI/用户双通道 + 随背景取色）、Phycat Markdown 渲染、自定义背景（渐变/纯色/本地上传）、自定义字体、宽屏聊天列、跟随聊天区左右停靠的可搜索 Timeline。
 // @match        *://muse.ai/*
@@ -16,7 +16,7 @@
 (function() {
 	"use strict";
 	var _GM_registerMenuCommand = (() => typeof GM_registerMenuCommand != "undefined" ? GM_registerMenuCommand : void 0)();
-	var version = "0.13.5";
+	var version = "0.14.0";
 	var FeatureRegistry = class {
 		plugins = new Map();
 		register(plugin) {
@@ -655,6 +655,26 @@
 			small: width < 540 || height < 380 || room < 218
 		};
 	}
+	function scrollLimit(scroll) {
+		return Math.max(0, scroll.scrollHeight - scroll.clientHeight);
+	}
+	function isReversedScroll(scroll) {
+		if (scroll.scrollTop < 0) return true;
+		const { flexDirection } = getComputedStyle(scroll);
+		return flexDirection === "column-reverse" || flexDirection === "row-reverse";
+	}
+	function jumpScrollTop({ scrollTop, scrollHeight, clientHeight, containerTop, targetTop, offset, reversed }) {
+		const max = Math.max(0, scrollHeight - clientHeight);
+		const raw = scrollTop + targetTop - containerTop - offset;
+		return reversed ? Math.min(0, Math.max(-max, raw)) : Math.max(0, Math.min(max, raw));
+	}
+	function edgeScrollTop(reversed, bottom, max) {
+		if (reversed) return bottom ? 0 : -max;
+		return bottom ? max : 0;
+	}
+	function isAtBottom(scrollTop, max, reversed) {
+		return reversed ? scrollTop >= -2 : max > 0 && scrollTop >= max - 2;
+	}
 	var icons = {
 		list: "<path d=\"M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1\"/>",
 		top: "<path d=\"M5 4h14m-7 16V8m-5 5 5-5 5 5\"/>",
@@ -941,6 +961,7 @@
 		frame = 0;
 		measure = true;
 		rebind = false;
+		reversed = false;
 		flash;
 		flashTimer;
 		constructor(root, scroll) {
@@ -1032,6 +1053,7 @@
 			});
 		}
 		place() {
+			this.reversed = isReversedScroll(this.scroll);
 			const layout = timelineLayout(chatBounds(this.scroll, this.pane, this.sides), this.config, innerWidth);
 			const nav = this.view.nav;
 			nav.hidden = !layout;
@@ -1054,7 +1076,8 @@
 		track() {
 			if (this.view.nav.hidden || !this.questions.length) return;
 			const { scroll } = this;
-			if (scroll.scrollTop > 0 && scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop <= 2) {
+			const max = scrollLimit(scroll);
+			if (isAtBottom(scroll.scrollTop, max, this.reversed)) {
 				this.view.highlight(this.questions.length - 1);
 				return;
 			}
@@ -1072,9 +1095,17 @@
 			const target = this.questions[index]?.element;
 			if (!target?.isConnected) return;
 			const rect = this.scroll.getBoundingClientRect();
-			const top = this.scroll.scrollTop + target.getBoundingClientRect().top - rect.top - Math.min(92, rect.height * .2);
+			const next = jumpScrollTop({
+				scrollTop: this.scroll.scrollTop,
+				scrollHeight: this.scroll.scrollHeight,
+				clientHeight: this.scroll.clientHeight,
+				containerTop: rect.top,
+				targetTop: target.getBoundingClientRect().top,
+				offset: Math.min(92, rect.height * .2),
+				reversed: this.reversed
+			});
 			this.scroll.scrollTo({
-				top: Math.max(0, top),
+				top: next,
 				behavior: behavior()
 			});
 			this.view.highlight(index);
@@ -1089,8 +1120,9 @@
 			this.flash = void 0;
 		}
 		edge(bottom) {
+			const max = scrollLimit(this.scroll);
 			this.scroll.scrollTo({
-				top: bottom ? this.scroll.scrollHeight : 0,
+				top: edgeScrollTop(this.reversed, bottom, max),
 				behavior: behavior()
 			});
 		}
@@ -1138,6 +1170,8 @@
 	function bootLegacyRuntime(hooks = {}) {
 		const __mcbRegisterMenu = hooks.registerMenuCommand;
 		const GM_registerMenuCommand = typeof __mcbRegisterMenu === "function" ? __mcbRegisterMenu : typeof globalThis.GM_registerMenuCommand === "function" ? globalThis.GM_registerMenuCommand : void 0;
+		let runtimeApplyAppearance = () => {};
+		let runtimeSyncSettingsUI = () => {};
 		(() => {
 			"use strict";
 			if (window.top !== window.self) return;
@@ -4704,6 +4738,8 @@
 					updateMsgPreview?.();
 					updatePreview();
 				}
+				runtimeApplyAppearance = applyAppearance;
+				runtimeSyncSettingsUI = syncSettingsUI;
 				const commit = () => {
 					saveCfg();
 					applyAppearance();
@@ -5336,7 +5372,282 @@
 			}
 			boot();
 		})();
+		return {
+			applyAppearance: () => runtimeApplyAppearance(),
+			syncSettingsUI: () => runtimeSyncSettingsUI()
+		};
 	}
+	var PHYCAT_THEMES = [
+		{
+			id: "mint",
+			label: "薄荷青",
+			light: {
+				primary: "#2bb3ba",
+				secondary: "#2acd9e",
+				bold: "#0f8a92",
+				grad: "linear-gradient(120deg, #3db8bf, #2acd9e, #3db8bf)"
+			},
+			dark: {
+				primary: "#4dd9e0",
+				secondary: "#50fa7b",
+				bold: "#5ce1e6",
+				grad: "linear-gradient(120deg, #2bb3ba, #2acd9e, #4dd9e0)"
+			}
+		},
+		{
+			id: "sakura",
+			label: "樱花粉",
+			light: {
+				primary: "#ff7096",
+				secondary: "#bd93f9",
+				bold: "#e91e63",
+				grad: "linear-gradient(120deg, #ff7096, #bd93f9, #ff7096)"
+			},
+			dark: {
+				primary: "#ff6b8b",
+				secondary: "#bd93f9",
+				bold: "#ff79c6",
+				grad: "linear-gradient(120deg, #ff5555, #bd93f9, #ff79c6)"
+			}
+		},
+		{
+			id: "sky",
+			label: "晴空蓝",
+			light: {
+				primary: "#3b82f6",
+				secondary: "#06b6d4",
+				bold: "#1d4ed8",
+				grad: "linear-gradient(120deg, #3b82f6, #06b6d4, #3b82f6)"
+			},
+			dark: {
+				primary: "#60a5fa",
+				secondary: "#38bdf8",
+				bold: "#7dd3fc",
+				grad: "linear-gradient(120deg, #2563eb, #06b6d4, #60a5fa)"
+			}
+		},
+		{
+			id: "forest",
+			label: "森语绿",
+			light: {
+				primary: "#10b981",
+				secondary: "#14b8a6",
+				bold: "#047857",
+				grad: "linear-gradient(120deg, #10b981, #14b8a6, #10b981)"
+			},
+			dark: {
+				primary: "#34d399",
+				secondary: "#5eead4",
+				bold: "#6ee7b7",
+				grad: "linear-gradient(120deg, #059669, #14b8a6, #34d399)"
+			}
+		},
+		{
+			id: "prune",
+			label: "紫梅韵",
+			light: {
+				primary: "#8b5cf6",
+				secondary: "#ec4899",
+				bold: "#6d28d9",
+				grad: "linear-gradient(120deg, #8b5cf6, #ec4899, #8b5cf6)"
+			},
+			dark: {
+				primary: "#c084fc",
+				secondary: "#f472b6",
+				bold: "#d8b4fe",
+				grad: "linear-gradient(120deg, #7c3aed, #ec4899, #c084fc)"
+			}
+		},
+		{
+			id: "amber",
+			label: "暖橘秋",
+			light: {
+				primary: "#f59e0b",
+				secondary: "#fb7185",
+				bold: "#c25e00",
+				grad: "linear-gradient(120deg, #f59e0b, #fb7185, #f59e0b)"
+			},
+			dark: {
+				primary: "#fbbf24",
+				secondary: "#fb923c",
+				bold: "#fcd34d",
+				grad: "linear-gradient(120deg, #d97706, #fb7185, #fbbf24)"
+			}
+		}
+	];
+	var BG_PRESETS = [
+		{
+			id: "aurora-mist",
+			label: "极光晨雾",
+			tone: "light",
+			css: "radial-gradient(115% 88% at 10% 10%, #a5c9ff 0%, transparent 56%), radial-gradient(100% 82% at 90% 14%, #f9c6e8 0%, transparent 54%), radial-gradient(95% 88% at 52% 100%, #9ee7ff 0%, transparent 58%), linear-gradient(135deg, #e7eeff 0%, #f0e8ff 52%, #dff2ff 100%)"
+		},
+		{
+			id: "warm-paper",
+			label: "暖纸护眼",
+			tone: "light",
+			css: "radial-gradient(110% 82% at 14% 14%, rgba(247,204,132,.62) 0%, transparent 60%), radial-gradient(92% 88% at 88% 86%, rgba(238,184,116,.44) 0%, transparent 58%), linear-gradient(155deg, #f6ead4 0%, #efe0c4 54%, #e7d4b3 100%)"
+		},
+		{
+			id: "celadon-breeze",
+			label: "青瓷薄雾",
+			tone: "light",
+			css: "radial-gradient(102% 82% at 12% 14%, #95eccd 0%, transparent 56%), radial-gradient(98% 82% at 88% 82%, #9be9e2 0%, transparent 56%), radial-gradient(85% 75% at 72% 16%, #b8dcff 0%, transparent 52%), linear-gradient(145deg, #d7f3e8 0%, #ddf1ee 50%, #dbe9fa 100%)"
+		},
+		{
+			id: "sunset-silk",
+			label: "晚霞微光",
+			tone: "light",
+			css: "radial-gradient(98% 85% at 14% 16%, #ffc196 0%, transparent 56%), radial-gradient(96% 85% at 86% 18%, #d7b8ff 0%, transparent 56%), radial-gradient(102% 82% at 54% 96%, #ffb8c9 0%, transparent 60%), linear-gradient(140deg, #ffe7d1 0%, #ffdfec 50%, #eae0ff 100%)"
+		},
+		{
+			id: "deep-ocean",
+			label: "静谧深海",
+			tone: "dark",
+			css: "radial-gradient(108% 88% at 14% 14%, rgba(56,130,246,.42) 0%, transparent 58%), radial-gradient(96% 82% at 86% 82%, rgba(14,165,233,.34) 0%, transparent 56%), linear-gradient(145deg, #071022 0%, #0f1f3d 52%, #0a162e 100%)"
+		},
+		{
+			id: "midnight-nebula",
+			label: "极夜星云",
+			tone: "dark",
+			css: "radial-gradient(104% 86% at 16% 16%, rgba(139,92,246,.42) 0%, transparent 56%), radial-gradient(96% 84% at 86% 78%, rgba(59,130,246,.32) 0%, transparent 56%), radial-gradient(80% 70% at 62% 20%, rgba(236,72,153,.22) 0%, transparent 54%), linear-gradient(150deg, #0b091b 0%, #171333 52%, #0e1428 100%)"
+		},
+		{
+			id: "forest-ink",
+			label: "森林墨绿",
+			tone: "dark",
+			css: "radial-gradient(102% 82% at 18% 16%, rgba(16,185,129,.36) 0%, transparent 56%), radial-gradient(92% 85% at 84% 85%, rgba(20,184,166,.28) 0%, transparent 55%), linear-gradient(150deg, #061411 0%, #0d2520 52%, #091818 100%)"
+		},
+		{
+			id: "obsidian-glow",
+			label: "曜石流光",
+			tone: "dark",
+			css: "radial-gradient(94% 72% at 50% 0%, rgba(148,163,184,.26) 0%, transparent 60%), radial-gradient(84% 76% at 85% 95%, rgba(99,102,241,.28) 0%, transparent 56%), linear-gradient(160deg, #0b0d14 0%, #161926 55%, #10121c 100%)"
+		}
+	];
+	var FONT_PRESETS = [
+		{
+			id: "default",
+			label: "网站默认（不覆盖）",
+			family: "",
+			url: ""
+		},
+		{
+			id: "lxgw-wenkai",
+			label: "霞鹜文楷（清雅阅读）",
+			family: "\"LXGW WenKai\", \"LXGW WenKai GB\", \"LXGW WenKai Screen\", \"Kaiti SC\", serif",
+			url: "https://cdn.jsdelivr.net/npm/lxgw-wenkai-screen-webfont@1.7.0/style.css"
+		},
+		{
+			id: "noto-sans",
+			label: "思源黑体（现代清晰）",
+			family: "\"Source Han Sans SC\", \"Noto Sans SC\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif",
+			url: "https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&display=swap"
+		},
+		{
+			id: "noto-serif",
+			label: "思源宋体（书卷长文）",
+			family: "\"Source Han Serif SC\", \"Noto Serif SC\", \"Songti SC\", serif",
+			url: "https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;500;600;700&display=swap"
+		},
+		{
+			id: "pingfang",
+			label: "苹方 / 系统无衬线",
+			family: "\"PingFang SC\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+			url: ""
+		},
+		{
+			id: "harmony",
+			label: "HarmonyOS Sans（本地）",
+			family: "\"HarmonyOS Sans SC\", \"HarmonyOS Sans\", \"PingFang SC\", sans-serif",
+			url: ""
+		},
+		{
+			id: "misans",
+			label: "MiSans（本地）",
+			family: "\"MiSans\", \"PingFang SC\", sans-serif",
+			url: ""
+		},
+		{
+			id: "sarasa",
+			label: "更纱黑体（本地）",
+			family: "\"Sarasa Gothic SC\", \"Sarasa UI SC\", \"PingFang SC\", sans-serif",
+			url: ""
+		},
+		{
+			id: "yahei",
+			label: "微软雅黑（本地）",
+			family: "\"Microsoft YaHei UI\", \"Microsoft YaHei\", sans-serif",
+			url: ""
+		},
+		{
+			id: "custom",
+			label: "自定义字体名…",
+			family: "",
+			url: ""
+		}
+	];
+	var MONO_PRESETS = [
+		{
+			id: "default",
+			label: "网站默认（不覆盖）",
+			family: "",
+			url: ""
+		},
+		{
+			id: "jetbrains",
+			label: "JetBrains Mono",
+			family: "\"JetBrains Mono\", \"PingFang SC\", monospace",
+			url: "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap"
+		},
+		{
+			id: "fira",
+			label: "Fira Code",
+			family: "\"Fira Code\", \"PingFang SC\", monospace",
+			url: "https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&display=swap"
+		},
+		{
+			id: "maple",
+			label: "Maple Mono（本地）",
+			family: "\"Maple Mono NF CN\", \"Maple Mono CN\", \"Maple Mono\", monospace",
+			url: ""
+		},
+		{
+			id: "cascadia",
+			label: "Cascadia Code（本地）",
+			family: "\"Cascadia Code\", \"Cascadia Mono\", Consolas, monospace",
+			url: ""
+		},
+		{
+			id: "sfmono",
+			label: "SF Mono / Menlo（本地）",
+			family: "\"SF Mono\", Menlo, Monaco, Consolas, monospace",
+			url: ""
+		},
+		{
+			id: "custom",
+			label: "自定义代码字体…",
+			family: "",
+			url: ""
+		}
+	];
+	var GENERIC_FAMILIES = new Set([
+		"serif",
+		"sans-serif",
+		"monospace",
+		"cursive",
+		"fantasy",
+		"system-ui",
+		"ui-serif",
+		"ui-sans-serif",
+		"ui-monospace",
+		"ui-rounded",
+		"-apple-system",
+		"blinkmacsystemfont",
+		"emoji",
+		"math",
+		"fangsong"
+	]);
 	function clamp(value, min, max) {
 		return Math.min(max, Math.max(min, value));
 	}
@@ -5345,6 +5656,52 @@
 		if (/^#[0-9a-f]{6}$/i.test(s)) return s.toLowerCase();
 		if (/^#[0-9a-f]{3}$/i.test(s)) return `#${s[1]}${s[1]}${s[2]}${s[2]}${s[3]}${s[3]}`.toLowerCase();
 		return fallback;
+	}
+	function formatFontFamily(raw, fallback = "") {
+		const parts = String(raw || "").split(/[,，\n]+/).map((s) => s.trim()).filter(Boolean);
+		if (!parts.length) return "";
+		let hasGeneric = false;
+		const list = parts.map((name) => {
+			const clean = name.replace(/^['"]|['"]$/g, "").trim();
+			if (!clean) return "";
+			if (GENERIC_FAMILIES.has(clean.toLowerCase())) {
+				hasGeneric = true;
+				return clean;
+			}
+			const esc = clean.replace(/\\/g, "\\\\").replace(/"/g, "\\\"");
+			return /[\s\u0080-\uffff]/.test(clean) || /[^a-zA-Z0-9_-]/.test(clean) ? `"${esc}"` : esc;
+		}).filter(Boolean);
+		if (!list.length) return "";
+		if (!hasGeneric && fallback) list.push(fallback);
+		return list.join(", ");
+	}
+	function colorLuminance(colorStr) {
+		if (!colorStr) return NaN;
+		const raw = colorStr.trim();
+		const oklch = raw.match(/^oklch\(\s*([\d.]+)(%?)/i);
+		if (oklch) {
+			const val = parseFloat(oklch[1]);
+			return oklch[2] === "%" ? val / 100 : val;
+		}
+		const rgb = raw.match(/^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:[\s,/]+([\d.]+%?))?/i);
+		if (rgb) {
+			if (rgb[4] !== void 0) {
+				const a = rgb[4].endsWith("%") ? parseFloat(rgb[4]) / 100 : parseFloat(rgb[4]);
+				if (Number.isFinite(a) && a <= .01) return NaN;
+			}
+			const r = parseFloat(rgb[1]);
+			const g = parseFloat(rgb[2]);
+			const b = parseFloat(rgb[3]);
+			return (.299 * r + .587 * g + .114 * b) / 255;
+		}
+		const hex = normalizeHex(raw, "");
+		if (hex) {
+			const r = parseInt(hex.slice(1, 3), 16);
+			const g = parseInt(hex.slice(3, 5), 16);
+			const b = parseInt(hex.slice(5, 7), 16);
+			return (.299 * r + .587 * g + .114 * b) / 255;
+		}
+		return NaN;
 	}
 	var VALID_ENTRY_MODES = new Set([
 		"native",
@@ -5627,7 +5984,7 @@
 			sync
 		};
 	}
-	var settings_v2_default = "#mcb-root.mcb-v2,#mcb-native-embed{--mcb-fg:#1f2328;--mcb-muted:#7c8490;--mcb-line:#c9ced6;--mcb-panel:#fffffff5;--mcb-border:#1418201a;--mcb-hover:#1418200f;--mcb-input-bg:#0f172a0b;--v2-bg:#fff;--v2-card-bg:#f4f5f7;--v2-card-elev:#fff;--v2-tab-track:#f1f3f6;--v2-border:#0f172a14;--v2-divider:#0f172a11;--v2-fg:#111827;--v2-muted:#6b7280;--v2-hover:#0f172a0e;--v2-active-bg:#eff4ff;--v2-active-ring:#2563eb;--v2-active-fg:#1d4ed8;--v2-backdrop:#0f172a38;--v2-shadow:0 24px 68px #0f172a2e, 0 4px 16px #0f172a14;--v2-pill-bg:#fff;--v2-pill-shadow:0 2px 10px #0f172a12, 0 0 0 1px #0f172a12;--lightningcss-light:initial;--lightningcss-dark: ;color-scheme:light;color:var(--v2-fg);font-family:-apple-system,BlinkMacSystemFont,Segoe UI,PingFang SC,Microsoft YaHei,sans-serif}#mcb-root.mcb-v2.mcb-dark,html.mcb-dark #mcb-native-embed{--mcb-fg:#e8eaed;--mcb-muted:#9aa3af;--mcb-line:#4b5563;--mcb-panel:#1c1e23f5;--mcb-border:#ffffff1f;--mcb-hover:#ffffff14;--mcb-input-bg:#fff1;--v2-bg:#1a1d24;--v2-card-bg:#ffffff0c;--v2-card-elev:#ffffff16;--v2-tab-track:#ffffff0f;--v2-border:#ffffff18;--v2-divider:#ffffff13;--v2-fg:#f3f4f6;--v2-muted:#9ca3af;--v2-hover:#ffffff13;--v2-active-bg:#60a5fa26;--v2-active-ring:#60a5fa;--v2-active-fg:#93c5fd;--v2-backdrop:#0000007a;--v2-shadow:0 28px 72px #0000008f, 0 4px 18px #00000057;--v2-pill-bg:#222631;--v2-pill-shadow:0 4px 14px #0000005c, 0 0 0 1px #ffffff1a;--lightningcss-light: ;--lightningcss-dark:initial;color-scheme:dark;color:var(--v2-fg)}html.mcb-dark #mcb-native-embed #mcb-settings option{color:#e8eaed;background:#23262c}#mcb-root.mcb-v2 #mcb-fab{display:none!important}.mcb-native-nav-btn{appearance:none;color:#374151;box-sizing:border-box;text-align:left;cursor:pointer;background:0 0;border:0;border-radius:10px;flex:none;align-items:center;gap:10px;width:100%;min-height:36px;margin:0;padding:8px 12px;font-family:inherit;font-size:13.5px;font-weight:500;line-height:1.3;transition:background-color .14s,color .14s,box-shadow .14s;display:flex}.mcb-native-nav-btn svg{color:#6b7280;flex:none;width:16px;height:16px;transition:color .14s}.mcb-native-nav-btn:hover{color:#111827;background:#0f172a0d}.mcb-native-nav-btn.is-active{color:#1d4ed8!important;background:#eff4ff!important;font-weight:600!important;box-shadow:inset 0 0 0 1.5px #2563eb!important}.mcb-native-nav-btn.is-active svg{color:#2563eb!important}html.mcb-dark .mcb-native-nav-btn{color:#d1d5db}html.mcb-dark .mcb-native-nav-btn svg{color:#9ca3af}html.mcb-dark .mcb-native-nav-btn:hover{color:#f9fafb;background:#ffffff12}html.mcb-dark .mcb-native-nav-btn.is-active{color:#93c5fd!important;background:#60a5fa29!important;box-shadow:inset 0 0 0 1.5px #60a5fa!important}html.mcb-dark .mcb-native-nav-btn.is-active svg{color:#60a5fa!important}.mcb-native-beautify-selected [data-mcb-native-item=\"1\"]{color:inherit!important;box-shadow:none!important;background-color:#0000!important;background-image:none!important;border-color:#0000!important}#mcb-native-nav-btn:focus-visible,#mcb-settings button:focus-visible,#mcb-root .mcb-trigger:focus-visible{outline:2px solid var(--v2-active-ring,#2563eb);outline-offset:2px}:has(>#mcb-native-nav-btn){scrollbar-width:thin;min-height:0;overflow-y:auto}@media (max-height:780px){[role=tablist]:has(>#mcb-native-nav-btn){row-gap:1px}}.mcb-native-host-active{min-width:0;min-height:0;overflow:hidden}.mcb-native-host-active>:not(#mcb-native-embed){display:none!important}#mcb-native-embed{flex-direction:column;flex:auto;width:100%;min-width:0;height:100%;min-height:0;display:flex;overflow:hidden}#mcb-native-embed[hidden]{display:none!important}#mcb-root.mcb-v2 .mcb-trigger{z-index:2147483000;appearance:none;cursor:pointer;border:0;justify-content:center;align-items:center;font-family:inherit;transition:background-color .15s,color .15s,box-shadow .15s,transform .15s;display:inline-flex;position:fixed}#mcb-root.mcb-v2 .mcb-trigger[hidden]{display:none!important}#mcb-root.mcb-v2 .mcb-trigger svg{flex:none;width:16px;height:16px}#mcb-root.mcb-v2 .mcb-trigger-topbar{background:var(--v2-pill-bg);color:var(--v2-fg);box-shadow:var(--v2-pill-shadow);border-radius:999px;gap:6px;padding:0 13px;font-size:13px;font-weight:500}#mcb-root.mcb-v2 .mcb-trigger-topbar:hover{transform:translateY(-.5px)}#mcb-root.mcb-v2 .mcb-trigger-topbar.is-open{background:var(--v2-active-bg);color:var(--v2-active-fg);box-shadow:inset 0 0 0 1.5px var(--v2-active-ring)}#mcb-root.mcb-v2 .mcb-trigger-fallback{background:var(--v2-pill-bg);width:36px;height:36px;color:var(--v2-fg);box-shadow:var(--v2-pill-shadow);opacity:.86;border-radius:11px;bottom:16px;left:62px}#mcb-root.mcb-v2 .mcb-trigger-fallback:hover{opacity:1;transform:translateY(-1px)}#mcb-root.mcb-v2 #mcb-backdrop{z-index:2147483001;background:var(--v2-backdrop);transition:background-color .18s,opacity .18s;position:fixed;inset:0}#mcb-root.mcb-v2 #mcb-backdrop[hidden]{display:none!important}#mcb-root.mcb-v2.mcb-v2-peek #mcb-backdrop{pointer-events:none;background:0 0}#mcb-root.mcb-v2.mcb-v2-scrubbing #mcb-backdrop{background:#0f172a08}#mcb-root.mcb-v2 #mcb-settings:not(.mcb-v2-embedded){font-size:13px;line-height:1.5;z-index:2147483002!important;background:var(--v2-bg)!important;width:min(92vw,600px)!important;height:min(82vh,640px)!important;max-height:86vh!important;color:var(--v2-fg)!important;border:1px solid var(--v2-border)!important;box-shadow:var(--v2-shadow)!important;-webkit-backdrop-filter:none!important;border-radius:20px!important;flex-direction:column!important;animation:.16s cubic-bezier(.2,.85,.3,1) mcb-v2-pop!important;position:fixed!important;inset:50% auto auto 50%!important;overflow:hidden!important;transform:translate(-50%,-50%)!important}#mcb-root.mcb-v2.mcb-v2-peek #mcb-settings:not(.mcb-v2-embedded){width:min(92vw,452px)!important;height:min(86vh,700px)!important;box-shadow:0 18px 50px #0f172a38, 0 0 0 1px var(--v2-border)!important;animation:none!important;top:50%!important;left:auto!important;right:16px!important;transform:translateY(-50%)!important}#mcb-root.mcb-v2.mcb-v2-scrubbing #mcb-settings:not(.mcb-v2-embedded){opacity:.92}@keyframes mcb-v2-pop{0%{opacity:0;transform:translate(-50%,-48%)scale(.98)}to{opacity:1;transform:translate(-50%,-50%)scale(1)}}#mcb-settings.mcb-v2-embedded{font-size:13px;line-height:1.5;width:100%!important;height:100%!important;min-height:0!important;max-height:none!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;color:var(--v2-fg)!important;background:0 0!important;border:0!important;border-radius:0!important;flex-direction:column!important;flex:auto!important;animation:none!important;position:static!important;inset:auto!important;overflow:hidden!important;transform:none!important}#mcb-settings:not([hidden]){box-sizing:border-box;container-type:inline-size;display:flex!important}#mcb-settings[hidden],#mcb-settings [hidden]{display:none!important}#mcb-settings .mcb-v2-group:has(>.mcb-v2-card>[hidden]:only-child){display:none!important}#mcb-settings .mcb-v2-header{flex:none;justify-content:space-between;align-items:center;gap:12px;padding:16px 20px 10px;display:flex}#mcb-settings .mcb-v2-header-left{align-items:baseline;gap:8px;min-width:0;display:flex}#mcb-settings .mcb-v2-header-left h3{color:var(--v2-fg);margin:0;font-size:17px;font-weight:650;line-height:1.3}#mcb-settings .mcb-v2-ver{color:var(--v2-muted);font-variant-numeric:tabular-nums;font-size:11px;font-weight:500}#mcb-settings .mcb-v2-header-actions{flex:none;align-items:center;gap:6px;display:flex}#mcb-settings .mcb-v2-peek-btn{appearance:none;border:1px solid var(--v2-border);background:var(--v2-card-bg);color:var(--v2-muted);cursor:pointer;border-radius:999px;align-items:center;gap:5px;height:29px;padding:0 10px;font-size:12px;font-weight:550;transition:background-color .14s,color .14s,border-color .14s;display:inline-flex}#mcb-settings .mcb-v2-peek-btn svg{width:14px;height:14px}#mcb-settings .mcb-v2-peek-btn:hover{color:var(--v2-fg);background:var(--v2-hover)}#mcb-root.mcb-v2.mcb-v2-peek #mcb-settings:not(.mcb-v2-embedded) .mcb-v2-peek-btn{background:var(--v2-active-bg);color:var(--v2-active-fg);border-color:var(--v2-active-ring)}#mcb-settings .mcb-v2-close-btn{appearance:none;color:var(--v2-muted);cursor:pointer;background:0 0;border:0;border-radius:999px;place-items:center;width:30px;height:30px;padding:0;transition:background-color .14s,color .14s;display:grid}#mcb-settings .mcb-v2-close-btn svg{width:16px;height:16px}#mcb-settings .mcb-v2-close-btn:hover{background:var(--v2-hover);color:var(--v2-fg)}#mcb-settings .mcb-v2-top-tabs-wrap{border-bottom:1px solid var(--v2-border);flex:none;padding:2px 20px 12px}#mcb-settings .mcb-v2-top-tabs{background:var(--v2-tab-track);border:1px solid var(--v2-border);border-radius:12px;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:3px;display:grid}#mcb-settings .mcb-v2-tab-btn{appearance:none;color:var(--v2-muted);white-space:nowrap;cursor:pointer;background:0 0;border:0;border-radius:9px;justify-content:center;align-items:center;gap:5px;height:32px;padding:0 6px;font-family:inherit;font-size:12.5px;font-weight:550;transition:background-color .14s,color .14s,box-shadow .14s;display:inline-flex}#mcb-settings .mcb-v2-tab-btn svg{flex:none;width:14px;height:14px}#mcb-settings .mcb-v2-tab-btn:hover{color:var(--v2-fg)}#mcb-settings .mcb-v2-tab-btn.is-active{background:var(--v2-card-elev);color:var(--v2-active-fg);box-shadow:0 1px 4px #0f172a1a, inset 0 0 0 1px var(--v2-border);font-weight:600}#mcb-settings .mcb-v2-tab-btn.is-active svg{color:var(--v2-active-ring)}#mcb-settings .mcb-v2-tab-sub{color:var(--v2-muted);margin:8px 2px 0;font-size:12px}#mcb-settings .mcb-v2-content{overscroll-behavior:contain;scrollbar-width:thin;flex:auto;min-height:0;padding:14px 20px 22px;overflow-y:auto}#mcb-settings .mcb-v2-panel[hidden]{display:none!important}#mcb-settings .mcb-v2-group{margin-bottom:15px}#mcb-settings .mcb-v2-group:last-child{margin-bottom:0}#mcb-settings .mcb-v2-group-title{color:var(--v2-muted);padding:0 4px 6px;font-size:12px;font-weight:550}#mcb-settings .mcb-v2-card{background:var(--v2-card-bg);border:1px solid var(--v2-border);border-radius:14px;padding:6px 14px}#mcb-settings .mcb-v2-card-preview{padding:10px}#mcb-settings .mcb-v2-card>.mcb-row,#mcb-settings .mcb-v2-card>.mcb-col,#mcb-settings .mcb-v2-card>.mcb-v2-row{border-bottom:1px solid var(--v2-divider);padding:10px 0;margin:0!important}#mcb-settings .mcb-v2-card>.mcb-row:last-child,#mcb-settings .mcb-v2-card>.mcb-col:last-child,#mcb-settings .mcb-v2-card>.mcb-v2-row:last-child,#mcb-settings .mcb-v2-card>div:last-child{border-bottom:0}#mcb-settings .mcb-v2-card .mcb-msg-sec{background:0 0!important;border:0!important;margin:0!important;padding:8px 0!important}#mcb-settings .mcb-v2-card .mcb-msg-sec-title{display:none}#mcb-settings .mcb-v2-card-preview .mcb-bg-preview,#mcb-settings .mcb-v2-card-preview .mcb-msg-preview,#mcb-settings .mcb-v2-card-preview .mcb-preview,#mcb-settings .mcb-v2-card-preview .mcb-phy-preview{margin:0!important}#mcb-settings .mcb-code-settings .mcb-row,#mcb-settings .mcb-code-settings .mcb-col{border-bottom:1px solid var(--v2-divider);min-height:42px;margin:0;padding-block:9px}#mcb-settings .mcb-code-settings>.mcb-row:last-child{border-bottom:0;justify-content:flex-end}#mcb-settings .mcb-code-settings .mcb-col{gap:10px}#mcb-settings .mcb-code-settings input:focus-visible{outline:2px solid var(--v2-active-ring);outline-offset:3px}#mcb-settings .mcb-v2-card>.mcb-timeline-options>:is(.mcb-row,.mcb-col){box-sizing:border-box;border-bottom:1px solid var(--v2-divider);min-height:44px;margin:0;padding-block:9px}#mcb-settings .mcb-timeline-options .mcb-row:last-child{border:0;justify-content:flex-end}#mcb-settings .mcb-timeline-options .mcb-col{gap:10px;padding-bottom:16px}#mcb-settings .mcb-timeline-options .mcb-seg button{min-width:60px;min-height:26px;color:var(--v2-muted);font-size:12px}#mcb-settings .mcb-timeline-options button.mcb-seg-on{background:var(--v2-card-elev);color:var(--v2-active-fg);box-shadow:0 1px 4px var(--v2-border)}#mcb-settings .mcb-timeline-options input:focus-visible,#mcb-settings #mcb-timeline-toggle:focus-visible{outline:2px solid var(--v2-active-ring);outline-offset:3px}#mcb-settings #mcb-phy-themes{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important;display:grid!important}#mcb-settings #mcb-phy-themes .mcb-phy-chip{background:var(--v2-card-elev)!important;border:1px solid var(--v2-border)!important;border-radius:10px!important;padding:8px 10px!important}#mcb-settings #mcb-phy-themes .mcb-phy-chip.mcb-phy-on{border-color:var(--v2-active-ring)!important;background:var(--v2-active-bg)!important}#mcb-settings #mcb-phy-themes .mcb-phy-dot{border-radius:50%!important;width:16px!important;height:16px!important}#mcb-settings .mcb-v2-kbd-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;padding:8px 0;display:grid}#mcb-settings .mcb-v2-kbd-item{color:var(--v2-fg);justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;display:flex}#mcb-settings .mcb-v2-kbd-item kbd{background:var(--v2-card-elev);border:1px solid var(--v2-border);color:var(--v2-muted);border-radius:6px;padding:2px 6px;font-family:inherit;font-size:11px}#mcb-settings .mcb-v2-io-actions{gap:8px;padding:8px 0;display:flex}#mcb-settings .mcb-v2-io-actions button{flex:1 1 0}#mcb-settings .mcb-v2-io-box{flex-direction:column;gap:8px;padding:8px 0 6px;display:flex}#mcb-settings .mcb-v2-io-box[hidden]{display:none!important}#mcb-settings .mcb-v2-io-msg{color:var(--v2-muted);min-height:18px;font-size:12px}#mcb-settings .mcb-v2-io-msg.is-err{color:#ef4444}#mcb-settings .mcb-v2-io-msg.is-ok{color:#10b981}#mcb-settings .mcb-v2-subnote{color:var(--v2-muted);margin:6px 4px 0;font-size:11.5px;line-height:1.55}#mcb-settings .mcb-v2-btn-row{gap:8px;padding:8px 0;display:flex}#mcb-settings .mcb-v2-btn-row>button{flex:1 1 0}@container (width<=514px){#mcb-settings .mcb-v2-tab-btn svg{display:none}#mcb-settings .mcb-v2-tab-btn{padding:0 2px;font-size:12px}#mcb-settings .mcb-v2-kbd-grid{grid-template-columns:1fr}}@container (width<=410px){#mcb-settings .mcb-v2-header,#mcb-settings .mcb-v2-top-tabs-wrap,#mcb-settings .mcb-v2-content{padding-inline:10px}#mcb-settings .mcb-v2-top-tabs{grid-template-columns:repeat(4,minmax(52px,1fr)) minmax(64px,1.25fr);overflow-x:auto}#mcb-settings .mcb-v2-card>.mcb-row{flex-wrap:wrap}#mcb-settings #mcb-v2-entry-seg{flex-wrap:wrap;display:flex}#mcb-settings .mcb-v2-ver{display:none}}@media (prefers-reduced-motion:reduce){#mcb-root.mcb-v2 #mcb-settings:not(.mcb-v2-embedded),#mcb-root.mcb-v2 #mcb-backdrop,#mcb-root.mcb-v2 .mcb-trigger,#mcb-native-nav-btn,#mcb-settings .mcb-v2-tab-btn{transition:none!important;animation:none!important}}";
+	var settings_v2_default = "#mcb-root.mcb-v2,#mcb-native-embed{--mcb-fg:#1f2328;--mcb-muted:#7c8490;--mcb-line:#c9ced6;--mcb-panel:#fffffff5;--mcb-border:#1418201a;--mcb-hover:#1418200f;--mcb-input-bg:#0f172a0b;--v2-bg:#fff;--v2-card-bg:#f4f5f7;--v2-card-elev:#fff;--v2-tab-track:#f1f3f6;--v2-border:#0f172a14;--v2-divider:#0f172a11;--v2-fg:#111827;--v2-muted:#6b7280;--v2-hover:#0f172a0e;--v2-active-bg:#eff4ff;--v2-active-ring:#2563eb;--v2-active-fg:#1d4ed8;--v2-backdrop:#0f172a38;--v2-shadow:0 24px 68px #0f172a2e, 0 4px 16px #0f172a14;--v2-pill-bg:#fff;--v2-pill-shadow:0 2px 10px #0f172a12, 0 0 0 1px #0f172a12;--lightningcss-light:initial;--lightningcss-dark: ;color-scheme:light;color:var(--v2-fg);font-family:-apple-system,BlinkMacSystemFont,Segoe UI,PingFang SC,Microsoft YaHei,sans-serif}#mcb-root.mcb-v2.mcb-dark,html.mcb-dark #mcb-native-embed{--mcb-fg:#e8eaed;--mcb-muted:#9aa3af;--mcb-line:#4b5563;--mcb-panel:#1c1e23f5;--mcb-border:#ffffff1f;--mcb-hover:#ffffff14;--mcb-input-bg:#fff1;--v2-bg:#1a1d24;--v2-card-bg:#ffffff0c;--v2-card-elev:#ffffff16;--v2-tab-track:#ffffff0f;--v2-border:#ffffff18;--v2-divider:#ffffff13;--v2-fg:#f3f4f6;--v2-muted:#9ca3af;--v2-hover:#ffffff13;--v2-active-bg:#60a5fa26;--v2-active-ring:#60a5fa;--v2-active-fg:#93c5fd;--v2-backdrop:#0000007a;--v2-shadow:0 28px 72px #0000008f, 0 4px 18px #00000057;--v2-pill-bg:#222631;--v2-pill-shadow:0 4px 14px #0000005c, 0 0 0 1px #ffffff1a;--lightningcss-light: ;--lightningcss-dark:initial;color-scheme:dark;color:var(--v2-fg)}html.mcb-dark #mcb-native-embed #mcb-settings option{color:#e8eaed;background:#23262c}#mcb-root.mcb-v2 #mcb-fab{display:none!important}.mcb-native-nav-btn{appearance:none;color:#374151;box-sizing:border-box;text-align:left;cursor:pointer;background:0 0;border:0;border-radius:10px;flex:none;align-items:center;gap:10px;width:100%;min-height:36px;margin:0;padding:8px 12px;font-family:inherit;font-size:13.5px;font-weight:500;line-height:1.3;transition:background-color .14s,color .14s,box-shadow .14s;display:flex}.mcb-native-nav-btn svg{color:#6b7280;flex:none;width:16px;height:16px;transition:color .14s}.mcb-native-nav-btn:hover{color:#111827;background:#0f172a0d}.mcb-native-nav-btn.is-active{color:#1d4ed8!important;background:#eff4ff!important;font-weight:600!important;box-shadow:inset 0 0 0 1.5px #2563eb!important}.mcb-native-nav-btn.is-active svg{color:#2563eb!important}html.mcb-dark .mcb-native-nav-btn{color:#d1d5db}html.mcb-dark .mcb-native-nav-btn svg{color:#9ca3af}html.mcb-dark .mcb-native-nav-btn:hover{color:#f9fafb;background:#ffffff12}html.mcb-dark .mcb-native-nav-btn.is-active{color:#93c5fd!important;background:#60a5fa29!important;box-shadow:inset 0 0 0 1.5px #60a5fa!important}html.mcb-dark .mcb-native-nav-btn.is-active svg{color:#60a5fa!important}.mcb-native-beautify-selected [data-mcb-native-item=\"1\"]{color:inherit!important;box-shadow:none!important;background-color:#0000!important;background-image:none!important;border-color:#0000!important}#mcb-native-nav-btn:focus-visible,#mcb-settings button:focus-visible,#mcb-root .mcb-trigger:focus-visible{outline:2px solid var(--v2-active-ring,#2563eb);outline-offset:2px}:has(>#mcb-native-nav-btn){scrollbar-width:thin;min-height:0;overflow-y:auto}@media (max-height:780px){[role=tablist]:has(>#mcb-native-nav-btn){row-gap:1px}}.mcb-native-host-active{min-width:0;min-height:0;overflow:hidden}.mcb-native-host-active>:not(#mcb-native-embed){display:none!important}#mcb-native-embed{flex-direction:column;flex:auto;width:100%;min-width:0;height:100%;min-height:0;display:flex;overflow:hidden}#mcb-native-embed[hidden]{display:none!important}#mcb-root.mcb-v2 .mcb-trigger{z-index:2147483000;appearance:none;cursor:pointer;border:0;justify-content:center;align-items:center;font-family:inherit;transition:background-color .15s,color .15s,box-shadow .15s,transform .15s;display:inline-flex;position:fixed}#mcb-root.mcb-v2 .mcb-trigger[hidden]{display:none!important}#mcb-root.mcb-v2 .mcb-trigger svg{flex:none;width:16px;height:16px}#mcb-root.mcb-v2 .mcb-trigger-topbar{background:var(--v2-pill-bg);color:var(--v2-fg);box-shadow:var(--v2-pill-shadow);border-radius:999px;gap:6px;padding:0 13px;font-size:13px;font-weight:500}#mcb-root.mcb-v2 .mcb-trigger-topbar:hover{transform:translateY(-.5px)}#mcb-root.mcb-v2 .mcb-trigger-topbar.is-open{background:var(--v2-active-bg);color:var(--v2-active-fg);box-shadow:inset 0 0 0 1.5px var(--v2-active-ring)}#mcb-root.mcb-v2 .mcb-trigger-fallback{background:var(--v2-pill-bg);width:36px;height:36px;color:var(--v2-fg);box-shadow:var(--v2-pill-shadow);opacity:.86;border-radius:11px;bottom:16px;left:62px}#mcb-root.mcb-v2 .mcb-trigger-fallback:hover{opacity:1;transform:translateY(-1px)}#mcb-root.mcb-v2 #mcb-backdrop{z-index:2147483001;background:var(--v2-backdrop);transition:background-color .18s,opacity .18s;position:fixed;inset:0}#mcb-root.mcb-v2 #mcb-backdrop[hidden]{display:none!important}#mcb-root.mcb-v2.mcb-v2-peek #mcb-backdrop{pointer-events:none;background:0 0}#mcb-root.mcb-v2.mcb-v2-scrubbing #mcb-backdrop{background:#0f172a08}#mcb-root.mcb-v2 #mcb-settings:not(.mcb-v2-embedded){font-size:13px;line-height:1.5;z-index:2147483002!important;background:var(--v2-bg)!important;width:min(92vw,600px)!important;height:min(82vh,640px)!important;max-height:86vh!important;color:var(--v2-fg)!important;border:1px solid var(--v2-border)!important;box-shadow:var(--v2-shadow)!important;-webkit-backdrop-filter:none!important;border-radius:20px!important;flex-direction:column!important;animation:.16s cubic-bezier(.2,.85,.3,1) mcb-v2-pop!important;position:fixed!important;inset:50% auto auto 50%!important;overflow:hidden!important;transform:translate(-50%,-50%)!important}#mcb-root.mcb-v2.mcb-v2-peek #mcb-settings:not(.mcb-v2-embedded){width:min(92vw,452px)!important;height:min(86vh,700px)!important;box-shadow:0 18px 50px #0f172a38, 0 0 0 1px var(--v2-border)!important;animation:none!important;top:50%!important;left:auto!important;right:16px!important;transform:translateY(-50%)!important}#mcb-root.mcb-v2.mcb-v2-scrubbing #mcb-settings:not(.mcb-v2-embedded){opacity:.92}@keyframes mcb-v2-pop{0%{opacity:0;transform:translate(-50%,-48%)scale(.98)}to{opacity:1;transform:translate(-50%,-50%)scale(1)}}#mcb-settings.mcb-v2-embedded{font-size:13px;line-height:1.5;width:100%!important;height:100%!important;min-height:0!important;max-height:none!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;color:var(--v2-fg)!important;background:0 0!important;border:0!important;border-radius:0!important;flex-direction:column!important;flex:auto!important;animation:none!important;position:static!important;inset:auto!important;overflow:hidden!important;transform:none!important}#mcb-settings:not([hidden]){box-sizing:border-box;container-type:inline-size;display:flex!important}#mcb-settings[hidden],#mcb-settings [hidden]{display:none!important}#mcb-settings .mcb-v2-group:has(>.mcb-v2-card>[hidden]:only-child){display:none!important}#mcb-settings .mcb-v2-header{flex:none;justify-content:space-between;align-items:center;gap:12px;padding:16px 20px 10px;display:flex}#mcb-settings .mcb-v2-header-left{align-items:baseline;gap:8px;min-width:0;display:flex}#mcb-settings .mcb-v2-header-left h3{color:var(--v2-fg);margin:0;font-size:17px;font-weight:650;line-height:1.3}#mcb-settings .mcb-v2-ver{color:var(--v2-muted);font-variant-numeric:tabular-nums;font-size:11px;font-weight:500}#mcb-settings .mcb-v2-header-actions{flex:none;align-items:center;gap:6px;display:flex}#mcb-settings .mcb-v2-peek-btn{appearance:none;border:1px solid var(--v2-border);background:var(--v2-card-bg);color:var(--v2-muted);cursor:pointer;border-radius:999px;align-items:center;gap:5px;height:29px;padding:0 10px;font-size:12px;font-weight:550;transition:background-color .14s,color .14s,border-color .14s;display:inline-flex}#mcb-settings .mcb-v2-peek-btn svg{width:14px;height:14px}#mcb-settings .mcb-v2-peek-btn:hover{color:var(--v2-fg);background:var(--v2-hover)}#mcb-root.mcb-v2.mcb-v2-peek #mcb-settings:not(.mcb-v2-embedded) .mcb-v2-peek-btn{background:var(--v2-active-bg);color:var(--v2-active-fg);border-color:var(--v2-active-ring)}#mcb-settings .mcb-v2-close-btn{appearance:none;color:var(--v2-muted);cursor:pointer;background:0 0;border:0;border-radius:999px;place-items:center;width:30px;height:30px;padding:0;transition:background-color .14s,color .14s;display:grid}#mcb-settings .mcb-v2-close-btn svg{width:16px;height:16px}#mcb-settings .mcb-v2-close-btn:hover{background:var(--v2-hover);color:var(--v2-fg)}#mcb-settings .mcb-v2-top-tabs-wrap{border-bottom:1px solid var(--v2-border);flex:none;padding:2px 20px 12px}#mcb-settings .mcb-v2-top-tabs{background:var(--v2-tab-track);border:1px solid var(--v2-border);border-radius:12px;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:3px;display:grid}#mcb-settings .mcb-v2-tab-btn{appearance:none;color:var(--v2-muted);white-space:nowrap;cursor:pointer;background:0 0;border:0;border-radius:9px;justify-content:center;align-items:center;gap:5px;height:32px;padding:0 6px;font-family:inherit;font-size:12.5px;font-weight:550;transition:background-color .14s,color .14s,box-shadow .14s;display:inline-flex}#mcb-settings .mcb-v2-tab-btn svg{flex:none;width:14px;height:14px}#mcb-settings .mcb-v2-tab-btn:hover{color:var(--v2-fg)}#mcb-settings .mcb-v2-tab-btn.is-active{background:var(--v2-card-elev);color:var(--v2-active-fg);box-shadow:0 1px 4px #0f172a1a, inset 0 0 0 1px var(--v2-border);font-weight:600}#mcb-settings .mcb-v2-tab-btn.is-active svg{color:var(--v2-active-ring)}#mcb-settings .mcb-v2-tab-sub{color:var(--v2-muted);margin:8px 2px 0;font-size:12px}#mcb-settings .mcb-v2-content{overscroll-behavior:contain;scrollbar-width:thin;flex:auto;min-height:0;padding:14px 20px 22px;overflow-y:auto}#mcb-settings .mcb-v2-panel[hidden]{display:none!important}#mcb-settings .mcb-v2-group{margin-bottom:15px}#mcb-settings .mcb-v2-group:last-child{margin-bottom:0}#mcb-settings .mcb-v2-group-title{color:var(--v2-muted);padding:0 4px 6px;font-size:12px;font-weight:550}#mcb-settings .mcb-v2-card{background:var(--v2-card-bg);border:1px solid var(--v2-border);border-radius:14px;padding:6px 14px}#mcb-settings .mcb-v2-card-preview{padding:10px}#mcb-settings .mcb-v2-card>.mcb-row,#mcb-settings .mcb-v2-card>.mcb-col,#mcb-settings .mcb-v2-card>.mcb-v2-row{border-bottom:1px solid var(--v2-divider);padding:10px 0;margin:0!important}#mcb-settings .mcb-v2-card>.mcb-row:last-child,#mcb-settings .mcb-v2-card>.mcb-col:last-child,#mcb-settings .mcb-v2-card>.mcb-v2-row:last-child,#mcb-settings .mcb-v2-card>div:last-child{border-bottom:0}#mcb-settings .mcb-v2-card .mcb-msg-sec{background:0 0!important;border:0!important;margin:0!important;padding:8px 0!important}#mcb-settings .mcb-v2-card .mcb-msg-sec-title{display:none}#mcb-settings .mcb-v2-card-preview .mcb-bg-preview,#mcb-settings .mcb-v2-card-preview .mcb-msg-preview,#mcb-settings .mcb-v2-card-preview .mcb-preview,#mcb-settings .mcb-v2-card-preview .mcb-phy-preview{margin:0!important}#mcb-settings .mcb-code-settings .mcb-row,#mcb-settings .mcb-code-settings .mcb-col{border-bottom:1px solid var(--v2-divider);min-height:42px;margin:0;padding-block:9px}#mcb-settings .mcb-code-settings>.mcb-row:last-child{border-bottom:0;justify-content:flex-end}#mcb-settings .mcb-code-settings .mcb-col{gap:10px}#mcb-settings .mcb-code-settings input:focus-visible{outline:2px solid var(--v2-active-ring);outline-offset:3px}#mcb-settings .mcb-v2-card>.mcb-timeline-options>:is(.mcb-row,.mcb-col){box-sizing:border-box;border-bottom:1px solid var(--v2-divider);min-height:44px;margin:0;padding-block:9px}#mcb-settings .mcb-timeline-options .mcb-row:last-child{border:0;justify-content:flex-end}#mcb-settings .mcb-timeline-options .mcb-col{gap:10px;padding-bottom:16px}#mcb-settings .mcb-timeline-options .mcb-seg button{min-width:60px;min-height:26px;color:var(--v2-muted);font-size:12px}#mcb-settings .mcb-timeline-options button.mcb-seg-on{background:var(--v2-card-elev);color:var(--v2-active-fg);box-shadow:0 1px 4px var(--v2-border)}#mcb-settings .mcb-timeline-options input:focus-visible,#mcb-settings #mcb-timeline-toggle:focus-visible{outline:2px solid var(--v2-active-ring);outline-offset:3px}#mcb-settings #mcb-phy-themes{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important;display:grid!important}#mcb-settings #mcb-phy-themes .mcb-phy-chip{background:var(--v2-card-elev)!important;border:1px solid var(--v2-border)!important;border-radius:10px!important;padding:8px 10px!important}#mcb-settings #mcb-phy-themes .mcb-phy-chip.mcb-phy-on{border-color:var(--v2-active-ring)!important;background:var(--v2-active-bg)!important}#mcb-settings #mcb-phy-themes .mcb-phy-dot{border-radius:50%!important;width:16px!important;height:16px!important}#mcb-settings .mcb-v2-kbd-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;padding:8px 0;display:grid}#mcb-settings .mcb-v2-kbd-item{color:var(--v2-fg);justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;display:flex}#mcb-settings .mcb-v2-kbd-item kbd{background:var(--v2-card-elev);border:1px solid var(--v2-border);color:var(--v2-muted);border-radius:6px;padding:2px 6px;font-family:inherit;font-size:11px}#mcb-settings .mcb-v2-io-actions{gap:8px;padding:8px 0;display:flex}#mcb-settings .mcb-v2-io-actions button{flex:1 1 0}#mcb-settings .mcb-v2-io-box{flex-direction:column;gap:8px;padding:8px 0 6px;display:flex}#mcb-settings .mcb-v2-io-box[hidden]{display:none!important}#mcb-settings .mcb-v2-io-msg{color:var(--v2-muted);min-height:18px;font-size:12px}#mcb-settings .mcb-v2-io-msg.is-err{color:#ef4444}#mcb-settings .mcb-v2-io-msg.is-ok{color:#10b981}#mcb-settings .mcb-v2-subnote{color:var(--v2-muted);margin:6px 4px 0;font-size:11.5px;line-height:1.55}#mcb-settings .mcb-v2-btn-row{gap:8px;padding:8px 0;display:flex}#mcb-settings .mcb-v2-btn-row>button{flex:1 1 0}@container (width<=514px){#mcb-settings .mcb-v2-tab-btn svg{display:none}#mcb-settings .mcb-v2-tab-btn{padding:0 2px;font-size:12px}#mcb-settings .mcb-v2-kbd-grid{grid-template-columns:1fr}}@container (width<=410px){#mcb-settings .mcb-v2-header,#mcb-settings .mcb-v2-top-tabs-wrap,#mcb-settings .mcb-v2-content{padding-inline:10px}#mcb-settings .mcb-v2-top-tabs{grid-template-columns:repeat(4,minmax(52px,1fr)) minmax(64px,1.25fr);overflow-x:auto}#mcb-settings .mcb-v2-card>.mcb-row{flex-wrap:wrap}#mcb-settings #mcb-v2-entry-seg{flex-wrap:wrap;display:flex}#mcb-settings .mcb-v2-ver{display:none}}@media (prefers-reduced-motion:reduce){#mcb-root.mcb-v2 #mcb-settings:not(.mcb-v2-embedded),#mcb-root.mcb-v2 #mcb-backdrop,#mcb-root.mcb-v2 .mcb-trigger,#mcb-native-nav-btn,#mcb-settings .mcb-v2-tab-btn{transition:none!important;animation:none!important}}#mcb-settings .mcb-theme-bundles{padding:4px 0 2px}#mcb-settings .mcb-theme-grid{grid-template-columns:repeat(auto-fill,minmax(164px,1fr));gap:10px;display:grid}#mcb-settings .mcb-theme-card-wrap{min-width:0;position:relative}#mcb-settings .mcb-theme-card{appearance:none;border:1px solid var(--v2-border);background:var(--v2-card-elev);width:100%;color:var(--v2-fg);font:inherit;text-align:left;cursor:pointer;border-radius:13px;flex-direction:column;gap:7px;padding:7px;transition:transform .15s,box-shadow .15s,border-color .15s;display:flex;box-shadow:0 1px 2px #0f172a0a}#mcb-settings .mcb-theme-card:hover{border-color:color-mix(in srgb, var(--v2-active-ring) 34%, var(--v2-border));transform:translateY(-1px);box-shadow:0 7px 18px #0f172a1a}#mcb-settings .mcb-theme-card.is-active{border-color:var(--v2-active-ring);box-shadow:0 0 0 1.5px var(--v2-active-ring), 0 6px 16px #2563eb1f}#mcb-settings .mcb-theme-thumb{background-position:50%;background-size:cover;border-radius:9px;height:76px;display:block;position:relative;overflow:hidden;box-shadow:inset 0 0 0 1px #ffffff29}#mcb-settings .mcb-theme-thumb:after{content:\"\";pointer-events:none;background:linear-gradient(#ffffff0f,#0f172a1a);position:absolute;inset:0}#mcb-settings .mcb-theme-thumb-type{z-index:1;letter-spacing:.01em;text-shadow:0 1px 3px #0f172a2e;font-size:17px;font-weight:700;line-height:1;position:absolute;top:8px;left:9px}#mcb-settings .mcb-theme-thumb-ai,#mcb-settings .mcb-theme-thumb-user{z-index:1;border-radius:5px;display:block;position:absolute;box-shadow:0 1px 4px #0f172a1a,inset 0 0 0 1px #ffffff2e}#mcb-settings .mcb-theme-thumb-ai{background:var(--t-ai);width:58%;height:16px;bottom:22px;left:9px}#mcb-settings .mcb-theme-thumb-user{background:var(--t-user);width:42%;height:12px;bottom:8px;right:9px}#mcb-settings .mcb-theme-thumb-accent{z-index:1;background:linear-gradient(90deg, var(--t-accent), var(--t-accent2));border-radius:3px;width:18px;height:3px;position:absolute;bottom:8px;left:9px}#mcb-settings .mcb-theme-meta{flex-direction:column;gap:2px;min-width:0;padding:0 2px 1px;display:flex}#mcb-settings .mcb-theme-name{text-overflow:ellipsis;white-space:nowrap;align-items:center;gap:4px;font-size:12.5px;font-weight:600;line-height:1.35;display:flex;overflow:hidden}#mcb-settings .mcb-theme-card.is-active .mcb-theme-name:before{content:\"✓\";color:var(--v2-active-ring);font-weight:700}#mcb-settings .mcb-theme-desc{color:var(--v2-muted);-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:10.5px;line-height:1.45;display:-webkit-box;overflow:hidden}#mcb-settings .mcb-theme-del{z-index:2;color:#fff;cursor:pointer;opacity:.62;background:#0f172a75;border:0;border-radius:7px;justify-content:center;align-items:center;width:22px;height:22px;padding:0;transition:opacity .14s,background-color .14s;display:inline-flex;position:absolute;top:10px;right:10px}#mcb-settings .mcb-theme-del:hover,#mcb-settings .mcb-theme-del:focus-visible{opacity:1;background:#be2832db}#mcb-settings .mcb-theme-del svg{width:13px;height:13px}#mcb-settings .mcb-theme-del.is-confirm{opacity:1;background:#dc2626}#mcb-settings .mcb-theme-actions{flex-wrap:wrap;gap:8px;padding:10px 0 2px;display:flex}#mcb-settings .mcb-theme-actions .mcb-btn{flex:150px;min-height:32px;font-size:12px}#mcb-settings .mcb-theme-actions .mcb-btn:disabled{opacity:.45;cursor:not-allowed}#mcb-settings .mcb-theme-save-form{gap:8px;padding:8px 0 2px;display:flex}#mcb-settings .mcb-theme-save-form input{border:1px solid var(--v2-border);background:var(--mcb-input-bg,var(--v2-card-elev));min-width:0;height:32px;color:var(--v2-fg);font:inherit;border-radius:9px;flex:1;padding:0 10px;font-size:12.5px}#mcb-settings .mcb-theme-save-form input:focus-visible{outline:2px solid var(--v2-active-ring);outline-offset:1px}#mcb-settings .mcb-theme-save-form .mcb-btn-primary{border-color:var(--v2-active-ring);background:var(--v2-active-bg);color:var(--v2-active-fg)}#mcb-settings .mcb-theme-status{min-height:17px;color:var(--v2-muted);padding-top:4px;font-size:11.5px;line-height:1.4}#mcb-settings .mcb-theme-status.is-err{color:#dc2626}";
 	var SPARKLES_SVG$1 = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
   <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>
   <path d="M20 3v4"/><path d="M22 5h-4"/>
@@ -5910,11 +6267,888 @@
 			this.current = null;
 		}
 	};
+	var THEME_KEYS = [
+		"bubbles",
+		"polish",
+		"bgMode",
+		"bgPreset",
+		"bgColor",
+		"bgImageUrl",
+		"bgHasLocal",
+		"bgLocalMeta",
+		"bgScope",
+		"bgOverlay",
+		"bgToneOverlay",
+		"bgOverlayTone",
+		"bgBlur",
+		"bgFit",
+		"bgPos",
+		"bgGlass",
+		"msgPreset",
+		"msgAiMode",
+		"msgAiColor",
+		"msgAiColor2",
+		"msgAiOpacity",
+		"msgUserMode",
+		"msgUserColor",
+		"msgUserColor2",
+		"msgUserOpacity",
+		"msgBlur",
+		"msgSaturate",
+		"msgRadius",
+		"msgBorder",
+		"msgShadow",
+		"msgSyncComposer",
+		"phycat",
+		"phycatTheme",
+		"phycatCallout",
+		"phycatMark",
+		"phycatHeading",
+		"phycatWatermark",
+		"fontPreset",
+		"customFont",
+		"monoPreset",
+		"customMono",
+		"fontScope",
+		"fontSize",
+		"lineHeight",
+		"letterSpacing",
+		"loadWebFont",
+		"customFontUrl"
+	];
+	var CUSTOM_KEY = "muse-chat-beautify:themes:v1";
+	var BACKUP_KEY = "muse-chat-beautify:theme-backups:v1";
+	var MAX_CUSTOM = 24;
+	var MAX_BACKUPS = 5;
+	var ENUM_KEYS = {
+		bgMode: [
+			"off",
+			"preset",
+			"color",
+			"image"
+		],
+		bgScope: ["chat", "global"],
+		bgOverlayTone: [
+			"auto",
+			"light",
+			"dark"
+		],
+		bgFit: [
+			"cover",
+			"contain",
+			"tile"
+		],
+		bgPos: [
+			"center",
+			"top",
+			"bottom"
+		],
+		msgPreset: [
+			"auto",
+			"frosted",
+			"crystal",
+			"tinted",
+			"paper",
+			"minimal",
+			"custom"
+		],
+		msgAiMode: [
+			"auto",
+			"color",
+			"gradient",
+			"transparent"
+		],
+		msgUserMode: [
+			"auto",
+			"color",
+			"gradient",
+			"native"
+		],
+		msgBorder: [
+			"none",
+			"subtle",
+			"luminous"
+		],
+		msgShadow: [
+			"none",
+			"soft",
+			"float"
+		],
+		phycatTheme: PHYCAT_THEMES.map((theme) => theme.id),
+		fontPreset: FONT_PRESETS.map((font) => font.id),
+		monoPreset: MONO_PRESETS.map((font) => font.id),
+		fontScope: ["chat", "global"]
+	};
+	var COLOR_KEYS = new Set([
+		"bgColor",
+		"msgAiColor",
+		"msgAiColor2",
+		"msgUserColor",
+		"msgUserColor2"
+	]);
+	function themePatch(cfg) {
+		const patch = {};
+		for (const key of THEME_KEYS) patch[key] = cfg[key];
+		return patch;
+	}
+	function applyThemePatch(cfg, patch) {
+		const target = cfg;
+		const source = patch;
+		for (const key of THEME_KEYS) if (key in source) target[key] = source[key];
+	}
+	function matchesTheme(cfg, patch) {
+		for (const key of THEME_KEYS) {
+			if (!(key in patch)) continue;
+			if (cfg[key] !== patch[key]) return false;
+		}
+		return true;
+	}
+	function sameThemePatch(a, b) {
+		return THEME_KEYS.every((key) => a[key] === b[key]);
+	}
+	function themeTone(patch) {
+		if (patch.bgMode === "preset") {
+			const preset = BG_PRESETS.find((item) => item.id === patch.bgPreset);
+			if (preset) return preset.tone;
+		}
+		if (patch.bgMode === "color" && patch.bgColor) return colorLuminance(patch.bgColor) < .45 ? "dark" : "light";
+		return colorLuminance(patch.msgAiColor) < .45 ? "dark" : "light";
+	}
+	function withAlpha(hex, opacity) {
+		const color = normalizeHex(hex, "#ffffff");
+		return `rgba(${parseInt(color.slice(1, 3), 16)}, ${parseInt(color.slice(3, 5), 16)}, ${parseInt(color.slice(5, 7), 16)}, ${clamp(opacity, 0, 1).toFixed(3)})`;
+	}
+	function fallbackBackground(tone) {
+		return tone === "dark" ? "linear-gradient(160deg, #14161a 0%, #1c2028 100%)" : "linear-gradient(160deg, #f8f9fc 0%, #eef1f7 100%)";
+	}
+	function themePreview(patch) {
+		const tone = themeTone(patch);
+		let background;
+		if (patch.bgMode === "preset") background = BG_PRESETS.find((item) => item.id === patch.bgPreset)?.css ?? fallbackBackground(tone);
+		else if (patch.bgMode === "color") background = normalizeHex(patch.bgColor, tone === "dark" ? "#14161a" : "#f6f3ec");
+		else if (patch.bgMode === "image") background = tone === "dark" ? "linear-gradient(135deg, #1b2130 0%, #2b2440 55%, #152235 100%)" : "linear-gradient(135deg, #dce6ff 0%, #f2e6ff 55%, #dff4ff 100%)";
+		else background = fallbackBackground(tone);
+		const phycat = PHYCAT_THEMES.find((theme) => theme.id === patch.phycatTheme) ?? PHYCAT_THEMES[0];
+		const palette = tone === "dark" ? phycat.dark : phycat.light;
+		const ai = normalizeHex(patch.msgAiColor, tone === "dark" ? "#24283b" : "#ffffff");
+		const user = normalizeHex(patch.msgUserColor, "#4d6bfe");
+		const user2 = normalizeHex(patch.msgUserColor2, "#8b5cf6");
+		const userOpacity = (patch.msgUserOpacity ?? 22) / 100;
+		return {
+			background,
+			accent: palette.primary,
+			accent2: palette.secondary,
+			bubbleAi: withAlpha(ai, (patch.msgAiOpacity ?? 64) / 100),
+			bubbleUser: patch.msgUserMode === "gradient" ? `linear-gradient(135deg, ${withAlpha(user, userOpacity)}, ${withAlpha(user2, userOpacity)})` : patch.msgUserMode === "native" ? withAlpha("#8b93a7", .18) : withAlpha(user, userOpacity),
+			ink: tone === "dark" ? "#eef2ff" : "#202638",
+			muted: tone === "dark" ? "rgba(238, 242, 255, 0.62)" : "rgba(32, 38, 56, 0.58)"
+		};
+	}
+	function themeFontFamily(patch) {
+		return formatFontFamily((patch.fontPreset === "custom" ? patch.customFont : FONT_PRESETS.find((font) => font.id === patch.fontPreset)?.family) || "", "sans-serif") || "sans-serif";
+	}
+	function basePatch(overrides) {
+		return {
+			...themePatch(DEFAULTS),
+			...overrides
+		};
+	}
+	var BUILT_IN_THEMES = [
+		{
+			id: "default",
+			label: "原版增强",
+			description: "不覆盖背景与字体，保留现有的气泡与毛玻璃增强。",
+			tone: "light",
+			patch: basePatch({})
+		},
+		{
+			id: "claude-warm",
+			label: "Claude 暖沙",
+			description: "奶油纸色、陶土橙强调与衬线正文，接近 Claude 的温暖阅读感。",
+			tone: "light",
+			patch: basePatch({
+				bgMode: "color",
+				bgColor: "#f5f4ef",
+				bgToneOverlay: 0,
+				bgBlur: 0,
+				bgGlass: true,
+				msgPreset: "paper",
+				msgAiMode: "color",
+				msgAiColor: "#fffdf8",
+				msgAiColor2: "#f7f3ea",
+				msgAiOpacity: 78,
+				msgUserMode: "color",
+				msgUserColor: "#c15f3c",
+				msgUserColor2: "#d97757",
+				msgUserOpacity: 14,
+				msgBlur: 10,
+				msgSaturate: 112,
+				msgRadius: 14,
+				msgBorder: "subtle",
+				msgShadow: "soft",
+				phycatTheme: "amber",
+				fontPreset: "noto-serif",
+				fontSize: 15.5,
+				lineHeight: 1.78,
+				letterSpacing: .005
+			})
+		},
+		{
+			id: "gemini-glow",
+			label: "Gemini 星云",
+			description: "蓝紫粉渐变、圆润气泡与 Noto 字体，接近 Gemini 的轻盈科技感。",
+			tone: "light",
+			patch: basePatch({
+				bgMode: "preset",
+				bgPreset: "aurora-mist",
+				bgToneOverlay: 38,
+				bgBlur: 8,
+				bgGlass: true,
+				msgPreset: "crystal",
+				msgAiMode: "color",
+				msgAiColor: "#ffffff",
+				msgAiColor2: "#f4f7ff",
+				msgAiOpacity: 66,
+				msgUserMode: "gradient",
+				msgUserColor: "#4285f4",
+				msgUserColor2: "#9b72cb",
+				msgUserOpacity: 24,
+				msgBlur: 20,
+				msgSaturate: 150,
+				msgRadius: 18,
+				msgBorder: "luminous",
+				msgShadow: "float",
+				phycatTheme: "sky",
+				fontPreset: "noto-sans",
+				fontSize: 15,
+				lineHeight: 1.72
+			})
+		},
+		{
+			id: "codex-terminal",
+			label: "Codex 终端",
+			description: "近黑终端底色、OpenAI 绿强调与等宽代码字体，接近 Codex 的工作台气质。",
+			tone: "dark",
+			patch: basePatch({
+				bgMode: "color",
+				bgColor: "#0d0d0d",
+				bgToneOverlay: 0,
+				bgBlur: 0,
+				bgGlass: true,
+				msgPreset: "minimal",
+				msgAiMode: "color",
+				msgAiColor: "#1a1a1a",
+				msgAiColor2: "#232323",
+				msgAiOpacity: 86,
+				msgUserMode: "color",
+				msgUserColor: "#10a37f",
+				msgUserColor2: "#34d399",
+				msgUserOpacity: 18,
+				msgBlur: 14,
+				msgSaturate: 120,
+				msgRadius: 12,
+				msgBorder: "subtle",
+				msgShadow: "none",
+				phycatTheme: "forest",
+				monoPreset: "jetbrains",
+				fontSize: 14.5,
+				lineHeight: 1.68
+			})
+		},
+		{
+			id: "aurora-glass",
+			label: "极光液态玻璃",
+			description: "极光渐变、高模糊玻璃气泡，通透轻盈。",
+			tone: "light",
+			patch: basePatch({
+				bgMode: "preset",
+				bgPreset: "aurora-mist",
+				bgOverlay: 32,
+				bgBlur: 10,
+				bgGlass: true,
+				msgPreset: "crystal",
+				msgAiMode: "color",
+				msgAiColor: "#ffffff",
+				msgAiColor2: "#eaf3ff",
+				msgAiOpacity: 54,
+				msgUserMode: "gradient",
+				msgUserColor: "#5b8cff",
+				msgUserColor2: "#b47cff",
+				msgUserOpacity: 30,
+				msgBlur: 24,
+				msgSaturate: 165,
+				msgRadius: 20,
+				msgBorder: "luminous",
+				msgShadow: "float",
+				phycatTheme: "sky",
+				fontPreset: "pingfang",
+				fontSize: 15,
+				lineHeight: 1.75,
+				letterSpacing: .005
+			})
+		},
+		{
+			id: "warm-paper",
+			label: "书卷暖纸",
+			description: "暖纸底色与文楷长文排版，适合阅读笔记。",
+			tone: "light",
+			patch: basePatch({
+				bgMode: "preset",
+				bgPreset: "warm-paper",
+				bgOverlay: 48,
+				bgBlur: 0,
+				bgGlass: true,
+				msgPreset: "paper",
+				msgAiMode: "color",
+				msgAiColor: "#fffaf0",
+				msgAiColor2: "#f7ecd8",
+				msgAiOpacity: 82,
+				msgUserMode: "color",
+				msgUserColor: "#c98a4b",
+				msgUserColor2: "#b9783f",
+				msgUserOpacity: 22,
+				msgBlur: 8,
+				msgSaturate: 108,
+				msgRadius: 14,
+				msgBorder: "subtle",
+				msgShadow: "soft",
+				phycatTheme: "amber",
+				fontPreset: "lxgw-wenkai",
+				fontSize: 16,
+				lineHeight: 1.85,
+				letterSpacing: .01
+			})
+		},
+		{
+			id: "catppuccin-mocha",
+			label: "Catppuccin Mocha",
+			description: "深紫底色与低对比气泡，柔和耐看。",
+			tone: "dark",
+			patch: basePatch({
+				bgMode: "preset",
+				bgPreset: "midnight-nebula",
+				bgOverlay: 56,
+				bgBlur: 6,
+				bgGlass: true,
+				msgPreset: "frosted",
+				msgAiMode: "color",
+				msgAiColor: "#313244",
+				msgAiColor2: "#45475a",
+				msgAiOpacity: 78,
+				msgUserMode: "color",
+				msgUserColor: "#cba6f7",
+				msgUserColor2: "#b4befe",
+				msgUserOpacity: 26,
+				msgBlur: 18,
+				msgSaturate: 130,
+				msgRadius: 16,
+				msgBorder: "subtle",
+				msgShadow: "soft",
+				phycatTheme: "prune",
+				fontPreset: "noto-sans",
+				monoPreset: "jetbrains",
+				fontSize: 15,
+				lineHeight: 1.72
+			})
+		},
+		{
+			id: "catppuccin-latte",
+			label: "Catppuccin Latte",
+			description: "浅色薰衣草配色，干净柔和。",
+			tone: "light",
+			patch: basePatch({
+				bgMode: "preset",
+				bgPreset: "aurora-mist",
+				bgOverlay: 44,
+				bgBlur: 8,
+				bgGlass: true,
+				msgPreset: "frosted",
+				msgAiMode: "color",
+				msgAiColor: "#ffffff",
+				msgAiColor2: "#eff1f5",
+				msgAiOpacity: 70,
+				msgUserMode: "color",
+				msgUserColor: "#7287fd",
+				msgUserColor2: "#8839ef",
+				msgUserOpacity: 20,
+				msgBlur: 18,
+				msgSaturate: 135,
+				msgRadius: 16,
+				msgBorder: "subtle",
+				msgShadow: "soft",
+				phycatTheme: "prune",
+				fontPreset: "noto-sans",
+				monoPreset: "jetbrains",
+				fontSize: 15,
+				lineHeight: 1.72
+			})
+		},
+		{
+			id: "tokyo-night",
+			label: "Tokyo Night",
+			description: "深蓝夜色与蓝紫强调色，代码与长文都清晰。",
+			tone: "dark",
+			patch: basePatch({
+				bgMode: "preset",
+				bgPreset: "deep-ocean",
+				bgOverlay: 54,
+				bgBlur: 8,
+				bgGlass: true,
+				msgPreset: "crystal",
+				msgAiMode: "color",
+				msgAiColor: "#24283b",
+				msgAiColor2: "#1f2335",
+				msgAiOpacity: 78,
+				msgUserMode: "color",
+				msgUserColor: "#7aa2f7",
+				msgUserColor2: "#bb9af7",
+				msgUserOpacity: 26,
+				msgBlur: 20,
+				msgSaturate: 140,
+				msgRadius: 16,
+				msgBorder: "luminous",
+				msgShadow: "float",
+				phycatTheme: "sky",
+				fontPreset: "noto-sans",
+				monoPreset: "jetbrains",
+				fontSize: 15,
+				lineHeight: 1.72
+			})
+		},
+		{
+			id: "forest-minimal",
+			label: "森语极简",
+			description: "青瓷背景与无边框气泡，克制安静。",
+			tone: "light",
+			patch: basePatch({
+				bgMode: "preset",
+				bgPreset: "celadon-breeze",
+				bgOverlay: 50,
+				bgBlur: 0,
+				bgGlass: true,
+				msgPreset: "minimal",
+				msgAiMode: "color",
+				msgAiColor: "#ffffff",
+				msgAiColor2: "#f3faf7",
+				msgAiOpacity: 62,
+				msgUserMode: "color",
+				msgUserColor: "#10b981",
+				msgUserColor2: "#14b8a6",
+				msgUserOpacity: 18,
+				msgBlur: 12,
+				msgSaturate: 120,
+				msgRadius: 12,
+				msgBorder: "none",
+				msgShadow: "none",
+				phycatTheme: "forest"
+			})
+		}
+	];
+	function uid(prefix) {
+		return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+	}
+	function sanitizeNumber(key, value) {
+		switch (key) {
+			case "bgOverlay":
+			case "bgToneOverlay": return clamp(Math.round(value), 0, 90);
+			case "bgBlur": return clamp(Math.round(value), 0, 24);
+			case "msgAiOpacity": return clamp(Math.round(value), 0, 100);
+			case "msgUserOpacity": return clamp(Math.round(value), 10, 100);
+			case "msgBlur": return clamp(Math.round(value), 0, 32);
+			case "msgSaturate": return clamp(Math.round(value), 100, 200);
+			case "msgRadius": return clamp(Math.round(value), 6, 26);
+			case "fontSize": return value < 13 ? 0 : clamp(value, 13, 20);
+			case "lineHeight": return value < 1.4 ? 0 : clamp(Number(value.toFixed(2)), 1.4, 2.1);
+			case "letterSpacing": return clamp(Number(value.toFixed(2)), 0, .08);
+			default: return value;
+		}
+	}
+	function sanitizeThemePatch(raw) {
+		if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+		const source = raw;
+		const patch = {};
+		let valid = 0;
+		for (const key of THEME_KEYS) {
+			if (!(key in source)) continue;
+			const value = source[key];
+			const fallback = DEFAULTS[key];
+			if (typeof fallback === "boolean") {
+				if (typeof value === "boolean") {
+					patch[key] = value;
+					valid++;
+				}
+				continue;
+			}
+			if (typeof fallback === "number") {
+				if (typeof value === "number" && Number.isFinite(value)) {
+					patch[key] = sanitizeNumber(key, value);
+					valid++;
+				}
+				continue;
+			}
+			if (typeof value !== "string" || value.length > 2048) continue;
+			if (COLOR_KEYS.has(key)) {
+				patch[key] = normalizeHex(value, String(fallback));
+				valid++;
+				continue;
+			}
+			if (key === "bgPreset") {
+				if (BG_PRESETS.some((preset) => preset.id === value)) {
+					patch[key] = value;
+					valid++;
+				}
+				continue;
+			}
+			const allowed = ENUM_KEYS[key];
+			if (allowed) {
+				if (allowed.includes(value)) {
+					patch[key] = value;
+					valid++;
+				}
+				continue;
+			}
+			patch[key] = value;
+			valid++;
+		}
+		return valid ? patch : null;
+	}
+	function readJson(key) {
+		try {
+			const raw = localStorage.getItem(key);
+			return raw ? JSON.parse(raw) : null;
+		} catch {
+			return null;
+		}
+	}
+	function writeJson(key, value) {
+		try {
+			localStorage.setItem(key, JSON.stringify(value));
+		} catch {}
+	}
+	function loadCustomThemes() {
+		const parsed = readJson(CUSTOM_KEY);
+		if (!Array.isArray(parsed)) return [];
+		const seen = new Set();
+		const list = [];
+		for (const item of parsed) {
+			if (!item || typeof item !== "object") continue;
+			const record = item;
+			const patch = sanitizeThemePatch(record.patch);
+			const label = typeof record.label === "string" ? record.label.trim().slice(0, 24) : "";
+			if (!patch || !label) continue;
+			const id = typeof record.id === "string" && record.id && !seen.has(record.id) ? record.id : uid("custom");
+			seen.add(id);
+			list.push({
+				id,
+				label,
+				createdAt: typeof record.createdAt === "string" ? record.createdAt : new Date().toISOString(),
+				tone: themeTone(patch),
+				patch
+			});
+			if (list.length >= MAX_CUSTOM) break;
+		}
+		return list;
+	}
+	function saveCustomThemes(list) {
+		writeJson(CUSTOM_KEY, list.slice(0, MAX_CUSTOM));
+	}
+	function addCustomTheme(label, cfg) {
+		const theme = {
+			id: uid("custom"),
+			label: label.trim().slice(0, 24),
+			createdAt: new Date().toISOString(),
+			tone: themeTone(themePatch(cfg)),
+			patch: themePatch(cfg)
+		};
+		saveCustomThemes([theme, ...loadCustomThemes().filter((item) => item.id !== theme.id)]);
+		return theme;
+	}
+	function removeCustomTheme(id) {
+		saveCustomThemes(loadCustomThemes().filter((item) => item.id !== id));
+	}
+	function loadThemeBackups() {
+		const parsed = readJson(BACKUP_KEY);
+		if (!Array.isArray(parsed)) return [];
+		const list = [];
+		for (const item of parsed) {
+			if (!item || typeof item !== "object") continue;
+			const record = item;
+			const patch = sanitizeThemePatch(record.patch);
+			if (!patch) continue;
+			list.push({
+				id: typeof record.id === "string" && record.id ? record.id : uid("backup"),
+				at: typeof record.at === "string" ? record.at : new Date().toISOString(),
+				label: typeof record.label === "string" && record.label ? record.label.slice(0, 32) : "切换前外观",
+				patch
+			});
+			if (list.length >= MAX_BACKUPS) break;
+		}
+		return list;
+	}
+	function saveThemeBackups(list) {
+		writeJson(BACKUP_KEY, list.slice(0, MAX_BACKUPS));
+	}
+	function pushThemeBackup(cfg, label = "切换前外观") {
+		const patch = themePatch(cfg);
+		const list = loadThemeBackups();
+		if (list[0] && sameThemePatch(list[0].patch, patch)) return list[0];
+		const backup = {
+			id: uid("backup"),
+			at: new Date().toISOString(),
+			label: label.trim().slice(0, 32) || "切换前外观",
+			patch
+		};
+		saveThemeBackups([backup, ...list]);
+		return backup;
+	}
+	function popThemeBackup() {
+		const [backup, ...rest] = loadThemeBackups();
+		if (!backup) return void 0;
+		saveThemeBackups(rest);
+		return backup;
+	}
+	function findActiveTheme(cfg, custom = loadCustomThemes()) {
+		for (const theme of BUILT_IN_THEMES) if (matchesTheme(cfg, theme.patch)) return theme.id;
+		for (const theme of custom) if (matchesTheme(cfg, theme.patch)) return theme.id;
+		return null;
+	}
+	function activeThemeLabel(cfg, custom = loadCustomThemes()) {
+		const id = findActiveTheme(cfg, custom);
+		return BUILT_IN_THEMES.find((theme) => theme.id === id)?.label ?? custom.find((theme) => theme.id === id)?.label ?? "自定义搭配";
+	}
+	var TRASH_ICON = "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 6h18\"/><path d=\"M8 6V4h8v2\"/><path d=\"m19 6-1 14H6L5 6\"/><path d=\"M10 11v5M14 11v5\"/></svg>";
+	function formatTime(iso) {
+		const date = new Date(iso);
+		if (Number.isNaN(date.getTime())) return "";
+		const now = new Date();
+		return date.toDateString() === now.toDateString() ? date.toLocaleTimeString("zh-CN", {
+			hour: "2-digit",
+			minute: "2-digit"
+		}) : date.toLocaleDateString("zh-CN", {
+			month: "numeric",
+			day: "numeric"
+		});
+	}
+	function makeCard(theme, custom, onApply, onDelete) {
+		const preview = themePreview(theme.patch);
+		const wrap = document.createElement("div");
+		wrap.className = "mcb-theme-card-wrap";
+		const card = document.createElement("button");
+		card.type = "button";
+		card.className = "mcb-theme-card";
+		card.dataset.themeId = theme.id;
+		card.setAttribute("aria-pressed", "false");
+		const thumb = document.createElement("span");
+		thumb.className = "mcb-theme-thumb";
+		thumb.style.background = preview.background;
+		thumb.style.setProperty("--t-accent", preview.accent);
+		thumb.style.setProperty("--t-accent2", preview.accent2);
+		thumb.style.setProperty("--t-ai", preview.bubbleAi);
+		thumb.style.setProperty("--t-user", preview.bubbleUser);
+		thumb.style.setProperty("--t-ink", preview.ink);
+		thumb.style.setProperty("--t-muted", preview.muted);
+		const type = document.createElement("span");
+		type.className = "mcb-theme-thumb-type";
+		type.textContent = "Aa";
+		type.style.fontFamily = themeFontFamily(theme.patch);
+		type.style.color = preview.ink;
+		const ai = document.createElement("span");
+		ai.className = "mcb-theme-thumb-ai";
+		const user = document.createElement("span");
+		user.className = "mcb-theme-thumb-user";
+		const accent = document.createElement("span");
+		accent.className = "mcb-theme-thumb-accent";
+		thumb.append(type, ai, user, accent);
+		const meta = document.createElement("span");
+		meta.className = "mcb-theme-meta";
+		const name = document.createElement("span");
+		name.className = "mcb-theme-name";
+		name.textContent = theme.label;
+		const desc = document.createElement("span");
+		desc.className = "mcb-theme-desc";
+		desc.textContent = custom ? "自定义搭配" : theme.description;
+		meta.append(name, desc);
+		card.append(thumb, meta);
+		card.addEventListener("click", onApply);
+		wrap.appendChild(card);
+		if (custom && onDelete) {
+			const del = document.createElement("button");
+			del.type = "button";
+			del.className = "mcb-theme-del";
+			del.title = "删除自定义主题";
+			del.setAttribute("aria-label", `删除自定义主题 ${theme.label}`);
+			del.innerHTML = TRASH_ICON;
+			del.addEventListener("click", (event) => {
+				event.stopPropagation();
+				onDelete();
+			});
+			wrap.appendChild(del);
+		}
+		return wrap;
+	}
+	function createThemeBundleControls(cfg, commit) {
+		const controls = document.createElement("div");
+		controls.className = "mcb-theme-bundles";
+		controls.innerHTML = `
+    <div class="mcb-theme-grid" id="mcb-theme-grid"></div>
+    <div class="mcb-theme-actions">
+      <button type="button" class="mcb-btn" id="mcb-theme-save">保存当前搭配为自定义主题</button>
+      <button type="button" class="mcb-btn" id="mcb-theme-restore">恢复切换前外观</button>
+    </div>
+    <div class="mcb-theme-save-form" id="mcb-theme-save-form" hidden>
+      <input id="mcb-theme-name" type="text" maxlength="24" placeholder="给这套搭配起个名字" autocomplete="off" spellcheck="false">
+      <button type="button" class="mcb-btn mcb-btn-primary" id="mcb-theme-save-ok">保存</button>
+      <button type="button" class="mcb-btn" id="mcb-theme-save-cancel">取消</button>
+    </div>
+    <div class="mcb-theme-status" id="mcb-theme-status" role="status" aria-live="polite"></div>`;
+		const grid = controls.querySelector("#mcb-theme-grid");
+		const saveBtn = controls.querySelector("#mcb-theme-save");
+		const restoreBtn = controls.querySelector("#mcb-theme-restore");
+		const form = controls.querySelector("#mcb-theme-save-form");
+		const nameInput = controls.querySelector("#mcb-theme-name");
+		const saveOk = controls.querySelector("#mcb-theme-save-ok");
+		const saveCancel = controls.querySelector("#mcb-theme-save-cancel");
+		const statusEl = controls.querySelector("#mcb-theme-status");
+		let custom = loadCustomThemes();
+		let backups = loadThemeBackups();
+		let statusTimer;
+		let deleteTimer;
+		let pendingDelete = null;
+		const status = (message, error = false) => {
+			statusEl.textContent = message;
+			statusEl.classList.toggle("is-err", error);
+			clearTimeout(statusTimer);
+			statusTimer = setTimeout(() => {
+				statusEl.textContent = "";
+				statusEl.classList.remove("is-err");
+			}, 5e3);
+		};
+		const currentThemeLabel = () => activeThemeLabel(cfg, custom);
+		const apply = (theme) => {
+			if (matchesTheme(cfg, theme.patch)) {
+				status(`「${theme.label}」已是当前搭配`);
+				return;
+			}
+			pushThemeBackup(cfg, currentThemeLabel());
+			applyThemePatch(cfg, theme.patch);
+			commit();
+			backups = loadThemeBackups();
+			sync();
+			status(`已应用「${theme.label}」，切换前外观已备份`);
+		};
+		const resetDelete = () => {
+			clearTimeout(deleteTimer);
+			if (pendingDelete) {
+				pendingDelete.button.dataset.confirm = "";
+				pendingDelete.button.classList.remove("is-confirm");
+				pendingDelete.button.title = "删除自定义主题";
+			}
+			pendingDelete = null;
+		};
+		const requestDelete = (theme, button) => {
+			if (pendingDelete?.id === theme.id) {
+				resetDelete();
+				removeCustomTheme(theme.id);
+				custom = loadCustomThemes();
+				render();
+				status(`已删除自定义主题「${theme.label}」`);
+				return;
+			}
+			resetDelete();
+			pendingDelete = {
+				id: theme.id,
+				button
+			};
+			button.dataset.confirm = "1";
+			button.classList.add("is-confirm");
+			button.title = "再次点击确认删除";
+			deleteTimer = setTimeout(resetDelete, 2600);
+		};
+		function render() {
+			resetDelete();
+			const cards = [];
+			for (const theme of BUILT_IN_THEMES) cards.push(makeCard(theme, false, () => apply(theme)));
+			for (const theme of custom) {
+				let deleteButton = null;
+				const wrap = makeCard(theme, true, () => apply(theme), () => {
+					if (deleteButton) requestDelete(theme, deleteButton);
+				});
+				deleteButton = wrap.querySelector(".mcb-theme-del");
+				cards.push(wrap);
+			}
+			grid.replaceChildren(...cards);
+			sync();
+		}
+		function sync() {
+			const activeId = findActiveTheme(cfg, custom);
+			grid.querySelectorAll(".mcb-theme-card").forEach((card) => {
+				const active = card.dataset.themeId === activeId;
+				card.classList.toggle("is-active", active);
+				card.setAttribute("aria-pressed", String(active));
+			});
+			restoreBtn.disabled = backups.length === 0;
+			restoreBtn.title = backups[0] ? `恢复 ${formatTime(backups[0].at)} 的「${backups[0].label}」` : "还没有主题切换记录";
+		}
+		const showForm = () => {
+			form.hidden = false;
+			nameInput.value = "";
+			nameInput.focus({ preventScroll: true });
+		};
+		const hideForm = () => {
+			form.hidden = true;
+			nameInput.value = "";
+		};
+		const saveCustom = () => {
+			const label = nameInput.value.trim();
+			if (!label) {
+				status("请先输入主题名称", true);
+				nameInput.focus({ preventScroll: true });
+				return;
+			}
+			addCustomTheme(label, cfg);
+			custom = loadCustomThemes();
+			hideForm();
+			render();
+			status(`已保存自定义主题「${label}」`);
+		};
+		saveBtn.addEventListener("click", showForm);
+		saveOk.addEventListener("click", saveCustom);
+		saveCancel.addEventListener("click", hideForm);
+		nameInput.addEventListener("keydown", (event) => {
+			if (event.isComposing) return;
+			if (event.key === "Enter") {
+				event.preventDefault();
+				saveCustom();
+			} else if (event.key === "Escape") {
+				event.preventDefault();
+				event.stopPropagation();
+				hideForm();
+				saveBtn.focus({ preventScroll: true });
+			}
+		});
+		restoreBtn.addEventListener("click", () => {
+			const backup = popThemeBackup();
+			if (!backup) {
+				status("没有可恢复的切换记录", true);
+				return;
+			}
+			applyThemePatch(cfg, backup.patch);
+			commit();
+			backups = loadThemeBackups();
+			sync();
+			status(`已恢复「${backup.label}」`);
+		});
+		render();
+		return {
+			controls,
+			sync
+		};
+	}
 	var V2_TABS = [
 		{
 			id: "appearance",
 			label: "外观主题",
-			subtitle: "背景画布、渐变/壁纸与阅读遮罩氛围",
+			subtitle: "整套主题预设、背景画布与阅读遮罩氛围",
 			icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>`
 		},
 		{
@@ -5973,7 +7207,7 @@
 		group.appendChild(card);
 		return group;
 	}
-	function mountSettingsV2(version$1 = version, cfg = loadConfig(), onAppearance) {
+	function mountSettingsV2(version$1 = version, cfg = loadConfig(), onAppearance, applyAppearance) {
 		const root = document.getElementById("mcb-root");
 		const settingsEl = document.getElementById("mcb-settings");
 		if (!root || !settingsEl) return null;
@@ -6031,7 +7265,7 @@
 		backdrop.hidden = true;
 		root.insertBefore(backdrop, settingsEl);
 		settingsEl.innerHTML = `
-    <header class="mcb-v2-header">
+    <div class="mcb-v2-header">
       <div class="mcb-v2-header-left">
         <h3>美化设置</h3>
         <span class="mcb-v2-ver">v${version$1}</span>
@@ -6044,7 +7278,7 @@
           ${CLOSE_ICON_SVG}
         </button>
       </div>
-    </header>
+    </div>
     <div class="mcb-v2-top-tabs-wrap">
       <div class="mcb-v2-top-tabs" role="tablist" aria-label="美化设置分栏">
         ${V2_TABS.map((t, i) => `
@@ -6064,6 +7298,16 @@
   `;
 		const panelOf = (id) => settingsEl.querySelector(`[data-v2-panel="${id}"]`);
 		const pAppearance = panelOf("appearance");
+		const themes = createThemeBundleControls(cfg, () => {
+			saveConfig(cfg);
+			if (applyAppearance) applyAppearance();
+			else onAppearance?.();
+		});
+		pAppearance.appendChild(makeGroup("主题预设包", [themes.controls]));
+		const themeNote = document.createElement("div");
+		themeNote.className = "mcb-v2-subnote";
+		themeNote.textContent = "主题联动背景、气泡、Phycat 与字体；切换前自动备份，自定义主题仅保存在本机。";
+		pAppearance.appendChild(themeNote);
 		if (bgPreview) pAppearance.appendChild(makeGroup(null, [bgPreview], "mcb-v2-card-preview"));
 		pAppearance.appendChild(makeGroup("背景画布", [
 			bgModeCol,
@@ -6186,6 +7430,7 @@
 		const importTextEl = settingsEl.querySelector("#mcb-v2-import-text");
 		const syncGeneralControls = () => {
 			timeline.sync();
+			themes.sync();
 			const mode = normalizeEntryMode(cfg.entryMode);
 			entrySegBtns.forEach((b) => {
 				const selected = b.dataset.entry === mode;
@@ -6320,6 +7565,17 @@
 		settingsEl.querySelectorAll(".mcb-v2-tab-btn").forEach((btn) => {
 			btn.addEventListener("click", () => switchTab(btn.dataset.v2Tab || "appearance"));
 		});
+		let themeSyncRaf = 0;
+		const scheduleThemeSync = () => {
+			if (themeSyncRaf) return;
+			themeSyncRaf = requestAnimationFrame(() => {
+				themeSyncRaf = 0;
+				themes.sync();
+			});
+		};
+		settingsEl.addEventListener("click", scheduleThemeSync);
+		settingsEl.addEventListener("input", scheduleThemeSync);
+		settingsEl.addEventListener("change", scheduleThemeSync);
 		if (gotoMsgBtn) gotoMsgBtn.addEventListener("click", (e) => {
 			e.stopImmediatePropagation();
 			switchTab("bubbles");
@@ -6479,16 +7735,20 @@
 		};
 		registry.runInit(ctx);
 		let settingsV2 = null;
+		let legacyRuntime;
 		let cycleWidthFn = null;
 		let toggleTimelineFn = null;
 		const ensureV2Mounted = () => {
 			if (!settingsV2) {
-				settingsV2 = mountSettingsV2(version, config, () => registry.runAppearance(ctx));
+				settingsV2 = mountSettingsV2(version, config, () => registry.runAppearance(ctx), () => {
+					legacyRuntime?.applyAppearance();
+					legacyRuntime?.syncSettingsUI();
+				});
 				if (settingsV2) console.info(`[Muse 美化] v${version} 设置面板 v2 已挂载 (入口: ${settingsV2.getTriggerTarget()})`);
 			}
 			return settingsV2;
 		};
-		bootLegacyRuntime({
+		legacyRuntime = bootLegacyRuntime({
 			config,
 			registerMenuCommand: (name, fn) => {
 				if (name.includes("宽度")) cycleWidthFn = fn;

@@ -1,6 +1,7 @@
 import { TIMELINE_DEFAULTS } from '../../config/defaults';
 import type { ChatSnapshot, FeatureContext, FeaturePlugin, TimelineConfig } from '../../types/config';
 import { chatBounds, RAIL_WIDTH, sidePanels, timelineLayout } from './layout';
+import { edgeScrollTop, isAtBottom, isReversedScroll, jumpScrollTop, scrollLimit } from './scroll';
 import { TimelineView } from './view';
 import css from './style.css?inline';
 
@@ -25,6 +26,7 @@ class Timeline {
   private frame = 0;
   private measure = true;
   private rebind = false;
+  private reversed = false;
   private flash?: HTMLElement;
   private flashTimer?: ReturnType<typeof setTimeout>;
 
@@ -101,6 +103,7 @@ class Timeline {
   }
 
   private place() {
+    this.reversed = isReversedScroll(this.scroll);
     const bounds = chatBounds(this.scroll, this.pane, this.sides);
     const layout = timelineLayout(bounds, this.config, innerWidth);
     const nav = this.view.nav;
@@ -126,7 +129,8 @@ class Timeline {
   private track() {
     if (this.view.nav.hidden || !this.questions.length) return;
     const { scroll } = this;
-    if (scroll.scrollTop > 0 && scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop <= 2) {
+    const max = scrollLimit(scroll);
+    if (isAtBottom(scroll.scrollTop, max, this.reversed)) {
       this.view.highlight(this.questions.length - 1);
       return;
     }
@@ -146,8 +150,16 @@ class Timeline {
     const target = this.questions[index]?.element;
     if (!target?.isConnected) return;
     const rect = this.scroll.getBoundingClientRect();
-    const top = this.scroll.scrollTop + target.getBoundingClientRect().top - rect.top - Math.min(92, rect.height * .2);
-    this.scroll.scrollTo({ top: Math.max(0, top), behavior: behavior() });
+    const next = jumpScrollTop({
+      scrollTop: this.scroll.scrollTop,
+      scrollHeight: this.scroll.scrollHeight,
+      clientHeight: this.scroll.clientHeight,
+      containerTop: rect.top,
+      targetTop: target.getBoundingClientRect().top,
+      offset: Math.min(92, rect.height * .2),
+      reversed: this.reversed,
+    });
+    this.scroll.scrollTo({ top: next, behavior: behavior() });
     this.view.highlight(index);
     this.clearFlash();
     this.flash = target;
@@ -162,7 +174,8 @@ class Timeline {
   }
 
   private edge(bottom: boolean) {
-    this.scroll.scrollTo({ top: bottom ? this.scroll.scrollHeight : 0, behavior: behavior() });
+    const max = scrollLimit(this.scroll);
+    this.scroll.scrollTo({ top: edgeScrollTop(this.reversed, bottom, max), behavior: behavior() });
   }
 
   dispose() {

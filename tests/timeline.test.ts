@@ -4,6 +4,7 @@ import { exportConfigToJson, parseImportedConfig } from '../src/core/config-io';
 import { loadConfig } from '../src/core/storage';
 import { timelinePlugin } from '../src/features/timeline';
 import { chatBounds, RAIL_WIDTH, sidePanels, timelineLayout } from '../src/features/timeline/layout';
+import { edgeScrollTop, isAtBottom, isReversedScroll, jumpScrollTop } from '../src/features/timeline/scroll';
 import { TimelineView } from '../src/features/timeline/view';
 
 const box = { left: 72, right: 908, top: 0, bottom: 678 };
@@ -123,6 +124,60 @@ describe('Timeline interaction', () => {
     timelinePlugin.onAppearance!(ctx);
     expect(document.querySelector('#mcb-timeline, #mcb-timeline-style')).toBeNull();
     expect(document.documentElement.style.getPropertyValue('--mcb-timeline-reserve')).toBe('');
+  });
+});
+
+describe('Timeline reversed scroller', () => {
+  it('maps jumps to negative scrollTop in a column-reverse chat container', () => {
+    // 真实 Muse：底部 scrollTop = 0，向上滚动为负值，max = 9745。
+    expect(jumpScrollTop({
+      scrollTop: 0, scrollHeight: 10423, clientHeight: 678, containerTop: 0, targetTop: -336, offset: 92, reversed: true,
+    })).toBe(-428);
+    expect(jumpScrollTop({
+      scrollTop: -1088, scrollHeight: 10423, clientHeight: 678, containerTop: 0, targetTop: 180, offset: 92, reversed: true,
+    })).toBe(-1000);
+    expect(jumpScrollTop({
+      scrollTop: 0, scrollHeight: 10423, clientHeight: 678, containerTop: 0, targetTop: -9700, offset: 92, reversed: true,
+    })).toBe(-9745);
+    expect(jumpScrollTop({
+      scrollTop: -100, scrollHeight: 10423, clientHeight: 678, containerTop: 0, targetTop: 600, offset: 92, reversed: true,
+    })).toBe(0);
+  });
+
+  it('keeps normal scroller jumps clamped between 0 and max', () => {
+    expect(jumpScrollTop({
+      scrollTop: 500, scrollHeight: 2271, clientHeight: 665, containerTop: 0, targetTop: 300, offset: 92, reversed: false,
+    })).toBe(708);
+    expect(jumpScrollTop({
+      scrollTop: 0, scrollHeight: 2271, clientHeight: 665, containerTop: 0, targetTop: -100, offset: 92, reversed: false,
+    })).toBe(0);
+    expect(jumpScrollTop({
+      scrollTop: 1000, scrollHeight: 2271, clientHeight: 665, containerTop: 0, targetTop: 900, offset: 92, reversed: false,
+    })).toBe(1606);
+  });
+
+  it('detects reversed containers from negative scroll or column-reverse style', () => {
+    const scroll = document.createElement('div');
+    document.body.append(scroll);
+    scroll.style.display = 'flex';
+    scroll.style.flexDirection = 'column-reverse';
+    expect(isReversedScroll(scroll)).toBe(true);
+    scroll.style.flexDirection = 'column';
+    expect(isReversedScroll(scroll)).toBe(false);
+    Object.defineProperty(scroll, 'scrollTop', { value: -120, configurable: true });
+    expect(isReversedScroll(scroll)).toBe(true);
+  });
+
+  it('routes edge buttons and bottom detection to the right end', () => {
+    expect(edgeScrollTop(true, false, 9745)).toBe(-9745);
+    expect(edgeScrollTop(true, true, 9745)).toBe(0);
+    expect(edgeScrollTop(false, false, 1606)).toBe(0);
+    expect(edgeScrollTop(false, true, 1606)).toBe(1606);
+    expect(isAtBottom(0, 9745, true)).toBe(true);
+    expect(isAtBottom(-9745, 9745, true)).toBe(false);
+    expect(isAtBottom(1606, 1606, false)).toBe(true);
+    expect(isAtBottom(1600, 1606, false)).toBe(false);
+    expect(isAtBottom(0, 0, false)).toBe(false);
   });
 });
 
