@@ -1,0 +1,208 @@
+import { TIMELINE_DEFAULTS } from '../../config/defaults';
+import type { ChatSnapshot, FeatureContext, FeaturePlugin, TimelineConfig } from '../../types/config';
+import { chatBounds, RAIL_WIDTH, sidePanels, timelineLayout } from './layout';
+import { TimelineView } from './view';
+import css from './style.css?inline';
+
+const keys = Object.keys(TIMELINE_DEFAULTS) as (keyof TimelineConfig)[];
+const behavior = (): ScrollBehavior => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+
+class Timeline {
+  private readonly view = new TimelineView((index) => this.jump(index), (bottom) => this.edge(bottom));
+  private readonly sheet = document.createElement('style');
+  private readonly resize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => this.schedule()) : null;
+  private readonly layoutObserver = new MutationObserver((records) => {
+    this.schedule(records.some((record) => record.type === 'childList'));
+  });
+  private readonly events = new AbortController();
+  private readonly root: HTMLElement;
+  private readonly scroll: HTMLElement;
+  private readonly pane: HTMLElement | null;
+  private sides: HTMLElement[] = [];
+  private questions: ChatSnapshot['questions'] = [];
+  private config: TimelineConfig = TIMELINE_DEFAULTS;
+  private route = location.href;
+  private frame = 0;
+  private measure = true;
+  private rebind = false;
+  private flash?: HTMLElement;
+  private flashTimer?: ReturnType<typeof setTimeout>;
+
+  constructor(root: HTMLElement, scroll: HTMLElement) {
+    this.root = root;
+    this.scroll = scroll;
+    this.pane = scroll.closest('[data-hatch-chat-content], [data-hatch-chat-composer-anchor]');
+    this.sheet.id = 'mcb-timeline-style';
+    this.sheet.textContent = css;
+    (document.head || document.documentElement).appendChild(this.sheet);
+    root.appendChild(this.view.nav);
+    const { signal } = this.events;
+    window.addEventListener('resize', () => this.schedule(true), { signal, passive: true });
+    document.addEventListener('scroll', (event) => {
+      if (event.target === scroll) this.schedule(false, false);
+      else if (event.target === document || (event.target instanceof Element && event.target.contains(scroll))) this.schedule();
+    }, { capture: true, signal, passive: true });
+    this.observeLayout();
+  }
+
+  private observeLayout() {
+    this.layoutObserver.disconnect();
+    this.resize?.disconnect();
+    this.sides = sidePanels(this.pane ?? this.scroll);
+    const watch = (node: HTMLElement) => {
+      this.resize?.observe(node);
+      this.layoutObserver.observe(node, { attributes: true, attributeFilter: ['class', 'style', 'hidden', 'aria-hidden'], childList: true });
+    };
+    // 只监听布局外壳，不监听流式输出的整棵消息树。
+    this.resize?.observe(this.scroll);
+    for (let node: HTMLElement | null = this.pane ?? this.scroll; node && node !== document.body; node = node.parentElement) {
+      watch(node);
+      if (node.hasAttribute('data-hatch-full-page-shell')) break;
+    }
+    for (const side of this.sides) watch(side);
+    this.layoutObserver.observe(this.root, { attributes: true, attributeFilter: ['class'], childList: true });
+    const settings = document.getElementById('mcb-settings');
+    if (settings) this.layoutObserver.observe(settings, { attributes: true, attributeFilter: ['hidden'] });
+  }
+
+  matches(root: HTMLElement, scroll: HTMLElement): boolean {
+    return this.root === root && this.scroll === scroll && this.pane === scroll.closest('[data-hatch-chat-content], [data-hatch-chat-composer-anchor]');
+  }
+
+  refresh(questions: ChatSnapshot['questions'], config: TimelineConfig) {
+    if (location.href !== this.route) {
+      this.route = location.href;
+      this.view.close();
+    }
+    if (!this.view.nav.isConnected) this.root.appendChild(this.view.nav);
+    if (!this.sheet.isConnected) (document.head || document.documentElement).appendChild(this.sheet);
+    this.questions = questions;
+    this.view.setQuestions(questions);
+    this.configure(config);
+  }
+
+  configure(config: TimelineConfig) {
+    this.config = config;
+    this.view.configure(config);
+    this.schedule();
+  }
+
+  private schedule(rebind = false, measure = true) {
+    this.rebind ||= rebind;
+    this.measure ||= measure;
+    if (this.frame) return;
+    this.frame = requestAnimationFrame(() => {
+      this.frame = 0;
+      if (this.rebind) this.observeLayout();
+      if (this.measure) this.place();
+      this.rebind = this.measure = false;
+      this.track();
+    });
+  }
+
+  private place() {
+    const bounds = chatBounds(this.scroll, this.pane, this.sides);
+    const layout = timelineLayout(bounds, this.config);
+    const nav = this.view.nav;
+    nav.hidden = !layout;
+    if (!layout) {
+      this.view.close();
+      document.documentElement.style.removeProperty('--mcb-timeline-reserve');
+      return;
+    }
+    nav.style.left = `${layout.left}px`;
+    nav.style.top = `${layout.top}px`;
+    nav.style.setProperty('--tl-width', `${layout.panelWidth}px`);
+    nav.style.setProperty('--tl-height', `${layout.maxHeight}px`);
+    nav.style.setProperty('--tl-rail', `${RAIL_WIDTH}px`);
+    nav.dataset.small = String(layout.small);
+    const reserve = layout.small ? 36 : 2 * (RAIL_WIDTH + this.config.timelineOffset + 6);
+    const style = document.documentElement.style;
+    if (style.getPropertyValue('--mcb-timeline-reserve') !== `${reserve}px`) style.setProperty('--mcb-timeline-reserve', `${reserve}px`);
+  }
+
+  private track() {
+    if (this.view.nav.hidden || !this.questions.length) return;
+    const { scroll } = this;
+    if (scroll.scrollTop > 0 && scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop <= 2) {
+      this.view.highlight(this.questions.length - 1);
+      return;
+    }
+    const rect = scroll.getBoundingClientRect();
+    const probe = rect.top + rect.height * .38;
+    // 提问按 DOM 顺序排列，滚动时只测量对数个位置。
+    let lo = 0, hi = this.questions.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (this.questions[mid].element.getBoundingClientRect().top <= probe) lo = mid + 1;
+      else hi = mid;
+    }
+    this.view.highlight(Math.max(0, lo - 1));
+  }
+
+  private jump(index: number) {
+    const target = this.questions[index]?.element;
+    if (!target?.isConnected) return;
+    const rect = this.scroll.getBoundingClientRect();
+    const top = this.scroll.scrollTop + target.getBoundingClientRect().top - rect.top - Math.min(92, rect.height * .2);
+    this.scroll.scrollTo({ top: Math.max(0, top), behavior: behavior() });
+    this.view.highlight(index);
+    this.clearFlash();
+    this.flash = target;
+    target.classList.add('mcb-flash');
+    this.flashTimer = setTimeout(() => this.clearFlash(), 1200);
+  }
+
+  private clearFlash() {
+    clearTimeout(this.flashTimer);
+    this.flash?.classList.remove('mcb-flash');
+    this.flash = undefined;
+  }
+
+  private edge(bottom: boolean) {
+    this.scroll.scrollTo({ top: bottom ? this.scroll.scrollHeight : 0, behavior: behavior() });
+  }
+
+  dispose() {
+    this.events.abort();
+    this.resize?.disconnect();
+    this.layoutObserver.disconnect();
+    cancelAnimationFrame(this.frame);
+    this.clearFlash();
+    this.view.dispose();
+    this.sheet.remove();
+    document.documentElement.style.removeProperty('--mcb-timeline-reserve');
+  }
+}
+
+let current: Timeline | undefined;
+let previous: TimelineConfig = TIMELINE_DEFAULTS;
+function dispose() {
+  current?.dispose();
+  current = undefined;
+}
+function refresh(ctx: FeatureContext) {
+  previous = ctx.getConfig();
+  const root = document.getElementById('mcb-root');
+  if (!root || !previous.timeline || !ctx.getChat) return dispose();
+  const { scroll, questions } = ctx.getChat();
+  if (!scroll || questions.length < 2) return dispose();
+  if (!current?.matches(root, scroll)) {
+    dispose();
+    current = new Timeline(root, scroll);
+  }
+  current.refresh(questions, previous);
+}
+
+export const timelinePlugin: FeaturePlugin = {
+  id: 'timeline',
+  name: 'Timeline 提问目录',
+  onRefresh: refresh,
+  onAppearance(ctx) {
+    const next = ctx.getConfig();
+    if (previous.timeline !== next.timeline) return refresh(ctx);
+    if (current && keys.some((key) => previous[key] !== next[key])) current.configure(next);
+    previous = next;
+  },
+  dispose,
+};

@@ -1,0 +1,237 @@
+/* 跟随聊天区的玻璃书签。所有坐标都由聊天滚动区计算，不以窗口右侧为锚点。 */
+#mcb-timeline {
+  --tl-tint: var(--mcb-accent, #4d6bfe);
+  --tl-ink: #202638;
+  --tl-muted: #586076;
+  --tl-paper: #fafbff;
+  --tl-edge: rgb(255 255 255 / .82);
+  --tl-shade: rgb(34 41 73 / .14);
+  --tl-glass: color-mix(in srgb, var(--tl-paper) 70%, transparent);
+  --tl-wash: color-mix(in srgb, var(--tl-tint) 11%, transparent);
+  --tl-strong: color-mix(in srgb, var(--tl-tint) 60%, var(--tl-ink));
+  --tl-line: color-mix(in srgb, var(--tl-ink) 10%, transparent);
+  position: fixed;
+  transform: translateY(-50%);
+  z-index: 2147482999;
+  width: var(--tl-rail);
+  direction: ltr;
+  color: var(--tl-ink);
+  font: 400 13px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  letter-spacing: .01em;
+}
+html.mcb-phycat #mcb-timeline { --tl-tint: var(--phycat-primary, var(--mcb-accent)); }
+html.mcb-dark #mcb-timeline {
+  --tl-ink: #eff2fc;
+  --tl-muted: #b4bcd1;
+  --tl-paper: #181c28;
+  --tl-edge: rgb(255 255 255 / .14);
+  --tl-shade: rgb(0 0 0 / .36);
+  --tl-glass: color-mix(in srgb, var(--tl-paper) 84%, transparent);
+  --tl-wash: color-mix(in srgb, var(--tl-tint) 17%, transparent);
+}
+#mcb-timeline, #mcb-timeline * { box-sizing: border-box; }
+#mcb-timeline[hidden], #mcb-timeline [hidden] { display: none !important; }
+#mcb-timeline button {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+#mcb-timeline button:focus-visible { outline: 2px solid var(--tl-strong); outline-offset: -2px; }
+#mcb-timeline svg { width: 16px; height: 16px; flex: none; pointer-events: none; }
+#mcb-timeline .mcb-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 0 8px;
+  color: var(--tl-muted);
+  background: color-mix(in srgb, var(--tl-paper) 46%, transparent);
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 1px var(--tl-edge), 0 2px 12px color-mix(in srgb, var(--tl-shade) 40%, transparent);
+  backdrop-filter: blur(14px) saturate(125%);
+}
+#mcb-timeline .mcb-rail:hover, #mcb-timeline .mcb-rail:has([aria-expanded="true"]) { background: var(--tl-glass); }
+#mcb-timeline #mcb-timeline-open { width: 28px; height: 28px; border-radius: 50%; }
+#mcb-timeline #mcb-timeline-open:is(:hover, [aria-expanded="true"]) { color: var(--tl-strong); }
+#mcb-ticks {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: min(310px, calc(var(--tl-height) - 48px));
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+#mcb-ticks::-webkit-scrollbar { display: none; }
+#mcb-ticks .mcb-tick { width: 100%; height: 14px; }
+#mcb-ticks .mcb-tick::before {
+  content: '';
+  height: 2px;
+  width: 10px;
+  border-radius: 4px;
+  background: currentColor;
+  opacity: .48;
+}
+#mcb-ticks .mcb-tick:hover::before { width: 16px; opacity: 1; }
+#mcb-ticks .mcb-tick.mcb-active::before {
+  width: 18px;
+  height: 4px;
+  background: var(--tl-tint);
+  box-shadow: 0 1px 5px color-mix(in srgb, var(--tl-tint) 28%, transparent);
+  opacity: 1;
+}
+#mcb-timeline[data-small="true"] #mcb-ticks { display: none; }
+#mcb-timeline[data-small="true"] .mcb-rail { padding: 1px 0; background: var(--tl-glass); }
+
+/* 透明内边距也是命中区，跨越刻度与目录间的间隙不会意外收起。 */
+#mcb-panel-list {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  right: 100%;
+  padding-right: 8px;
+  width: calc(var(--tl-width) + 8px);
+  --tl-enter: 5px;
+}
+#mcb-panel-list[data-filtered] {
+  transform: translateY(calc(min(var(--tl-height), var(--tl-start-height)) * -.5));
+}
+#mcb-timeline[data-position="left"] #mcb-panel-list {
+  left: 100%;
+  right: auto;
+  padding: 0 0 0 8px;
+  --tl-enter: -5px;
+}
+#mcb-timeline .mcb-directory {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  max-height: var(--tl-height);
+  padding: 9px;
+  border-radius: 20px;
+  border: 1px solid var(--tl-edge);
+  background: var(--tl-glass);
+  backdrop-filter: blur(26px) saturate(145%);
+  box-shadow: 0 12px 36px var(--tl-shade), 0 2px 7px color-mix(in srgb, var(--tl-shade) 42%, transparent), inset 0 1px var(--tl-edge);
+}
+#mcb-timeline .mcb-list-head {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 2px 8px 7px;
+  flex: none;
+}
+#mcb-timeline .mcb-list-head strong { font-size: 14px; font-weight: 600; white-space: nowrap; }
+#mcb-list-count {
+  margin: 0 auto 0 4px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--tl-muted);
+  font-variant-numeric: tabular-nums;
+}
+#mcb-timeline :is(.mcb-list-head, .mcb-list-search) button { width: 28px; height: 28px; color: var(--tl-muted); }
+#mcb-timeline :is(.mcb-list-head, .mcb-list-search) button:hover { background: var(--tl-line); color: var(--tl-ink); }
+#mcb-timeline #mcb-list-pin[aria-pressed="true"] { color: var(--tl-strong); background: var(--tl-wash); }
+#mcb-timeline #mcb-list-pin[aria-pressed="true"] svg { transform: rotate(-45deg); }
+#mcb-timeline .mcb-list-search {
+  margin: 0 3px 7px;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 3px 0 10px;
+  color: var(--tl-muted);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--tl-ink) 5%, transparent);
+  box-shadow: inset 0 0 0 1px var(--tl-line);
+}
+#mcb-timeline .mcb-list-search:focus-within { box-shadow: inset 0 0 0 1.5px var(--tl-strong); }
+#mcb-timeline .mcb-list-search input {
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  outline: none;
+  appearance: none;
+  box-shadow: none;
+  background: transparent;
+  font: inherit;
+  color: var(--tl-ink);
+}
+#mcb-timeline .mcb-list-search input::placeholder { color: var(--tl-muted); }
+#mcb-timeline .mcb-list-search input::-webkit-search-cancel-button { display: none; }
+#mcb-list-body {
+  position: relative;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--tl-muted) 35%, transparent) transparent;
+}
+#mcb-timeline .mcb-item {
+  display: grid;
+  position: relative;
+  align-items: start;
+  width: 100%;
+  padding: 9px 10px 9px 7px;
+  grid-template-columns: minmax(24px, max-content) minmax(0, 1fr);
+  gap: 9px;
+  text-align: left;
+  border-radius: 12px;
+  line-height: 20px;
+  color: var(--tl-ink);
+}
+#mcb-timeline .mcb-item:hover { background: color-mix(in srgb, var(--tl-ink) 5%, transparent); }
+#mcb-timeline .mcb-item[aria-current] { background: var(--tl-wash); font-weight: 550; }
+#mcb-timeline .mcb-no {
+  padding-inline: 3px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--tl-muted);
+}
+#mcb-timeline .mcb-item[aria-current] .mcb-no {
+  border-radius: 7px;
+  background: var(--tl-strong);
+  color: var(--tl-paper);
+  font-weight: 600;
+}
+#mcb-timeline .mcb-txt {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+#mcb-timeline[data-compact="true"] .mcb-item { padding-block: 6px; }
+#mcb-timeline[data-compact="true"] .mcb-txt { -webkit-line-clamp: 1; }
+#mcb-timeline .mcb-txt mark { background: var(--tl-wash); color: var(--tl-strong); font-weight: 600; }
+#mcb-timeline .mcb-list-empty { text-align: center; padding: 16px 4px; color: var(--tl-muted); }
+@media (prefers-reduced-motion: no-preference) {
+  #mcb-timeline .mcb-directory { animation: mcb-tl-open .15s ease-out; }
+  @keyframes mcb-tl-open { from { opacity: 0; transform: translateX(var(--tl-enter)); } }
+  #mcb-timeline .mcb-tick::before { transition: width .14s ease, opacity .14s ease; }
+  #mcb-timeline button { transition: background-color .14s ease, color .14s ease; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  #mcb-timeline .mcb-directory, #mcb-timeline .mcb-rail { background: var(--tl-paper); }
+}

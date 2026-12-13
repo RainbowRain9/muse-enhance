@@ -1,4 +1,4 @@
-import { DEFAULTS, normalizeCodeFoldAfter, normalizeEntryMode, STORE_KEY } from '../config/defaults';
+import { DEFAULTS, normalizeCodeFoldAfter, normalizeEntryMode, normalizeTimelineSize, STORE_KEY } from '../config/defaults';
 import type { LocalBgRecord, MuseConfig } from '../types/config';
 
 const BG_DB_NAME = 'muse-chat-beautify-db';
@@ -12,6 +12,12 @@ export function loadConfig(): MuseConfig {
     const cfg = { ...DEFAULTS, ...(JSON.parse(raw) as Partial<MuseConfig>) };
     cfg.entryMode = normalizeEntryMode(cfg.entryMode);
     cfg.codeFoldAfter = normalizeCodeFoldAfter(cfg.codeFoldAfter);
+    if (typeof cfg.timeline !== 'boolean') cfg.timeline = DEFAULTS.timeline;
+    if (typeof cfg.timelineCompact !== 'boolean') cfg.timelineCompact = DEFAULTS.timelineCompact;
+    if (cfg.timelinePosition !== 'left') cfg.timelinePosition = 'right';
+    if (cfg.timelineTrigger !== 'click') cfg.timelineTrigger = 'hover';
+    cfg.timelineWidth = normalizeTimelineSize('timelineWidth', cfg.timelineWidth);
+    cfg.timelineOffset = normalizeTimelineSize('timelineOffset', cfg.timelineOffset);
     return cfg;
   } catch {
     return { ...DEFAULTS };

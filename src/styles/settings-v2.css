@@ -573,6 +573,32 @@ html.mcb-dark .mcb-native-nav-btn.is-active svg {
   outline-offset: 3px;
 }
 
+#mcb-settings .mcb-v2-card > .mcb-timeline-options > :is(.mcb-row, .mcb-col) {
+  min-height: 44px;
+  padding-block: 9px;
+  margin: 0;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--v2-divider);
+}
+#mcb-settings .mcb-timeline-options .mcb-row:last-child { justify-content: flex-end; border: 0; }
+#mcb-settings .mcb-timeline-options .mcb-col { gap: 10px; padding-bottom: 16px; }
+#mcb-settings .mcb-timeline-options .mcb-seg button {
+  min-width: 60px;
+  min-height: 26px;
+  font-size: 12px;
+  color: var(--v2-muted);
+}
+#mcb-settings .mcb-timeline-options button.mcb-seg-on {
+  background: var(--v2-card-elev);
+  color: var(--v2-active-fg);
+  box-shadow: 0 1px 4px var(--v2-border);
+}
+#mcb-settings .mcb-timeline-options input:focus-visible,
+#mcb-settings #mcb-timeline-toggle:focus-visible {
+  outline: 2px solid var(--v2-active-ring);
+  outline-offset: 3px;
+}
+
 /* Phycat 配色色板优化 */
 #mcb-settings #mcb-phy-themes {
   display: grid !important;

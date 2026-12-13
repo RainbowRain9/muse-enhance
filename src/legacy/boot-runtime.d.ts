@@ -1,8 +1,8 @@
-import type { MuseConfig } from '../types/config';
+import type { ChatSnapshot, MuseConfig } from '../types/config';
 
 export interface LegacyHooks {
   config?: MuseConfig;
-  onRefresh?: () => void;
+  onRefresh?: (getChat: () => ChatSnapshot) => void;
   onAppearance?: () => void;
   registerMenuCommand?: (name: string, fn: () => void) => void;
 }

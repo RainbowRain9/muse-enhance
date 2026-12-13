@@ -1,4 +1,4 @@
-import { DEFAULTS, MAX_WIDTH, MIN_WIDTH, normalizeCodeFoldAfter, normalizeEntryMode } from '../config/defaults';
+import { DEFAULTS, MAX_WIDTH, MIN_WIDTH, normalizeCodeFoldAfter, normalizeEntryMode, normalizeTimelineSize } from '../config/defaults';
 import type { MuseConfig } from '../types/config';
 import { clamp, normalizeHex } from './utils';
 
@@ -80,6 +80,7 @@ export function parseImportedConfig(rawText: string): { ok: true; patch: Partial
       if (!Number.isFinite(n)) continue;
       if (key === 'width') patch[key] = clamp(Math.round(n), MIN_WIDTH, MAX_WIDTH);
       else if (key === 'codeFoldAfter') patch[key] = normalizeCodeFoldAfter(n);
+      else if (key === 'timelineWidth' || key === 'timelineOffset') patch[key] = normalizeTimelineSize(key, n);
       else if (key === 'bgOverlay' || key === 'bgToneOverlay') patch[key] = clamp(Math.round(n), 0, 90);
       else if (key === 'bgBlur') patch[key] = clamp(Math.round(n), 0, 24);
       else if (key === 'msgAiOpacity') patch[key] = clamp(Math.round(n), 0, 100);
@@ -102,6 +103,8 @@ export function parseImportedConfig(rawText: string): { ok: true; patch: Partial
         matched++;
         continue;
       }
+      if (key === 'timelinePosition' && value !== 'left' && value !== 'right') continue;
+      if (key === 'timelineTrigger' && value !== 'hover' && value !== 'click') continue;
       if (key === 'bgMode' && !VALID_BG_MODES.has(value)) continue;
       if ((key === 'fontScope' || key === 'bgScope') && !VALID_SCOPES.has(value)) continue;
       if (key === 'phycatTheme' && !VALID_PHYCAT_THEMES.has(value)) continue;

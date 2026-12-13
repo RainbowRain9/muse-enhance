@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         Muse Chat 美化：宽屏 + Timeline + 字体 + 背景 + Phycat 渲染
 // @namespace    local.muse.beautify
-// @version      0.13.4
+// @version      0.13.5
 // @author       Herberht (local)
-// @description  美化 Muse Chat：无缝嵌入原版设置左侧 Tab 栏（零遮挡，右侧面板含 5 大分栏 + 贴边实时预览 + JSON 备份）、代码块增强（行号、折叠、换行、复制）、自定义消息框与毛玻璃材质（AI/用户双通道 + 随背景取色）、Phycat Markdown 渲染、自定义背景（渐变/纯色/本地上传）、自定义字体、宽屏聊天列、DeepSeek 式右侧 Timeline。
+// @description  美化 Muse Chat：无缝嵌入原版设置左侧 Tab 栏（零遮挡，右侧面板含 5 大分栏 + 贴边实时预览 + JSON 备份）、代码块增强（行号、折叠、换行、复制）、自定义消息框与毛玻璃材质（AI/用户双通道 + 随背景取色）、Phycat Markdown 渲染、自定义背景（渐变/纯色/本地上传）、自定义字体、宽屏聊天列、跟随聊天区左右停靠的可搜索 Timeline。
 // @match        *://muse.ai/*
 // @match        *://*.muse.ai/*
 // @match        *://museai.com/*
@@ -16,7 +16,7 @@
 (function() {
 	"use strict";
 	var _GM_registerMenuCommand = (() => typeof GM_registerMenuCommand != "undefined" ? GM_registerMenuCommand : void 0)();
-	var version = "0.13.4";
+	var version = "0.13.5";
 	var FeatureRegistry = class {
 		plugins = new Map();
 		register(plugin) {
@@ -46,6 +46,22 @@
 			}
 		}
 	};
+	var TIMELINE_DEFAULTS = {
+		timeline: true,
+		timelinePosition: "right",
+		timelineTrigger: "hover",
+		timelineOffset: 8,
+		timelineWidth: 336,
+		timelineCompact: false
+	};
+	var TIMELINE_RANGES = {
+		timelineOffset: [4, 32],
+		timelineWidth: [260, 420]
+	};
+	function normalizeTimelineSize(key, value) {
+		const [min, max] = TIMELINE_RANGES[key];
+		return typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : TIMELINE_DEFAULTS[key];
+	}
 	var CODE_BLOCK_DEFAULTS = {
 		codeBlocks: true,
 		codeMacDots: true,
@@ -72,8 +88,8 @@
 	];
 	var DEFAULTS = {
 		...CODE_BLOCK_DEFAULTS,
+		...TIMELINE_DEFAULTS,
 		width: 1180,
-		timeline: true,
 		bubbles: true,
 		polish: true,
 		fontPreset: "default",
@@ -134,6 +150,12 @@
 			};
 			cfg.entryMode = normalizeEntryMode(cfg.entryMode);
 			cfg.codeFoldAfter = normalizeCodeFoldAfter(cfg.codeFoldAfter);
+			if (typeof cfg.timeline !== "boolean") cfg.timeline = DEFAULTS.timeline;
+			if (typeof cfg.timelineCompact !== "boolean") cfg.timelineCompact = DEFAULTS.timelineCompact;
+			if (cfg.timelinePosition !== "left") cfg.timelinePosition = "right";
+			if (cfg.timelineTrigger !== "click") cfg.timelineTrigger = "hover";
+			cfg.timelineWidth = normalizeTimelineSize("timelineWidth", cfg.timelineWidth);
+			cfg.timelineOffset = normalizeTimelineSize("timelineOffset", cfg.timelineOffset);
 			return cfg;
 		} catch {
 			return { ...DEFAULTS };
@@ -301,7 +323,7 @@
 		}
 		return labels.join("\n");
 	}
-	var icons = {
+	var icons$1 = {
 		wrap: "<path d=\"M3 5h18M3 12h13a4 4 0 0 1 0 8h-5m3-3-3 3 3 3M3 19h3\"/>",
 		copy: "<rect x=\"8\" y=\"8\" width=\"13\" height=\"13\" rx=\"2\"/><path d=\"M15 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1\"/>",
 		done: "<path d=\"m4 12 5 5L20 6\"/>",
@@ -313,7 +335,7 @@
 		button.className = `mcb-code-${icon}`;
 		button.title = title;
 		button.setAttribute("aria-label", title);
-		button.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" aria-hidden="true">${icons[icon]}</svg>`;
+		button.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" aria-hidden="true">${icons$1[icon]}</svg>`;
 		if (label) {
 			const caption = document.createElement("span");
 			caption.textContent = label;
@@ -424,7 +446,7 @@
 			try {
 				await navigator.clipboard.writeText(readSource(this.source));
 				this.copy.dataset.result = "ok";
-				icon.innerHTML = icons.done;
+				icon.innerHTML = icons$1.done;
 				caption.textContent = "已复制";
 			} catch {
 				this.copy.dataset.result = "error";
@@ -436,7 +458,7 @@
 			if (!this.bar.isConnected) return;
 			this.feedbackTimer = setTimeout(() => {
 				delete this.copy.dataset.result;
-				icon.innerHTML = icons.copy;
+				icon.innerHTML = icons$1.copy;
 				caption.textContent = "复制";
 				this.copy.title = "复制代码";
 			}, 1600);
@@ -452,7 +474,7 @@
 			delete this.pre.dataset.mcbWideNumbers;
 		}
 	};
-	var style_default = ".mcb-code-bar,[data-mcb-code-toolbar],pre[data-mcb-code]{--mcb-code-edge:#0f172a1f;--mcb-code-head:#f1f3f6;--mcb-code-surface:#f8f9fb;--mcb-code-ink:#475569;--mcb-code-hover:#0f172a13;--mcb-code-active:#1d4ed8;--mcb-code-success:#047857;--mcb-code-error:#b91c1c;box-sizing:border-box;min-width:0;max-width:100%}html.mcb-dark :is(.mcb-code-bar,[data-mcb-code-toolbar],pre[data-mcb-code]){--mcb-code-edge:#ffffff21;--mcb-code-head:#252933;--mcb-code-surface:#1a1d24;--mcb-code-ink:#c0c8d4;--mcb-code-hover:#ffffff17;--mcb-code-active:#93c5fd;--mcb-code-success:#6ee7b7;--mcb-code-error:#fca5a5}.mcb-code-bar{border:1px solid var(--mcb-code-edge);background:var(--mcb-code-head);min-height:40px;color:var(--mcb-code-ink);-webkit-user-select:none;user-select:none;direction:ltr;border-radius:12px 12px 0 0;align-items:center;gap:4px;margin:12px 0 0;padding:5px 7px 5px 12px;font:500 12px/1.4 system-ui,sans-serif;display:flex;container-type:inline-size}.mcb-code-bar[data-folded=true]{border-radius:12px;margin-bottom:12px}.mcb-code-bar [hidden]{display:none!important}:is(div,figure,section):not([data-message-item],[data-message-role],[role=log]):has(>[data-mcb-code-toolbar]:first-child+:last-child){row-gap:0!important;padding-block:0!important}[data-mcb-code-toolbar]{border:1px solid var(--mcb-code-edge);background:var(--mcb-code-head);border-radius:12px 12px 0 0;min-height:40px;opacity:1!important;pointer-events:auto!important;flex-flow:row!important;align-items:center!important;gap:4px!important;width:100%!important;height:auto!important;margin:0!important;padding:5px 7px 5px 12px!important;display:flex!important;position:relative!important;inset:auto!important}[data-mcb-code-toolbar]>.mcb-code-bar{background:0 0;border:0;flex:1;order:-1;min-height:28px;margin:0;padding:0}[data-mcb-code-toolbar]:has(>.mcb-code-bar[data-folded=true]){border-radius:12px}[data-mcb-code-toolbar]>:not(.mcb-code-bar):is(button,[role=button],a[download],:has(button,[role=button],a[download])){flex:none!important;width:auto!important;margin:0!important;position:relative!important;inset:auto!important}.mcb-code-dots{background:#ff605c;border-radius:50%;flex:none;width:9px;height:9px;margin-right:35px;box-shadow:13px 0 #ffbd44,26px 0 #28c840}.mcb-code-language{text-overflow:ellipsis;white-space:nowrap;background:var(--mcb-code-hover);border-radius:6px;min-width:0;padding:2px 7px;font-weight:600;overflow:hidden}.mcb-code-count{white-space:nowrap;font-variant-numeric:tabular-nums;margin-inline:4px auto}.mcb-code-bar button{appearance:none;min-width:30px;height:28px;color:inherit;font:inherit;cursor:pointer;background:0 0;border:0;border-radius:7px;flex:none;justify-content:center;align-items:center;gap:5px;padding:0 7px;transition:background-color .14s,color .14s;display:inline-flex}.mcb-code-bar button:hover,.mcb-code-bar button[aria-pressed=true]{background:var(--mcb-code-hover)}.mcb-code-bar button[aria-pressed=true]{color:var(--mcb-code-active)}.mcb-code-bar button:focus-visible{outline:2px solid var(--mcb-code-active);outline-offset:1px}.mcb-code-bar button svg{flex:none;width:15px;height:15px}.mcb-code-bar[data-folded=true] .mcb-code-fold svg{transform:rotate(180deg)}.mcb-code-copy[data-result=ok]{color:var(--mcb-code-success)}.mcb-code-copy[data-result=error]{color:var(--mcb-code-error)}@media (prefers-reduced-motion:no-preference){.mcb-code-copy[data-result=ok] svg{animation:.22s ease-out mcb-code-check}@keyframes mcb-code-check{0%{opacity:.45;transform:scale(.65)}to{opacity:1;transform:scale(1)}}}@container (width<=365px){.mcb-code-bar .mcb-code-dots,.mcb-code-bar .mcb-code-fold span{display:none}}@container (width<=235px){.mcb-code-bar .mcb-code-count{display:none}.mcb-code-bar .mcb-code-wrap{margin-left:auto}.mcb-code-bar button{padding:0 4px}}pre[data-mcb-code][data-mcb-folded=true]{display:none!important}pre[data-mcb-code]{text-align:left;tab-size:4;scrollbar-width:thin;direction:ltr;position:relative;border:1px solid var(--mcb-code-edge)!important;border-top:0!important;border-radius:0 0 12px 12px!important;margin:0 0 12px!important;padding:13px 16px!important;line-height:1.65!important;overflow:auto!important}pre[data-mcb-code=native]{margin:0!important}pre[data-mcb-code]:not(.shiki,.hljs,[class*=bg-],[style*=background]){background-color:var(--mcb-code-surface)}pre[data-mcb-code]>code{box-sizing:border-box;font-size:inherit;display:block;line-height:inherit!important;margin:0!important;padding:0!important;overflow:visible!important}pre[data-mcb-code][data-mcb-wrap=false]{white-space:pre!important;overflow-wrap:normal!important}pre[data-mcb-code][data-mcb-wrap=true]{white-space:pre-wrap!important;overflow-wrap:anywhere!important;word-break:normal!important}pre[data-mcb-code][data-mcb-wrap=true]>code{width:auto!important;min-width:0!important;max-width:100%!important}pre[data-mcb-code] :is(code,code *){white-space:inherit!important;overflow-wrap:inherit!important;word-break:inherit!important}pre[data-mcb-code][data-mcb-numbers]{--mcb-code-gutter:4.5ch;padding-left:calc(var(--mcb-code-gutter) + 14px)!important}pre[data-mcb-code][data-mcb-numbers][data-mcb-wide-numbers]{--mcb-code-gutter:7ch}pre[data-mcb-code][data-mcb-numbers]:before{content:attr(data-mcb-numbers);box-sizing:border-box;width:var(--mcb-code-gutter);text-align:right;white-space:pre;font:inherit;font-variant-numeric:tabular-nums;color:currentColor;opacity:.55;pointer-events:none;-webkit-user-select:none;user-select:none;border-right:1px solid;padding-right:1ch;position:absolute;top:13px;left:0}";
+	var style_default$1 = ".mcb-code-bar,[data-mcb-code-toolbar],pre[data-mcb-code]{--mcb-code-edge:#0f172a1f;--mcb-code-head:#f1f3f6;--mcb-code-surface:#f8f9fb;--mcb-code-ink:#475569;--mcb-code-hover:#0f172a13;--mcb-code-active:#1d4ed8;--mcb-code-success:#047857;--mcb-code-error:#b91c1c;box-sizing:border-box;min-width:0;max-width:100%}html.mcb-dark :is(.mcb-code-bar,[data-mcb-code-toolbar],pre[data-mcb-code]){--mcb-code-edge:#ffffff21;--mcb-code-head:#252933;--mcb-code-surface:#1a1d24;--mcb-code-ink:#c0c8d4;--mcb-code-hover:#ffffff17;--mcb-code-active:#93c5fd;--mcb-code-success:#6ee7b7;--mcb-code-error:#fca5a5}.mcb-code-bar{border:1px solid var(--mcb-code-edge);background:var(--mcb-code-head);min-height:40px;color:var(--mcb-code-ink);-webkit-user-select:none;user-select:none;direction:ltr;border-radius:12px 12px 0 0;align-items:center;gap:4px;margin:12px 0 0;padding:5px 7px 5px 12px;font:500 12px/1.4 system-ui,sans-serif;display:flex;container-type:inline-size}.mcb-code-bar[data-folded=true]{border-radius:12px;margin-bottom:12px}.mcb-code-bar [hidden]{display:none!important}:is(div,figure,section):not([data-message-item],[data-message-role],[role=log]):has(>[data-mcb-code-toolbar]:first-child+:last-child){row-gap:0!important;padding-block:0!important}[data-mcb-code-toolbar]{border:1px solid var(--mcb-code-edge);background:var(--mcb-code-head);border-radius:12px 12px 0 0;min-height:40px;opacity:1!important;pointer-events:auto!important;flex-flow:row!important;align-items:center!important;gap:4px!important;width:100%!important;height:auto!important;margin:0!important;padding:5px 7px 5px 12px!important;display:flex!important;position:relative!important;inset:auto!important}[data-mcb-code-toolbar]>.mcb-code-bar{background:0 0;border:0;flex:1;order:-1;min-height:28px;margin:0;padding:0}[data-mcb-code-toolbar]:has(>.mcb-code-bar[data-folded=true]){border-radius:12px}[data-mcb-code-toolbar]>:not(.mcb-code-bar):is(button,[role=button],a[download],:has(button,[role=button],a[download])){flex:none!important;width:auto!important;margin:0!important;position:relative!important;inset:auto!important}.mcb-code-dots{background:#ff605c;border-radius:50%;flex:none;width:9px;height:9px;margin-right:35px;box-shadow:13px 0 #ffbd44,26px 0 #28c840}.mcb-code-language{text-overflow:ellipsis;white-space:nowrap;background:var(--mcb-code-hover);border-radius:6px;min-width:0;padding:2px 7px;font-weight:600;overflow:hidden}.mcb-code-count{white-space:nowrap;font-variant-numeric:tabular-nums;margin-inline:4px auto}.mcb-code-bar button{appearance:none;min-width:30px;height:28px;color:inherit;font:inherit;cursor:pointer;background:0 0;border:0;border-radius:7px;flex:none;justify-content:center;align-items:center;gap:5px;padding:0 7px;transition:background-color .14s,color .14s;display:inline-flex}.mcb-code-bar button:hover,.mcb-code-bar button[aria-pressed=true]{background:var(--mcb-code-hover)}.mcb-code-bar button[aria-pressed=true]{color:var(--mcb-code-active)}.mcb-code-bar button:focus-visible{outline:2px solid var(--mcb-code-active);outline-offset:1px}.mcb-code-bar button svg{flex:none;width:15px;height:15px}.mcb-code-bar[data-folded=true] .mcb-code-fold svg{transform:rotate(180deg)}.mcb-code-copy[data-result=ok]{color:var(--mcb-code-success)}.mcb-code-copy[data-result=error]{color:var(--mcb-code-error)}@media (prefers-reduced-motion:no-preference){.mcb-code-copy[data-result=ok] svg{animation:.22s ease-out mcb-code-check}@keyframes mcb-code-check{0%{opacity:.45;transform:scale(.65)}to{opacity:1;transform:scale(1)}}}@container (width<=365px){.mcb-code-bar .mcb-code-dots,.mcb-code-bar .mcb-code-fold span{display:none}}@container (width<=235px){.mcb-code-bar .mcb-code-count{display:none}.mcb-code-bar .mcb-code-wrap{margin-left:auto}.mcb-code-bar button{padding:0 4px}}pre[data-mcb-code][data-mcb-folded=true]{display:none!important}pre[data-mcb-code]{text-align:left;tab-size:4;scrollbar-width:thin;direction:ltr;position:relative;border:1px solid var(--mcb-code-edge)!important;border-top:0!important;border-radius:0 0 12px 12px!important;margin:0 0 12px!important;padding:13px 16px!important;line-height:1.65!important;overflow:auto!important}pre[data-mcb-code=native]{margin:0!important}pre[data-mcb-code]:not(.shiki,.hljs,[class*=bg-],[style*=background]){background-color:var(--mcb-code-surface)}pre[data-mcb-code]>code{box-sizing:border-box;font-size:inherit;display:block;line-height:inherit!important;margin:0!important;padding:0!important;overflow:visible!important}pre[data-mcb-code][data-mcb-wrap=false]{white-space:pre!important;overflow-wrap:normal!important}pre[data-mcb-code][data-mcb-wrap=true]{white-space:pre-wrap!important;overflow-wrap:anywhere!important;word-break:normal!important}pre[data-mcb-code][data-mcb-wrap=true]>code{width:auto!important;min-width:0!important;max-width:100%!important}pre[data-mcb-code] :is(code,code *){white-space:inherit!important;overflow-wrap:inherit!important;word-break:inherit!important}pre[data-mcb-code][data-mcb-numbers]{--mcb-code-gutter:4.5ch;padding-left:calc(var(--mcb-code-gutter) + 14px)!important}pre[data-mcb-code][data-mcb-numbers][data-mcb-wide-numbers]{--mcb-code-gutter:7ch}pre[data-mcb-code][data-mcb-numbers]:before{content:attr(data-mcb-numbers);box-sizing:border-box;width:var(--mcb-code-gutter);text-align:right;white-space:pre;font:inherit;font-variant-numeric:tabular-nums;color:currentColor;opacity:.55;pointer-events:none;-webkit-user-select:none;user-select:none;border-right:1px solid;padding-right:1ch;position:absolute;top:13px;left:0}";
 	var MESSAGE_PRE = ":is([data-message-item], [data-message-role], [role=\"log\"]) pre";
 	var EXCLUDE = "#mcb-root, #mcb-native-embed, [data-mcb-gen], [data-message-accessibility-surrogate], [contenteditable=\"true\"], .katex, .MathJax, mjx-container";
 	function eligible(pre) {
@@ -528,13 +550,13 @@
 	function apply(ctx) {
 		config = ctx.getConfig();
 		if (!config.codeBlocks) {
-			dispose();
+			dispose$1();
 			return;
 		}
 		if (!style?.isConnected) {
 			style = document.createElement("style");
 			style.id = "mcb-code-style";
-			style.textContent = style_default;
+			style.textContent = style_default$1;
 			(document.head || document.documentElement).appendChild(style);
 		}
 		if (!observer) {
@@ -561,7 +583,7 @@
 		rescan = true;
 		schedule();
 	}
-	function dispose() {
+	function dispose$1() {
 		observer?.disconnect();
 		observer = void 0;
 		resize?.disconnect();
@@ -575,7 +597,7 @@
 		style?.remove();
 		style = void 0;
 	}
-	var FEATURE_PLUGINS = [{
+	var codeBlockPlugin = {
 		id: "code-block",
 		name: "代码块美化",
 		init: apply,
@@ -583,6 +605,526 @@
 		onAppearance(ctx) {
 			const next = ctx.getConfig();
 			if (optionKeys.some((key) => next[key] !== config[key])) apply(ctx);
+		},
+		dispose: dispose$1
+	};
+	var PANEL_GAP = 8;
+	var SIDE = "[data-hatch-status-panel-surface], [data-hatch-pane-frame], aside";
+	function chatBounds(scroll, pane, sides) {
+		const rect = scroll.getBoundingClientRect();
+		const frame = pane?.getBoundingClientRect() ?? rect;
+		let left = Math.max(0, frame.left, rect.left + scroll.clientLeft);
+		let right = Math.min(innerWidth, frame.right, rect.right, scroll.clientWidth ? rect.left + scroll.clientLeft + scroll.clientWidth : rect.right);
+		const top = Math.max(0, frame.top, rect.top);
+		const bottom = Math.min(innerHeight, frame.bottom, rect.bottom);
+		for (const side of sides) {
+			const r = side.getBoundingClientRect();
+			if (!r.width || !side.isConnected || side.closest("[hidden], [aria-hidden=\"true\"]") || r.bottom <= top || r.top >= bottom || r.height < (bottom - top) * .5) continue;
+			if (r.left <= left + 1 && r.right > left) left = r.right;
+			else if (r.right >= right - 1 && r.left < right) right = r.left;
+		}
+		const drawer = document.querySelector("#mcb-root.mcb-v2-peek > #mcb-settings:not([hidden])");
+		if (drawer) right = Math.min(right, drawer.getBoundingClientRect().left);
+		return {
+			left,
+			right,
+			top,
+			bottom
+		};
+	}
+	function sidePanels(pane) {
+		return [...document.querySelectorAll(SIDE)].filter((side) => !side.contains(pane) && !pane.contains(side) && !side.closest("#mcb-root, [role=\"dialog\"]"));
+	}
+	function timelineLayout(box, cfg) {
+		const width = Math.floor(box.right - box.left);
+		const height = Math.floor(box.bottom - box.top);
+		const panelWidth = Math.min(cfg.timelineWidth, width - cfg.timelineOffset - 30 - PANEL_GAP - 10);
+		const maxHeight = Math.min(540, height - 124);
+		if (panelWidth < 218 || maxHeight < 150) return null;
+		return {
+			left: cfg.timelinePosition === "left" ? Math.ceil(box.left) + cfg.timelineOffset : Math.floor(box.right) - cfg.timelineOffset - 30,
+			top: Math.round((box.top + box.bottom) / 2),
+			panelWidth,
+			maxHeight,
+			small: width < 540 || height < 380
+		};
+	}
+	var icons = {
+		list: "<path d=\"M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1\"/>",
+		top: "<path d=\"M5 4h14m-7 16V8m-5 5 5-5 5 5\"/>",
+		bottom: "<path d=\"M5 20h14M12 4v12m-5-5 5 5 5-5\"/>",
+		pin: "<path d=\"m14 3 7 7-3.5.5-4 4-.5 4L5.5 11l4-.5 4-4L14 3ZM9 15l-6 6\"/>",
+		search: "<circle cx=\"10.5\" cy=\"10.5\" r=\"6.5\"/><path d=\"m16 16 4.5 4.5\"/>",
+		close: "<path d=\"m6 6 12 12M18 6 6 18\"/>"
+	};
+	function icon(name) {
+		return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${icons[name]}</svg>`;
+	}
+	function reveal(box, child) {
+		const top = child.offsetTop;
+		const bottom = top + child.offsetHeight;
+		if (top < box.scrollTop) box.scrollTop = Math.max(0, top - 5);
+		else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight + 5;
+	}
+	var TimelineView = class {
+		nav = document.createElement("nav");
+		panel;
+		ticks;
+		list;
+		toggle;
+		pin;
+		search;
+		clear;
+		count;
+		empty;
+		active = -1;
+		pinned = false;
+		clickOpen = false;
+		hoverTimer;
+		titles = [];
+		rows = [];
+		abort = new AbortController();
+		constructor(jump, edge) {
+			const nav = this.nav;
+			nav.id = "mcb-timeline";
+			nav.hidden = true;
+			nav.dataset.mcbGen = "1";
+			nav.setAttribute("aria-label", "Timeline 提问目录");
+			nav.innerHTML = `
+      <div class="mcb-rail">
+        <button id="mcb-timeline-open" type="button" aria-label="提问目录" aria-expanded="false" aria-controls="mcb-panel-list">${icon("list")}</button>
+        <div id="mcb-ticks"></div>
+      </div>
+      <div id="mcb-panel-list" hidden>
+        <div class="mcb-directory">
+          <div class="mcb-list-head">
+            <strong>提问目录</strong><span id="mcb-list-count"></span>
+            <button id="mcb-jump-top" type="button" aria-label="回到顶部" title="回到顶部">${icon("top")}</button>
+            <button id="mcb-jump-bottom" type="button" aria-label="直达底部" title="直达底部">${icon("bottom")}</button>
+            <button id="mcb-list-pin" type="button" aria-label="固定目录" aria-pressed="false" title="固定目录">${icon("pin")}</button>
+          </div>
+          <div class="mcb-list-search">${icon("search")}
+            <input type="search" aria-label="搜索当前对话的提问" placeholder="搜索提问" autocomplete="off" spellcheck="false">
+            <button type="button" aria-label="清空搜索" hidden>${icon("close")}</button>
+          </div>
+          <div id="mcb-list-body"></div>
+          <div class="mcb-list-empty" role="status" hidden>没有匹配的提问</div>
+        </div>
+      </div>`;
+			this.toggle = nav.querySelector("#mcb-timeline-open");
+			this.panel = nav.querySelector("#mcb-panel-list");
+			this.ticks = nav.querySelector("#mcb-ticks");
+			this.list = nav.querySelector("#mcb-list-body");
+			this.pin = nav.querySelector("#mcb-list-pin");
+			this.search = nav.querySelector("input");
+			this.clear = nav.querySelector(".mcb-list-search button");
+			this.count = nav.querySelector("#mcb-list-count");
+			this.empty = nav.querySelector(".mcb-list-empty");
+			nav.querySelector("#mcb-jump-top").addEventListener("click", () => {
+				edge(false);
+				this.afterJump();
+			});
+			nav.querySelector("#mcb-jump-bottom").addEventListener("click", () => {
+				edge(true);
+				this.afterJump();
+			});
+			this.toggle.addEventListener("click", (event) => {
+				if (!this.panel.hidden && (this.clickOpen || this.pinned)) this.close();
+				else {
+					this.open(true);
+					if (event.detail === 0) this.search.focus({ preventScroll: true });
+				}
+			});
+			this.pin.addEventListener("click", () => {
+				this.setPinned(!this.pinned);
+				this.clickOpen = false;
+			});
+			nav.addEventListener("pointerenter", (e) => {
+				clearTimeout(this.hoverTimer);
+				if (nav.dataset.trigger === "hover" && e.pointerType !== "touch" && this.panel.hidden) this.hoverTimer = setTimeout(() => this.open(false), 100);
+			});
+			nav.addEventListener("pointerleave", () => {
+				clearTimeout(this.hoverTimer);
+				if (this.clickOpen || this.pinned) return;
+				this.hoverTimer = setTimeout(() => {
+					if (!this.panel.contains(document.activeElement) && !this.pinned && !this.clickOpen) this.close();
+				}, 180);
+			});
+			const { signal } = this.abort;
+			document.addEventListener("pointerdown", (e) => {
+				if (!this.pinned && !nav.contains(e.target)) this.close();
+			}, {
+				capture: true,
+				signal
+			});
+			nav.addEventListener("focusout", (e) => {
+				if (!this.pinned && e.relatedTarget && !nav.contains(e.relatedTarget)) this.close();
+			});
+			document.addEventListener("keydown", (event) => {
+				if (event.key !== "Escape" || this.panel.hidden) return;
+				const inside = nav.contains(document.activeElement);
+				if (inside) {
+					event.preventDefault();
+					event.stopPropagation();
+				}
+				if (inside && this.search.value) this.resetSearch();
+				else {
+					this.close();
+					if (inside) this.toggle.focus({ preventScroll: true });
+				}
+			}, {
+				signal,
+				capture: true
+			});
+			this.search.addEventListener("input", () => this.filter());
+			this.clear.addEventListener("click", () => this.resetSearch());
+			this.panel.addEventListener("keydown", (event) => {
+				if (event.isComposing) return;
+				const fromSearch = event.target === this.search;
+				if (!fromSearch && !this.list.contains(event.target)) return;
+				const matches = this.rows.filter(({ item }) => !item.hidden);
+				if (fromSearch && event.key === "Enter") {
+					event.preventDefault();
+					matches[0]?.item.click();
+				} else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+					event.preventDefault();
+					const i = matches.findIndex(({ item }) => item === event.target);
+					((event.key === "ArrowDown" ? matches[i + 1] : matches[fromSearch ? matches.length - 1 : i - 1])?.item ?? this.search).focus();
+				}
+			});
+			for (const box of [this.ticks, this.list]) box.addEventListener("click", (event) => {
+				const target = event.target.closest("[data-index]");
+				if (!target) return;
+				if (box === this.ticks && this.panel.hidden && nav.dataset.trigger === "click") {
+					this.open(true);
+					return;
+				}
+				jump(Number(target.dataset.index));
+				this.afterJump();
+			});
+		}
+		setPinned(value) {
+			this.pinned = value;
+			this.pin.setAttribute("aria-pressed", String(value));
+			this.pin.title = value ? "取消固定" : "固定目录";
+		}
+		open(click) {
+			clearTimeout(this.hoverTimer);
+			if (this.nav.hidden) return;
+			this.clickOpen = click;
+			this.panel.hidden = false;
+			this.toggle.setAttribute("aria-expanded", "true");
+			if (!this.search.value && this.rows[this.active]) reveal(this.list, this.rows[this.active].item);
+		}
+		afterJump() {
+			if (!this.pinned) {
+				if (this.panel.contains(document.activeElement)) this.toggle.focus({ preventScroll: true });
+				this.close();
+			}
+		}
+		close() {
+			clearTimeout(this.hoverTimer);
+			if (this.panel.hidden) return;
+			this.panel.hidden = true;
+			this.clickOpen = false;
+			this.setPinned(false);
+			this.toggle.setAttribute("aria-expanded", "false");
+			if (this.search.value) {
+				this.search.value = "";
+				this.filter();
+			}
+		}
+		resetSearch() {
+			this.search.value = "";
+			this.filter();
+			this.search.focus({ preventScroll: true });
+		}
+		filter() {
+			const query = this.search.value.trim().toLowerCase();
+			if (query && !this.panel.hasAttribute("data-filtered")) this.panel.style.setProperty("--tl-start-height", `${this.panel.offsetHeight}px`);
+			this.panel.toggleAttribute("data-filtered", !!query);
+			let matches = 0;
+			this.rows.forEach(({ item, text }, index) => {
+				const title = this.titles[index];
+				const start = query ? title.toLowerCase().indexOf(query) : 0;
+				item.hidden = start === -1;
+				if (item.hidden) return;
+				matches++;
+				if (query) {
+					const mark = document.createElement("mark");
+					mark.textContent = title.slice(start, start + query.length);
+					text.replaceChildren((start > 12 ? "…" : "") + title.slice(Math.max(0, start - 12), start), mark, title.slice(start + query.length, start + query.length + 120));
+				} else text.textContent = title.slice(0, 180);
+			});
+			this.list.scrollTop = 0;
+			this.clear.hidden = !this.search.value;
+			this.empty.hidden = matches !== 0;
+			this.count.textContent = query ? `${matches} 条匹配` : `${this.rows.length} 条`;
+		}
+		configure(config) {
+			this.nav.dataset.position = config.timelinePosition;
+			this.nav.dataset.trigger = config.timelineTrigger;
+			this.nav.dataset.compact = String(config.timelineCompact);
+		}
+		setQuestions(questions) {
+			if (questions.length === this.titles.length && questions.every((q, i) => q.text === this.titles[i])) return;
+			this.titles = questions.map((q) => q.text);
+			const ticks = document.createDocumentFragment();
+			const list = document.createDocumentFragment();
+			this.rows = questions.map(({ text: title }, index) => {
+				const tick = document.createElement("button");
+				const item = document.createElement("button");
+				tick.type = item.type = "button";
+				tick.tabIndex = -1;
+				tick.className = "mcb-tick";
+				item.className = "mcb-item";
+				tick.dataset.index = item.dataset.index = String(index);
+				tick.setAttribute("aria-label", `跳转到第 ${index + 1} 条提问`);
+				item.title = title;
+				item.innerHTML = "<span class=\"mcb-no\"></span><span class=\"mcb-txt\"></span>";
+				item.firstElementChild.textContent = String(index + 1).padStart(2, "0");
+				ticks.appendChild(tick);
+				list.appendChild(item);
+				return {
+					tick,
+					item,
+					text: item.lastElementChild
+				};
+			});
+			this.ticks.replaceChildren(ticks);
+			this.list.replaceChildren(list);
+			this.active = -1;
+			this.filter();
+		}
+		highlight(index) {
+			if (this.active === index || !this.rows[index]) return;
+			const previous = this.rows[this.active];
+			previous?.tick.classList.remove("mcb-active");
+			previous?.item.removeAttribute("aria-current");
+			this.active = index;
+			const { tick, item } = this.rows[index];
+			tick.classList.add("mcb-active");
+			item.setAttribute("aria-current", "location");
+			reveal(this.ticks, tick);
+			if (!this.panel.hidden && !this.search.value && !this.list.matches(":hover, :focus-within")) reveal(this.list, item);
+		}
+		dispose() {
+			this.abort.abort();
+			clearTimeout(this.hoverTimer);
+			this.nav.remove();
+		}
+	};
+	var style_default = "#mcb-timeline{--tl-tint:var(--mcb-accent,#4d6bfe);--tl-ink:#202638;--tl-muted:#586076;--tl-paper:#fafbff;--tl-edge:#ffffffd1;--tl-shade:#22294924;--tl-glass:color-mix(in srgb, var(--tl-paper) 70%, transparent);--tl-wash:color-mix(in srgb, var(--tl-tint) 11%, transparent);--tl-strong:color-mix(in srgb, var(--tl-tint) 60%, var(--tl-ink));--tl-line:color-mix(in srgb, var(--tl-ink) 10%, transparent);z-index:2147482999;width:var(--tl-rail);color:var(--tl-ink);letter-spacing:.01em;direction:ltr;font:400 13px/1.5 -apple-system,BlinkMacSystemFont,Segoe UI,PingFang SC,Microsoft YaHei,sans-serif;position:fixed;transform:translateY(-50%)}html.mcb-phycat #mcb-timeline{--tl-tint:var(--phycat-primary,var(--mcb-accent))}html.mcb-dark #mcb-timeline{--tl-ink:#eff2fc;--tl-muted:#b4bcd1;--tl-paper:#181c28;--tl-edge:#ffffff24;--tl-shade:#0000005c;--tl-glass:color-mix(in srgb, var(--tl-paper) 84%, transparent);--tl-wash:color-mix(in srgb, var(--tl-tint) 17%, transparent)}#mcb-timeline,#mcb-timeline *{box-sizing:border-box}#mcb-timeline[hidden],#mcb-timeline [hidden]{display:none!important}#mcb-timeline button{appearance:none;color:inherit;font:inherit;cursor:pointer;touch-action:manipulation;background:0 0;border:0;border-radius:8px;flex:none;justify-content:center;align-items:center;margin:0;padding:0;display:inline-flex}#mcb-timeline button:focus-visible{outline:2px solid var(--tl-strong);outline-offset:-2px}#mcb-timeline svg{pointer-events:none;flex:none;width:16px;height:16px}#mcb-timeline .mcb-rail{color:var(--tl-muted);background:color-mix(in srgb, var(--tl-paper) 46%, transparent);box-shadow:inset 0 0 0 1px var(--tl-edge), 0 2px 12px color-mix(in srgb, var(--tl-shade) 40%, transparent);-webkit-backdrop-filter:blur(14px)saturate(125%);backdrop-filter:blur(14px)saturate(125%);border-radius:16px;flex-direction:column;align-items:center;gap:3px;padding:2px 0 8px;display:flex}#mcb-timeline .mcb-rail:hover{background:var(--tl-glass)}#mcb-timeline .mcb-rail:has([aria-expanded=true]){background:var(--tl-glass)}#mcb-timeline #mcb-timeline-open{border-radius:50%;width:28px;height:28px}#mcb-timeline #mcb-timeline-open:is(:hover,[aria-expanded=true]){color:var(--tl-strong)}#mcb-ticks{width:100%;max-height:min(310px, calc(var(--tl-height) - 48px));overscroll-behavior:contain;scrollbar-width:none;flex-direction:column;display:flex;position:relative;overflow:hidden auto}#mcb-ticks::-webkit-scrollbar{display:none}#mcb-ticks .mcb-tick{width:100%;height:14px}#mcb-ticks .mcb-tick:before{content:\"\";opacity:.48;background:currentColor;border-radius:4px;width:10px;height:2px}#mcb-ticks .mcb-tick:hover:before{opacity:1;width:16px}#mcb-ticks .mcb-tick.mcb-active:before{background:var(--tl-tint);width:18px;height:4px;box-shadow:0 1px 5px color-mix(in srgb, var(--tl-tint) 28%, transparent);opacity:1}#mcb-timeline[data-small=true] #mcb-ticks{display:none}#mcb-timeline[data-small=true] .mcb-rail{background:var(--tl-glass);padding:1px 0}#mcb-panel-list{width:calc(var(--tl-width) + 8px);--tl-enter:5px;padding-right:8px;position:absolute;top:50%;right:100%;transform:translateY(-50%)}#mcb-panel-list[data-filtered]{transform:translateY(calc(min(var(--tl-height), var(--tl-start-height)) * -.5))}#mcb-timeline[data-position=left] #mcb-panel-list{--tl-enter:-5px;padding:0 0 0 8px;left:100%;right:auto}#mcb-timeline .mcb-directory{max-height:var(--tl-height);border:1px solid var(--tl-edge);background:var(--tl-glass);-webkit-backdrop-filter:blur(26px)saturate(145%);backdrop-filter:blur(26px)saturate(145%);box-shadow:0 12px 36px var(--tl-shade), 0 2px 7px color-mix(in srgb, var(--tl-shade) 42%, transparent), inset 0 1px var(--tl-edge);border-radius:20px;flex-direction:column;padding:9px;display:flex;overflow:hidden}#mcb-timeline .mcb-list-head{flex:none;align-items:center;gap:3px;padding:0 2px 8px 7px;display:flex}#mcb-timeline .mcb-list-head strong{white-space:nowrap;font-size:14px;font-weight:600}#mcb-list-count{text-overflow:ellipsis;white-space:nowrap;min-width:0;color:var(--tl-muted);font-variant-numeric:tabular-nums;margin:0 auto 0 4px;font-size:12px;overflow:hidden}#mcb-timeline :is(.mcb-list-head,.mcb-list-search) button{width:28px;height:28px;color:var(--tl-muted)}#mcb-timeline :is(.mcb-list-head,.mcb-list-search) button:hover{background:var(--tl-line);color:var(--tl-ink)}#mcb-timeline #mcb-list-pin[aria-pressed=true]{color:var(--tl-strong);background:var(--tl-wash)}#mcb-timeline #mcb-list-pin[aria-pressed=true] svg{transform:rotate(-45deg)}#mcb-timeline .mcb-list-search{height:34px;color:var(--tl-muted);background:color-mix(in srgb, var(--tl-ink) 5%, transparent);box-shadow:inset 0 0 0 1px var(--tl-line);border-radius:11px;flex:none;align-items:center;gap:7px;margin:0 3px 7px;padding:0 3px 0 10px;display:flex}#mcb-timeline .mcb-list-search:focus-within{box-shadow:inset 0 0 0 1.5px var(--tl-strong)}#mcb-timeline .mcb-list-search input{appearance:none;width:100%;min-width:0;height:100%;box-shadow:none;font:inherit;color:var(--tl-ink);background:0 0;border:0;outline:none;margin:0;padding:0}#mcb-timeline .mcb-list-search input::placeholder{color:var(--tl-muted)}#mcb-timeline .mcb-list-search input::-webkit-search-cancel-button{display:none}#mcb-list-body{overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:color-mix(in srgb, var(--tl-muted) 35%, transparent) transparent;min-height:0;position:relative;overflow:hidden auto}#mcb-timeline .mcb-item{text-align:left;width:100%;color:var(--tl-ink);border-radius:12px;grid-template-columns:minmax(24px,max-content) minmax(0,1fr);align-items:start;gap:9px;padding:9px 10px 9px 7px;line-height:20px;display:grid;position:relative}#mcb-timeline .mcb-item:hover{background:color-mix(in srgb, var(--tl-ink) 5%, transparent)}#mcb-timeline .mcb-item[aria-current]{background:var(--tl-wash);font-weight:550}#mcb-timeline .mcb-no{font-variant-numeric:tabular-nums;text-align:center;color:var(--tl-muted);padding-inline:3px;font-size:12px}#mcb-timeline .mcb-item[aria-current] .mcb-no{background:var(--tl-strong);color:var(--tl-paper);border-radius:7px;font-weight:600}#mcb-timeline .mcb-txt{-webkit-line-clamp:2;overflow-wrap:anywhere;white-space:normal;-webkit-box-orient:vertical;display:-webkit-box;overflow:hidden}#mcb-timeline[data-compact=true] .mcb-item{padding-block:6px}#mcb-timeline[data-compact=true] .mcb-txt{-webkit-line-clamp:1}#mcb-timeline .mcb-txt mark{background:var(--tl-wash);color:var(--tl-strong);font-weight:600}#mcb-timeline .mcb-list-empty{text-align:center;color:var(--tl-muted);padding:16px 4px}@media (prefers-reduced-motion:no-preference){#mcb-timeline .mcb-directory{animation:.15s ease-out mcb-tl-open}@keyframes mcb-tl-open{0%{opacity:0;transform:translateX(var(--tl-enter))}}#mcb-timeline .mcb-tick:before{transition:width .14s,opacity .14s}#mcb-timeline button{transition:background-color .14s,color .14s}}@media (prefers-reduced-transparency:reduce){#mcb-timeline .mcb-directory,#mcb-timeline .mcb-rail{background:var(--tl-paper)}}";
+	var keys = Object.keys(TIMELINE_DEFAULTS);
+	var behavior = () => matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+	var Timeline = class {
+		view = new TimelineView((index) => this.jump(index), (bottom) => this.edge(bottom));
+		sheet = document.createElement("style");
+		resize = typeof ResizeObserver === "function" ? new ResizeObserver(() => this.schedule()) : null;
+		layoutObserver = new MutationObserver((records) => {
+			this.schedule(records.some((record) => record.type === "childList"));
+		});
+		events = new AbortController();
+		root;
+		scroll;
+		pane;
+		sides = [];
+		questions = [];
+		config = TIMELINE_DEFAULTS;
+		route = location.href;
+		frame = 0;
+		measure = true;
+		rebind = false;
+		flash;
+		flashTimer;
+		constructor(root, scroll) {
+			this.root = root;
+			this.scroll = scroll;
+			this.pane = scroll.closest("[data-hatch-chat-content], [data-hatch-chat-composer-anchor]");
+			this.sheet.id = "mcb-timeline-style";
+			this.sheet.textContent = style_default;
+			(document.head || document.documentElement).appendChild(this.sheet);
+			root.appendChild(this.view.nav);
+			const { signal } = this.events;
+			window.addEventListener("resize", () => this.schedule(true), {
+				signal,
+				passive: true
+			});
+			document.addEventListener("scroll", (event) => {
+				if (event.target === scroll) this.schedule(false, false);
+				else if (event.target === document || event.target instanceof Element && event.target.contains(scroll)) this.schedule();
+			}, {
+				capture: true,
+				signal,
+				passive: true
+			});
+			this.observeLayout();
+		}
+		observeLayout() {
+			this.layoutObserver.disconnect();
+			this.resize?.disconnect();
+			this.sides = sidePanels(this.pane ?? this.scroll);
+			const watch = (node) => {
+				this.resize?.observe(node);
+				this.layoutObserver.observe(node, {
+					attributes: true,
+					attributeFilter: [
+						"class",
+						"style",
+						"hidden",
+						"aria-hidden"
+					],
+					childList: true
+				});
+			};
+			this.resize?.observe(this.scroll);
+			for (let node = this.pane ?? this.scroll; node && node !== document.body; node = node.parentElement) {
+				watch(node);
+				if (node.hasAttribute("data-hatch-full-page-shell")) break;
+			}
+			for (const side of this.sides) watch(side);
+			this.layoutObserver.observe(this.root, {
+				attributes: true,
+				attributeFilter: ["class"],
+				childList: true
+			});
+			const settings = document.getElementById("mcb-settings");
+			if (settings) this.layoutObserver.observe(settings, {
+				attributes: true,
+				attributeFilter: ["hidden"]
+			});
+		}
+		matches(root, scroll) {
+			return this.root === root && this.scroll === scroll && this.pane === scroll.closest("[data-hatch-chat-content], [data-hatch-chat-composer-anchor]");
+		}
+		refresh(questions, config) {
+			if (location.href !== this.route) {
+				this.route = location.href;
+				this.view.close();
+			}
+			if (!this.view.nav.isConnected) this.root.appendChild(this.view.nav);
+			if (!this.sheet.isConnected) (document.head || document.documentElement).appendChild(this.sheet);
+			this.questions = questions;
+			this.view.setQuestions(questions);
+			this.configure(config);
+		}
+		configure(config) {
+			this.config = config;
+			this.view.configure(config);
+			this.schedule();
+		}
+		schedule(rebind = false, measure = true) {
+			this.rebind ||= rebind;
+			this.measure ||= measure;
+			if (this.frame) return;
+			this.frame = requestAnimationFrame(() => {
+				this.frame = 0;
+				if (this.rebind) this.observeLayout();
+				if (this.measure) this.place();
+				this.rebind = this.measure = false;
+				this.track();
+			});
+		}
+		place() {
+			const layout = timelineLayout(chatBounds(this.scroll, this.pane, this.sides), this.config);
+			const nav = this.view.nav;
+			nav.hidden = !layout;
+			if (!layout) {
+				this.view.close();
+				document.documentElement.style.removeProperty("--mcb-timeline-reserve");
+				return;
+			}
+			nav.style.left = `${layout.left}px`;
+			nav.style.top = `${layout.top}px`;
+			nav.style.setProperty("--tl-width", `${layout.panelWidth}px`);
+			nav.style.setProperty("--tl-height", `${layout.maxHeight}px`);
+			nav.style.setProperty("--tl-rail", `30px`);
+			nav.dataset.small = String(layout.small);
+			const reserve = layout.small ? 36 : 2 * (30 + this.config.timelineOffset + 6);
+			const style = document.documentElement.style;
+			if (style.getPropertyValue("--mcb-timeline-reserve") !== `${reserve}px`) style.setProperty("--mcb-timeline-reserve", `${reserve}px`);
+		}
+		track() {
+			if (this.view.nav.hidden || !this.questions.length) return;
+			const { scroll } = this;
+			if (scroll.scrollTop > 0 && scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop <= 2) {
+				this.view.highlight(this.questions.length - 1);
+				return;
+			}
+			const rect = scroll.getBoundingClientRect();
+			const probe = rect.top + rect.height * .38;
+			let lo = 0, hi = this.questions.length;
+			while (lo < hi) {
+				const mid = lo + hi >>> 1;
+				if (this.questions[mid].element.getBoundingClientRect().top <= probe) lo = mid + 1;
+				else hi = mid;
+			}
+			this.view.highlight(Math.max(0, lo - 1));
+		}
+		jump(index) {
+			const target = this.questions[index]?.element;
+			if (!target?.isConnected) return;
+			const rect = this.scroll.getBoundingClientRect();
+			const top = this.scroll.scrollTop + target.getBoundingClientRect().top - rect.top - Math.min(92, rect.height * .2);
+			this.scroll.scrollTo({
+				top: Math.max(0, top),
+				behavior: behavior()
+			});
+			this.view.highlight(index);
+			this.clearFlash();
+			this.flash = target;
+			target.classList.add("mcb-flash");
+			this.flashTimer = setTimeout(() => this.clearFlash(), 1200);
+		}
+		clearFlash() {
+			clearTimeout(this.flashTimer);
+			this.flash?.classList.remove("mcb-flash");
+			this.flash = void 0;
+		}
+		edge(bottom) {
+			this.scroll.scrollTo({
+				top: bottom ? this.scroll.scrollHeight : 0,
+				behavior: behavior()
+			});
+		}
+		dispose() {
+			this.events.abort();
+			this.resize?.disconnect();
+			this.layoutObserver.disconnect();
+			cancelAnimationFrame(this.frame);
+			this.clearFlash();
+			this.view.dispose();
+			this.sheet.remove();
+			document.documentElement.style.removeProperty("--mcb-timeline-reserve");
+		}
+	};
+	var current;
+	var previous = TIMELINE_DEFAULTS;
+	function dispose() {
+		current?.dispose();
+		current = void 0;
+	}
+	function refresh(ctx) {
+		previous = ctx.getConfig();
+		const root = document.getElementById("mcb-root");
+		if (!root || !previous.timeline || !ctx.getChat) return dispose();
+		const { scroll, questions } = ctx.getChat();
+		if (!scroll || questions.length < 2) return dispose();
+		if (!current?.matches(root, scroll)) {
+			dispose();
+			current = new Timeline(root, scroll);
+		}
+		current.refresh(questions, previous);
+	}
+	var FEATURE_PLUGINS = [codeBlockPlugin, {
+		id: "timeline",
+		name: "Timeline 提问目录",
+		onRefresh: refresh,
+		onAppearance(ctx) {
+			const next = ctx.getConfig();
+			if (previous.timeline !== next.timeline) return refresh(ctx);
+			if (current && keys.some((key) => previous[key] !== next[key])) current.configure(next);
+			previous = next;
 		},
 		dispose
 	}];
@@ -1558,6 +2100,7 @@
     }
     @media (max-width: 900px) {
       [data-mcb-wide] { max-width: 100% !important; width: auto !important; }
+      #hatch-chat-scroll [data-mcb-wide="max"] { max-width: min(100%, var(--mcb-available, 100%)) !important; }
     }
 
     /* 自定义字体：正文（排除代码 / 数学公式 / 图标 / SVG） */
@@ -1954,36 +2497,7 @@
     #mcb-settings option { background: #ffffff; color: #1f2328; }
     #mcb-root.mcb-dark #mcb-settings option { background: #23262c; color: #e8eaed; }
 
-    /* Timeline */
-    #mcb-timeline { position: fixed; right: 10px; top: 50%; transform: translateY(-50%); z-index: 2147483000; display: flex; align-items: center; max-height: 72vh; }
-    #mcb-timeline[hidden] { display: none !important; }
-    #mcb-ticks::-webkit-scrollbar { display: none; }
-    #mcb-ticks { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; padding: 10px 4px; max-height: 72vh; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; overscroll-behavior: contain; }
-    .mcb-tick { appearance: none; border: 0; padding: 0; cursor: pointer; width: 14px; height: 2px; border-radius: 2px; background: var(--mcb-line); transition: width .16s ease, background .16s ease; flex: 0 0 auto; }
-    .mcb-tick:hover, .mcb-tick:focus-visible { width: 22px; background: var(--mcb-muted); outline: none; }
-    .mcb-tick.mcb-active { width: 24px; background: var(--mcb-accent); }
-    #mcb-panel-list {
-      position: absolute; right: 30px; top: 50%; transform: translateY(-50%) translateX(6px);
-      width: 300px; max-height: min(68vh, 560px); display: flex; flex-direction: column; overflow: hidden;
-      background: var(--mcb-panel); border: 1px solid var(--mcb-border); border-radius: 14px;
-      box-shadow: 0 12px 40px rgba(0,0,0,.16); backdrop-filter: blur(16px) saturate(1.4); -webkit-backdrop-filter: blur(16px) saturate(1.4);
-      opacity: 0; pointer-events: none; transition: opacity .16s ease, transform .16s ease;
-    }
-    #mcb-timeline:hover #mcb-panel-list, #mcb-timeline:focus-within #mcb-panel-list {
-      opacity: 1; pointer-events: auto; transform: translateY(-50%) translateX(0);
-    }
-    .mcb-list-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px 7px 12px; border-bottom: 1px solid var(--mcb-border); font-size: 11.5px; color: var(--mcb-muted); flex: 0 0 auto; }
-    .mcb-list-nav { display: flex; gap: 4px; }
-    .mcb-mini-btn { appearance: none; border: 1px solid var(--mcb-border); background: transparent; color: var(--mcb-muted); border-radius: 6px; padding: 2px 7px; font-size: 11px; cursor: pointer; line-height: 1.4; }
-    .mcb-mini-btn:hover { background: var(--mcb-hover); color: var(--mcb-fg); }
-    #mcb-list-body { overflow-y: auto; overscroll-behavior: contain; padding: 6px; scrollbar-width: thin; }
-    .mcb-item { display: flex; gap: 8px; width: 100%; text-align: left; cursor: pointer; appearance: none; border: 0; background: transparent; color: var(--mcb-fg); padding: 7px 9px; border-radius: 9px; font-size: 13px; line-height: 1.45; }
-    .mcb-item:hover, .mcb-item:focus-visible { background: var(--mcb-hover); outline: none; }
-    .mcb-item.mcb-active { background: var(--mcb-hover); box-shadow: inset 2px 0 0 var(--mcb-accent); }
-    .mcb-item .mcb-no { color: var(--mcb-muted); font-size: 11px; padding-top: 2px; min-width: 20px; font-variant-numeric: tabular-nums; }
-    .mcb-item .mcb-txt { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
-    @media (max-width: 900px) { #mcb-timeline { display: none !important; } }
-    @media (prefers-reduced-motion: reduce) { .mcb-tick, #mcb-panel-list, #mcb-settings { transition: none; animation: none; } }
+    @media (prefers-reduced-motion: reduce) { #mcb-settings { transition: none; animation: none; } }
 
     /* 悬浮按钮与设置面板 */
     #mcb-fab {
@@ -3238,6 +3752,8 @@
 				function findScrollContainer() {
 					const exact = document.getElementById("hatch-chat-scroll");
 					if (exact) return exact;
+					const log = findMessageLog();
+					for (let cur = log; cur && cur !== document.body; cur = cur.parentElement) if (/(auto|scroll)/.test(getComputedStyle(cur).overflowY) && isVisible(cur)) return cur;
 					let best = null, bestArea = 0;
 					for (const el of $$("main, section, div")) {
 						if (el.closest("#mcb-root")) continue;
@@ -3278,9 +3794,8 @@
 				const scrollRO = typeof ResizeObserver === "function" ? new ResizeObserver(() => updateAvailableWidth(observedScrollEl)) : null;
 				function updateAvailableWidth(scrollEl) {
 					if (!scrollEl) return;
-					const reserve = cfg.timeline && innerWidth > 900 ? 72 : 36;
-					const avail = Math.max(560, Math.floor(scrollEl.getBoundingClientRect().width - reserve));
-					document.documentElement.style.setProperty("--mcb-available", `${avail}px`);
+					const width = scrollEl.clientWidth || Math.floor(scrollEl.getBoundingClientRect().width);
+					if (width > 0) document.documentElement.style.setProperty("--mcb-available", `max(0px, calc(${width}px - var(--mcb-timeline-reserve, 36px)))`);
 					updateBgBounds(scrollEl);
 				}
 				function discoverAndWiden() {
@@ -3361,14 +3876,15 @@
 					return raw.replace(/^(用户消息|助手消息|你|You)\s*[:：]\s*/i, "").trim();
 				}
 				function findUserMessages(scrollEl) {
+					const chat = scrollEl || findMessageLog() || document;
 					for (const sel of EXPLICIT_USER_SELECTORS) {
-						const hits = $$(sel).filter((el) => !el.closest("#mcb-root") && (messagePreview(el) || el.dataset.messageId));
+						const hits = $$(sel, chat).filter((el) => !el.closest("#mcb-root, #mcb-native-embed, [data-hatch-status-panel-surface]") && (messagePreview(el) || el.dataset.messageId));
 						if (hits.length) return {
 							messages: dedupeNested(hits),
 							via: sel
 						};
 					}
-					const logEl = findMessageLog();
+					const logEl = scrollEl?.querySelector("[role=\"log\"]") || (!scrollEl ? findMessageLog() : null);
 					if (logEl) {
 						const bubbles = [];
 						for (const row of logEl.children) {
@@ -3405,20 +3921,6 @@
 				const root = document.createElement("div");
 				root.id = "mcb-root";
 				root.innerHTML = `
-    <nav id="mcb-timeline" aria-label="对话 Timeline" hidden>
-      <div id="mcb-panel-list">
-        <div class="mcb-list-head">
-          <span id="mcb-list-count">对话目录</span>
-          <div class="mcb-list-nav">
-            <button class="mcb-mini-btn" id="mcb-jump-top" type="button" title="回到顶部">↑ 顶</button>
-            <button class="mcb-mini-btn" id="mcb-jump-bottom" type="button" title="直达底部">↓ 底</button>
-          </div>
-        </div>
-        <div id="mcb-list-body" role="list"></div>
-      </div>
-      <div id="mcb-ticks"></div>
-    </nav>
-
     <button id="mcb-fab" type="button" title="Muse 美化设置（Alt+W 宽度 · Alt+T 目录 · Alt+F 字体 · Alt+B 背景 · Alt+M 消息 · Alt+P Phycat）" aria-label="Muse 美化设置">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
         <path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.4" fill="currentColor" stroke="none"/><circle cx="9" cy="17" r="2.4" fill="currentColor" stroke="none"/>
@@ -3446,7 +3948,7 @@
               ${WIDTH_PRESETS.map((w) => `<button class="mcb-chip" type="button" data-w="${w}">${w}</button>`).join("")}
             </div>
           </div>
-          <div class="mcb-row"><label for="mcb-timeline-toggle">右侧 Timeline 目录</label><input id="mcb-timeline-toggle" type="checkbox"></div>
+          <div class="mcb-row"><label for="mcb-timeline-toggle">显示提问目录</label><input id="mcb-timeline-toggle" type="checkbox"></div>
           <div class="mcb-row"><label for="mcb-bubbles-toggle">两侧对话布局</label><input id="mcb-bubbles-toggle" type="checkbox"></div>
           <div class="mcb-row"><label for="mcb-polish-toggle">阅读排版与视觉增强</label><input id="mcb-polish-toggle" type="checkbox"></div>
           <div class="mcb-row">
@@ -3742,102 +4244,19 @@
       </div>
     </div>`;
 				document.body.appendChild(root);
-				const timelineEl = $("#mcb-timeline", root), ticksEl = $("#mcb-ticks", root);
-				const listEl = $("#mcb-list-body", root), listCountEl = $("#mcb-list-count", root);
 				const settingsEl = $("#mcb-settings", root);
-				let currentMessages = [], renderedSignature = "", currentVia = "", activeIndex = -1;
-				function jumpTo(el, idx) {
-					const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-					el.scrollIntoView({
-						behavior: reduce ? "auto" : "smooth",
-						block: "center"
-					});
-					el.classList.add("mcb-flash");
-					setTimeout(() => el.classList.remove("mcb-flash"), 1400);
-					setActive(idx);
-				}
-				function setActive(idx) {
-					if (idx === activeIndex) return;
-					activeIndex = idx;
-					const ticks = $$(".mcb-tick", ticksEl), items = $$(".mcb-item", listEl);
-					ticks.forEach((t, i) => t.classList.toggle("mcb-active", i === idx));
-					items.forEach((t, i) => t.classList.toggle("mcb-active", i === idx));
-					const keepInView = (box, el) => {
-						if (!box || !el) return;
-						const top = el.offsetTop, bottom = top + el.offsetHeight;
-						if (top < box.scrollTop) box.scrollTop = top - 8;
-						else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight + 8;
+				function getChat() {
+					const scroll = findScrollContainer();
+					const { messages, via } = findUserMessages(scroll);
+					return {
+						scroll,
+						via,
+						questions: messages.map((element) => ({
+							element,
+							text: messagePreview(element) || "图片或附件"
+						}))
 					};
-					keepInView(ticksEl, ticks[idx]);
-					if (timelineEl.matches(":hover, :focus-within")) keepInView(listEl, items[idx]);
 				}
-				function updateActiveByScroll() {
-					if (!currentMessages.length) return;
-					const probe = innerHeight * .38;
-					let idx = 0;
-					currentMessages.forEach((el, i) => {
-						if (el.getBoundingClientRect().top <= probe) idx = i;
-					});
-					setActive(idx);
-				}
-				function renderTimeline() {
-					const { messages, via } = findUserMessages(findScrollContainer());
-					const prev = currentMessages;
-					currentMessages = messages;
-					currentVia = via;
-					const show = cfg.timeline && messages.length >= 2 && innerWidth > 900;
-					timelineEl.hidden = !show;
-					if (!show) {
-						ticksEl.innerHTML = "";
-						listEl.innerHTML = "";
-						renderedSignature = "";
-						return;
-					}
-					const sig = messages.map((el) => el.dataset.messageId || messagePreview(el).slice(0, 40)).join("|");
-					if (sig === renderedSignature && prev.length === messages.length && prev.every((el, i) => el === messages[i])) {
-						updateActiveByScroll();
-						return;
-					}
-					renderedSignature = sig;
-					listCountEl.textContent = `共 ${messages.length} 条提问`;
-					ticksEl.style.gap = messages.length > 120 ? "2px" : messages.length > 60 ? "3px" : messages.length > 32 ? "5px" : "7px";
-					ticksEl.innerHTML = "";
-					listEl.innerHTML = "";
-					messages.forEach((el, i) => {
-						const text = messagePreview(el) || "（图片 / 附件）";
-						const tick = document.createElement("button");
-						tick.type = "button";
-						tick.className = "mcb-tick";
-						tick.title = text.slice(0, 80);
-						tick.setAttribute("aria-label", `跳转到第 ${i + 1} 条提问：${text.slice(0, 40)}`);
-						tick.addEventListener("click", () => jumpTo(el, i));
-						ticksEl.appendChild(tick);
-						const item = document.createElement("button");
-						item.type = "button";
-						item.className = "mcb-item";
-						item.setAttribute("role", "listitem");
-						item.innerHTML = `<span class="mcb-no">${i + 1}</span><span class="mcb-txt"></span>`;
-						item.querySelector(".mcb-txt").textContent = text.slice(0, 140);
-						item.addEventListener("click", () => jumpTo(el, i));
-						listEl.appendChild(item);
-					});
-					activeIndex = -1;
-					updateActiveByScroll();
-				}
-				const scrollEdge = (bottom) => {
-					const s = findScrollContainer();
-					const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
-					if (s) s.scrollTo({
-						top: bottom ? s.scrollHeight : 0,
-						behavior
-					});
-					else window.scrollTo({
-						top: bottom ? document.documentElement.scrollHeight : 0,
-						behavior
-					});
-				};
-				$("#mcb-jump-top", root).addEventListener("click", () => scrollEdge(false));
-				$("#mcb-jump-bottom", root).addEventListener("click", () => scrollEdge(true));
 				let colorProbeCtx = null;
 				function colorLuminance(colorStr) {
 					if (!colorStr || colorStr === "transparent") return null;
@@ -3913,7 +4332,8 @@
 					};
 				};
 				function diagnostics() {
-					const scrollEl = findScrollContainer(), logEl = findMessageLog();
+					const { scroll: scrollEl, questions, via } = getChat();
+					const logEl = findMessageLog();
 					const bgRect = bgLayer.getBoundingClientRect();
 					const paneRect = findChatPane(scrollEl).rect;
 					return {
@@ -3999,11 +4419,11 @@
 						composer: describe(findComposer()),
 						scrollContainer: describe(scrollEl),
 						chatColumns: $$("[data-hatch-chat-column]").length,
-						timelineVisible: !timelineEl.hidden,
+						timelineVisible: !!$("#mcb-timeline:not([hidden])", root),
 						userMessages: {
-							count: currentMessages.length,
-							via: currentVia,
-							previews: currentMessages.slice(0, 5).map((e) => messagePreview(e).slice(0, 60))
+							count: questions.length,
+							via,
+							previews: questions.slice(0, 5).map((q) => q.text.slice(0, 60))
 						},
 						messageRowCount: logEl ? logEl.children.length : 0,
 						actionBarsMarked: $$("[data-mcb-actions]").length
@@ -4293,8 +4713,7 @@
 				el.timeline.addEventListener("change", () => {
 					cfg.timeline = el.timeline.checked;
 					saveCfg();
-					updateAvailableWidth(findScrollContainer());
-					renderTimeline();
+					hooks.onAppearance?.();
 				});
 				el.bubbles.addEventListener("change", () => {
 					cfg.bubbles = el.bubbles.checked;
@@ -4733,11 +5152,8 @@
 					commit();
 				}
 				const toggleTimelineAction = () => {
-					cfg.timeline = !cfg.timeline;
-					saveCfg();
-					syncSettingsUI();
-					updateAvailableWidth(findScrollContainer());
-					renderTimeline();
+					el.timeline.checked = !cfg.timeline;
+					el.timeline.dispatchEvent(new Event("change"));
 				};
 				document.addEventListener("keydown", (e) => {
 					if (e.key === "Escape" && !settingsEl.hidden && !root.classList.contains("mcb-v2")) {
@@ -4833,9 +5249,6 @@
 					ensureBgLayer();
 				}
 				function refresh() {
-					try {
-						hooks.onRefresh?.();
-					} catch {}
 					safeRun("ensureMounted", ensureMounted);
 					safeRun("syncTheme", syncTheme);
 					safeRun("discoverAndWiden", discoverAndWiden);
@@ -4843,7 +5256,7 @@
 					safeRun("markActionBars", markActionBars);
 					safeRun("markMessageSurfaces", markMessageSurfaces);
 					safeRun("enhancePhycatContent", enhancePhycatContent);
-					safeRun("renderTimeline", renderTimeline);
+					safeRun("featureRefresh", () => hooks.onRefresh?.(getChat));
 				}
 				const refreshDebounced = debounce(refresh, 750);
 				const refreshFast = debounce(refresh, 240);
@@ -4855,8 +5268,6 @@
 					ensureMounted();
 					if (location.href !== lastHref) {
 						lastHref = location.href;
-						renderedSignature = "";
-						activeIndex = -1;
 						refreshFast();
 					} else if (cfg.bgMode !== "off" && $$("[data-mcb-bg-clear=\"1\"]").length === 0) safeRun("markBgContainers", markBgContainers);
 				}
@@ -4888,17 +5299,6 @@
 						"data-theme",
 						"style"
 					]
-				});
-				let scrollRaf = 0;
-				document.addEventListener("scroll", () => {
-					if (scrollRaf) return;
-					scrollRaf = requestAnimationFrame(() => {
-						scrollRaf = 0;
-						safeRun("updateActiveByScroll", updateActiveByScroll);
-					});
-				}, {
-					capture: true,
-					passive: true
 				});
 				addEventListener("resize", refreshDebounced);
 				addEventListener("popstate", checkRouteChange);
@@ -5013,6 +5413,7 @@
 				if (!Number.isFinite(n)) continue;
 				if (key === "width") patch[key] = clamp(Math.round(n), 820, MAX_WIDTH);
 				else if (key === "codeFoldAfter") patch[key] = normalizeCodeFoldAfter(n);
+				else if (key === "timelineWidth" || key === "timelineOffset") patch[key] = normalizeTimelineSize(key, n);
 				else if (key === "bgOverlay" || key === "bgToneOverlay") patch[key] = clamp(Math.round(n), 0, 90);
 				else if (key === "bgBlur") patch[key] = clamp(Math.round(n), 0, 24);
 				else if (key === "msgAiOpacity") patch[key] = clamp(Math.round(n), 0, 100);
@@ -5034,6 +5435,8 @@
 					matched++;
 					continue;
 				}
+				if (key === "timelinePosition" && value !== "left" && value !== "right") continue;
+				if (key === "timelineTrigger" && value !== "hover" && value !== "click") continue;
 				if (key === "bgMode" && !VALID_BG_MODES.has(value)) continue;
 				if ((key === "fontScope" || key === "bgScope") && !VALID_SCOPES.has(value)) continue;
 				if (key === "phycatTheme" && !VALID_PHYCAT_THEMES.has(value)) continue;
@@ -5129,7 +5532,95 @@
 			sync
 		};
 	}
-	var settings_v2_default = "#mcb-root.mcb-v2,#mcb-native-embed{--mcb-fg:#1f2328;--mcb-muted:#7c8490;--mcb-line:#c9ced6;--mcb-panel:#fffffff5;--mcb-border:#1418201a;--mcb-hover:#1418200f;--mcb-input-bg:#0f172a0b;--v2-bg:#fff;--v2-card-bg:#f4f5f7;--v2-card-elev:#fff;--v2-tab-track:#f1f3f6;--v2-border:#0f172a14;--v2-divider:#0f172a11;--v2-fg:#111827;--v2-muted:#6b7280;--v2-hover:#0f172a0e;--v2-active-bg:#eff4ff;--v2-active-ring:#2563eb;--v2-active-fg:#1d4ed8;--v2-backdrop:#0f172a38;--v2-shadow:0 24px 68px #0f172a2e, 0 4px 16px #0f172a14;--v2-pill-bg:#fff;--v2-pill-shadow:0 2px 10px #0f172a12, 0 0 0 1px #0f172a12;--lightningcss-light:initial;--lightningcss-dark: ;color-scheme:light;color:var(--v2-fg);font-family:-apple-system,BlinkMacSystemFont,Segoe UI,PingFang SC,Microsoft YaHei,sans-serif}#mcb-root.mcb-v2.mcb-dark,html.mcb-dark #mcb-native-embed{--mcb-fg:#e8eaed;--mcb-muted:#9aa3af;--mcb-line:#4b5563;--mcb-panel:#1c1e23f5;--mcb-border:#ffffff1f;--mcb-hover:#ffffff14;--mcb-input-bg:#fff1;--v2-bg:#1a1d24;--v2-card-bg:#ffffff0c;--v2-card-elev:#ffffff16;--v2-tab-track:#ffffff0f;--v2-border:#ffffff18;--v2-divider:#ffffff13;--v2-fg:#f3f4f6;--v2-muted:#9ca3af;--v2-hover:#ffffff13;--v2-active-bg:#60a5fa26;--v2-active-ring:#60a5fa;--v2-active-fg:#93c5fd;--v2-backdrop:#0000007a;--v2-shadow:0 28px 72px #0000008f, 0 4px 18px #00000057;--v2-pill-bg:#222631;--v2-pill-shadow:0 4px 14px #0000005c, 0 0 0 1px #ffffff1a;--lightningcss-light: ;--lightningcss-dark:initial;color-scheme:dark;color:var(--v2-fg)}html.mcb-dark #mcb-native-embed #mcb-settings option{color:#e8eaed;background:#23262c}#mcb-root.mcb-v2 #mcb-fab{display:none!important}.mcb-native-nav-btn{appearance:none;color:#374151;box-sizing:border-box;text-align:left;cursor:pointer;background:0 0;border:0;border-radius:10px;flex:none;align-items:center;gap:10px;width:100%;min-height:36px;margin:0;padding:8px 12px;font-family:inherit;font-size:13.5px;font-weight:500;line-height:1.3;transition:background-color .14s,color .14s,box-shadow .14s;display:flex}.mcb-native-nav-btn svg{color:#6b7280;flex:none;width:16px;height:16px;transition:color .14s}.mcb-native-nav-btn:hover{color:#111827;background:#0f172a0d}.mcb-native-nav-btn.is-active{color:#1d4ed8!important;background:#eff4ff!important;font-weight:600!important;box-shadow:inset 0 0 0 1.5px #2563eb!important}.mcb-native-nav-btn.is-active svg{color:#2563eb!important}html.mcb-dark .mcb-native-nav-btn{color:#d1d5db}html.mcb-dark .mcb-native-nav-btn svg{color:#9ca3af}html.mcb-dark .mcb-native-nav-btn:hover{color:#f9fafb;background:#ffffff12}html.mcb-dark .mcb-native-nav-btn.is-active{color:#93c5fd!important;background:#60a5fa29!important;box-shadow:inset 0 0 0 1.5px #60a5fa!important}html.mcb-dark .mcb-native-nav-btn.is-active svg{color:#60a5fa!important}.mcb-native-beautify-selected [data-mcb-native-item=\"1\"]{color:inherit!important;box-shadow:none!important;background-color:#0000!important;background-image:none!important;border-color:#0000!important}#mcb-native-nav-btn:focus-visible,#mcb-settings button:focus-visible,#mcb-root .mcb-trigger:focus-visible{outline:2px solid var(--v2-active-ring,#2563eb);outline-offset:2px}:has(>#mcb-native-nav-btn){scrollbar-width:thin;min-height:0;overflow-y:auto}@media (max-height:780px){[role=tablist]:has(>#mcb-native-nav-btn){row-gap:1px}}.mcb-native-host-active{min-width:0;min-height:0;overflow:hidden}.mcb-native-host-active>:not(#mcb-native-embed){display:none!important}#mcb-native-embed{flex-direction:column;flex:auto;width:100%;min-width:0;height:100%;min-height:0;display:flex;overflow:hidden}#mcb-native-embed[hidden]{display:none!important}#mcb-root.mcb-v2 .mcb-trigger{z-index:2147483000;appearance:none;cursor:pointer;border:0;justify-content:center;align-items:center;font-family:inherit;transition:background-color .15s,color .15s,box-shadow .15s,transform .15s;display:inline-flex;position:fixed}#mcb-root.mcb-v2 .mcb-trigger[hidden]{display:none!important}#mcb-root.mcb-v2 .mcb-trigger svg{flex:none;width:16px;height:16px}#mcb-root.mcb-v2 .mcb-trigger-topbar{background:var(--v2-pill-bg);color:var(--v2-fg);box-shadow:var(--v2-pill-shadow);border-radius:999px;gap:6px;padding:0 13px;font-size:13px;font-weight:500}#mcb-root.mcb-v2 .mcb-trigger-topbar:hover{transform:translateY(-.5px)}#mcb-root.mcb-v2 .mcb-trigger-topbar.is-open{background:var(--v2-active-bg);color:var(--v2-active-fg);box-shadow:inset 0 0 0 1.5px var(--v2-active-ring)}#mcb-root.mcb-v2 .mcb-trigger-fallback{background:var(--v2-pill-bg);width:36px;height:36px;color:var(--v2-fg);box-shadow:var(--v2-pill-shadow);opacity:.86;border-radius:11px;bottom:16px;left:62px}#mcb-root.mcb-v2 .mcb-trigger-fallback:hover{opacity:1;transform:translateY(-1px)}#mcb-root.mcb-v2 #mcb-backdrop{z-index:2147483001;background:var(--v2-backdrop);transition:background-color .18s,opacity .18s;position:fixed;inset:0}#mcb-root.mcb-v2 #mcb-backdrop[hidden]{display:none!important}#mcb-root.mcb-v2.mcb-v2-peek #mcb-backdrop{pointer-events:none;background:0 0}#mcb-root.mcb-v2.mcb-v2-scrubbing #mcb-backdrop{background:#0f172a08}#mcb-root.mcb-v2 #mcb-settings:not(.mcb-v2-embedded){font-size:13px;line-height:1.5;z-index:2147483002!important;background:var(--v2-bg)!important;width:min(92vw,600px)!important;height:min(82vh,640px)!important;max-height:86vh!important;color:var(--v2-fg)!important;border:1px solid var(--v2-border)!important;box-shadow:var(--v2-shadow)!important;-webkit-backdrop-filter:none!important;border-radius:20px!important;flex-direction:column!important;animation:.16s cubic-bezier(.2,.85,.3,1) mcb-v2-pop!important;position:fixed!important;inset:50% auto auto 50%!important;overflow:hidden!important;transform:translate(-50%,-50%)!important}#mcb-root.mcb-v2.mcb-v2-peek #mcb-settings:not(.mcb-v2-embedded){width:min(92vw,452px)!important;height:min(86vh,700px)!important;box-shadow:0 18px 50px #0f172a38, 0 0 0 1px var(--v2-border)!important;animation:none!important;top:50%!important;left:auto!important;right:16px!important;transform:translateY(-50%)!important}#mcb-root.mcb-v2.mcb-v2-scrubbing #mcb-settings:not(.mcb-v2-embedded){opacity:.92}@keyframes mcb-v2-pop{0%{opacity:0;transform:translate(-50%,-48%)scale(.98)}to{opacity:1;transform:translate(-50%,-50%)scale(1)}}#mcb-settings.mcb-v2-embedded{font-size:13px;line-height:1.5;width:100%!important;height:100%!important;min-height:0!important;max-height:none!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;color:var(--v2-fg)!important;background:0 0!important;border:0!important;border-radius:0!important;flex-direction:column!important;flex:auto!important;animation:none!important;position:static!important;inset:auto!important;overflow:hidden!important;transform:none!important}#mcb-settings:not([hidden]){box-sizing:border-box;container-type:inline-size;display:flex!important}#mcb-settings[hidden],#mcb-settings [hidden]{display:none!important}#mcb-settings .mcb-v2-group:has(>.mcb-v2-card>[hidden]:only-child){display:none!important}#mcb-settings .mcb-v2-header{flex:none;justify-content:space-between;align-items:center;gap:12px;padding:16px 20px 10px;display:flex}#mcb-settings .mcb-v2-header-left{align-items:baseline;gap:8px;min-width:0;display:flex}#mcb-settings .mcb-v2-header-left h3{color:var(--v2-fg);margin:0;font-size:17px;font-weight:650;line-height:1.3}#mcb-settings .mcb-v2-ver{color:var(--v2-muted);font-variant-numeric:tabular-nums;font-size:11px;font-weight:500}#mcb-settings .mcb-v2-header-actions{flex:none;align-items:center;gap:6px;display:flex}#mcb-settings .mcb-v2-peek-btn{appearance:none;border:1px solid var(--v2-border);background:var(--v2-card-bg);color:var(--v2-muted);cursor:pointer;border-radius:999px;align-items:center;gap:5px;height:29px;padding:0 10px;font-size:12px;font-weight:550;transition:background-color .14s,color .14s,border-color .14s;display:inline-flex}#mcb-settings .mcb-v2-peek-btn svg{width:14px;height:14px}#mcb-settings .mcb-v2-peek-btn:hover{color:var(--v2-fg);background:var(--v2-hover)}#mcb-root.mcb-v2.mcb-v2-peek #mcb-settings:not(.mcb-v2-embedded) .mcb-v2-peek-btn{background:var(--v2-active-bg);color:var(--v2-active-fg);border-color:var(--v2-active-ring)}#mcb-settings .mcb-v2-close-btn{appearance:none;color:var(--v2-muted);cursor:pointer;background:0 0;border:0;border-radius:999px;place-items:center;width:30px;height:30px;padding:0;transition:background-color .14s,color .14s;display:grid}#mcb-settings .mcb-v2-close-btn svg{width:16px;height:16px}#mcb-settings .mcb-v2-close-btn:hover{background:var(--v2-hover);color:var(--v2-fg)}#mcb-settings .mcb-v2-top-tabs-wrap{border-bottom:1px solid var(--v2-border);flex:none;padding:2px 20px 12px}#mcb-settings .mcb-v2-top-tabs{background:var(--v2-tab-track);border:1px solid var(--v2-border);border-radius:12px;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:3px;display:grid}#mcb-settings .mcb-v2-tab-btn{appearance:none;color:var(--v2-muted);white-space:nowrap;cursor:pointer;background:0 0;border:0;border-radius:9px;justify-content:center;align-items:center;gap:5px;height:32px;padding:0 6px;font-family:inherit;font-size:12.5px;font-weight:550;transition:background-color .14s,color .14s,box-shadow .14s;display:inline-flex}#mcb-settings .mcb-v2-tab-btn svg{flex:none;width:14px;height:14px}#mcb-settings .mcb-v2-tab-btn:hover{color:var(--v2-fg)}#mcb-settings .mcb-v2-tab-btn.is-active{background:var(--v2-card-elev);color:var(--v2-active-fg);box-shadow:0 1px 4px #0f172a1a, inset 0 0 0 1px var(--v2-border);font-weight:600}#mcb-settings .mcb-v2-tab-btn.is-active svg{color:var(--v2-active-ring)}#mcb-settings .mcb-v2-tab-sub{color:var(--v2-muted);margin:8px 2px 0;font-size:12px}#mcb-settings .mcb-v2-content{overscroll-behavior:contain;scrollbar-width:thin;flex:auto;min-height:0;padding:14px 20px 22px;overflow-y:auto}#mcb-settings .mcb-v2-panel[hidden]{display:none!important}#mcb-settings .mcb-v2-group{margin-bottom:15px}#mcb-settings .mcb-v2-group:last-child{margin-bottom:0}#mcb-settings .mcb-v2-group-title{color:var(--v2-muted);padding:0 4px 6px;font-size:12px;font-weight:550}#mcb-settings .mcb-v2-card{background:var(--v2-card-bg);border:1px solid var(--v2-border);border-radius:14px;padding:6px 14px}#mcb-settings .mcb-v2-card-preview{padding:10px}#mcb-settings .mcb-v2-card>.mcb-row,#mcb-settings .mcb-v2-card>.mcb-col,#mcb-settings .mcb-v2-card>.mcb-v2-row{border-bottom:1px solid var(--v2-divider);padding:10px 0;margin:0!important}#mcb-settings .mcb-v2-card>.mcb-row:last-child,#mcb-settings .mcb-v2-card>.mcb-col:last-child,#mcb-settings .mcb-v2-card>.mcb-v2-row:last-child,#mcb-settings .mcb-v2-card>div:last-child{border-bottom:0}#mcb-settings .mcb-v2-card .mcb-msg-sec{background:0 0!important;border:0!important;margin:0!important;padding:8px 0!important}#mcb-settings .mcb-v2-card .mcb-msg-sec-title{display:none}#mcb-settings .mcb-v2-card-preview .mcb-bg-preview,#mcb-settings .mcb-v2-card-preview .mcb-msg-preview,#mcb-settings .mcb-v2-card-preview .mcb-preview,#mcb-settings .mcb-v2-card-preview .mcb-phy-preview{margin:0!important}#mcb-settings .mcb-code-settings .mcb-row,#mcb-settings .mcb-code-settings .mcb-col{border-bottom:1px solid var(--v2-divider);min-height:42px;margin:0;padding-block:9px}#mcb-settings .mcb-code-settings>.mcb-row:last-child{border-bottom:0;justify-content:flex-end}#mcb-settings .mcb-code-settings .mcb-col{gap:10px}#mcb-settings .mcb-code-settings input:focus-visible{outline:2px solid var(--v2-active-ring);outline-offset:3px}#mcb-settings #mcb-phy-themes{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important;display:grid!important}#mcb-settings #mcb-phy-themes .mcb-phy-chip{background:var(--v2-card-elev)!important;border:1px solid var(--v2-border)!important;border-radius:10px!important;padding:8px 10px!important}#mcb-settings #mcb-phy-themes .mcb-phy-chip.mcb-phy-on{border-color:var(--v2-active-ring)!important;background:var(--v2-active-bg)!important}#mcb-settings #mcb-phy-themes .mcb-phy-dot{border-radius:50%!important;width:16px!important;height:16px!important}#mcb-settings .mcb-v2-kbd-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;padding:8px 0;display:grid}#mcb-settings .mcb-v2-kbd-item{color:var(--v2-fg);justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;display:flex}#mcb-settings .mcb-v2-kbd-item kbd{background:var(--v2-card-elev);border:1px solid var(--v2-border);color:var(--v2-muted);border-radius:6px;padding:2px 6px;font-family:inherit;font-size:11px}#mcb-settings .mcb-v2-io-actions{gap:8px;padding:8px 0;display:flex}#mcb-settings .mcb-v2-io-actions button{flex:1 1 0}#mcb-settings .mcb-v2-io-box{flex-direction:column;gap:8px;padding:8px 0 6px;display:flex}#mcb-settings .mcb-v2-io-box[hidden]{display:none!important}#mcb-settings .mcb-v2-io-msg{color:var(--v2-muted);min-height:18px;font-size:12px}#mcb-settings .mcb-v2-io-msg.is-err{color:#ef4444}#mcb-settings .mcb-v2-io-msg.is-ok{color:#10b981}#mcb-settings .mcb-v2-subnote{color:var(--v2-muted);margin:6px 4px 0;font-size:11.5px;line-height:1.55}#mcb-settings .mcb-v2-btn-row{gap:8px;padding:8px 0;display:flex}#mcb-settings .mcb-v2-btn-row>button{flex:1 1 0}@container (width<=514px){#mcb-settings .mcb-v2-tab-btn svg{display:none}#mcb-settings .mcb-v2-tab-btn{padding:0 2px;font-size:12px}#mcb-settings .mcb-v2-kbd-grid{grid-template-columns:1fr}}@container (width<=410px){#mcb-settings .mcb-v2-header,#mcb-settings .mcb-v2-top-tabs-wrap,#mcb-settings .mcb-v2-content{padding-inline:10px}#mcb-settings .mcb-v2-top-tabs{grid-template-columns:repeat(4,minmax(52px,1fr)) minmax(64px,1.25fr);overflow-x:auto}#mcb-settings .mcb-v2-card>.mcb-row{flex-wrap:wrap}#mcb-settings #mcb-v2-entry-seg{flex-wrap:wrap;display:flex}#mcb-settings .mcb-v2-ver{display:none}}@media (prefers-reduced-motion:reduce){#mcb-root.mcb-v2 #mcb-settings:not(.mcb-v2-embedded),#mcb-root.mcb-v2 #mcb-backdrop,#mcb-root.mcb-v2 .mcb-trigger,#mcb-native-nav-btn,#mcb-settings .mcb-v2-tab-btn{transition:none!important;animation:none!important}}";
+	function createTimelineControls(cfg, onChange) {
+		const controls = document.createElement("div");
+		controls.className = "mcb-timeline-options";
+		controls.innerHTML = `
+    <div class="mcb-row">
+      <span>Timeline 位置</span>
+      <div class="mcb-seg" role="group" aria-label="Timeline 位置">
+        <button type="button" data-position="left">左侧</button>
+        <button type="button" data-position="right">右侧</button>
+      </div>
+    </div>
+    <div class="mcb-row">
+      <span>展开方式</span>
+      <div class="mcb-seg" role="group" aria-label="目录展开方式">
+        <button type="button" data-trigger="hover">悬停</button>
+        <button type="button" data-trigger="click">点击</button>
+      </div>
+    </div>
+    <div class="mcb-row">
+      <label for="mcb-timeline-compact">紧凑显示（每条一行）</label>
+      <input id="mcb-timeline-compact" type="checkbox">
+    </div>
+    <div class="mcb-row"><button type="button" class="mcb-btn">重置目录样式</button></div>`;
+		const compact = controls.querySelector("input");
+		const reset = controls.querySelector(".mcb-btn");
+		const positions = controls.querySelectorAll("[data-position]");
+		const triggers = controls.querySelectorAll("[data-trigger]");
+		const sizes = ["timelineOffset", "timelineWidth"].map((key) => {
+			const [min, max] = TIMELINE_RANGES[key];
+			const row = document.createElement("div");
+			row.className = "mcb-col";
+			row.innerHTML = `<div class="mcb-col-head">
+      <label for="mcb-${key}">${key === "timelineWidth" ? "目录宽度" : "距聊天区边缘"}</label>
+      <output for="mcb-${key}" class="mcb-badge"></output>
+    </div><input type="range" id="mcb-${key}" min="${min}" max="${max}" step="${key === "timelineWidth" ? 4 : 1}">`;
+			reset.parentElement.before(row);
+			const input = row.querySelector("input");
+			const output = row.querySelector("output");
+			input.addEventListener("input", () => {
+				cfg[key] = input.valueAsNumber;
+				commit();
+			});
+			return {
+				key,
+				input,
+				output
+			};
+		});
+		function selected(btn, pressed) {
+			btn.setAttribute("aria-pressed", String(pressed));
+			btn.classList.toggle("mcb-seg-on", pressed);
+		}
+		function sync() {
+			controls.hidden = !cfg.timeline;
+			positions.forEach((btn) => selected(btn, btn.dataset.position === cfg.timelinePosition));
+			triggers.forEach((btn) => selected(btn, btn.dataset.trigger === cfg.timelineTrigger));
+			compact.checked = cfg.timelineCompact;
+			for (const { key, input, output } of sizes) {
+				input.value = String(cfg[key]);
+				output.value = `${cfg[key]} px`;
+			}
+		}
+		function commit() {
+			sync();
+			onChange();
+		}
+		positions.forEach((btn) => btn.addEventListener("click", () => {
+			cfg.timelinePosition = btn.dataset.position === "left" ? "left" : "right";
+			commit();
+		}));
+		triggers.forEach((btn) => btn.addEventListener("click", () => {
+			cfg.timelineTrigger = btn.dataset.trigger === "click" ? "click" : "hover";
+			commit();
+		}));
+		compact.addEventListener("change", () => {
+			cfg.timelineCompact = compact.checked;
+			commit();
+		});
+		reset.addEventListener("click", () => {
+			Object.assign(cfg, TIMELINE_DEFAULTS);
+			commit();
+		});
+		sync();
+		return {
+			controls,
+			sync
+		};
+	}
+	var settings_v2_default = "#mcb-root.mcb-v2,#mcb-native-embed{--mcb-fg:#1f2328;--mcb-muted:#7c8490;--mcb-line:#c9ced6;--mcb-panel:#fffffff5;--mcb-border:#1418201a;--mcb-hover:#1418200f;--mcb-input-bg:#0f172a0b;--v2-bg:#fff;--v2-card-bg:#f4f5f7;--v2-card-elev:#fff;--v2-tab-track:#f1f3f6;--v2-border:#0f172a14;--v2-divider:#0f172a11;--v2-fg:#111827;--v2-muted:#6b7280;--v2-hover:#0f172a0e;--v2-active-bg:#eff4ff;--v2-active-ring:#2563eb;--v2-active-fg:#1d4ed8;--v2-backdrop:#0f172a38;--v2-shadow:0 24px 68px #0f172a2e, 0 4px 16px #0f172a14;--v2-pill-bg:#fff;--v2-pill-shadow:0 2px 10px #0f172a12, 0 0 0 1px #0f172a12;--lightningcss-light:initial;--lightningcss-dark: ;color-scheme:light;color:var(--v2-fg);font-family:-apple-system,BlinkMacSystemFont,Segoe UI,PingFang SC,Microsoft YaHei,sans-serif}#mcb-root.mcb-v2.mcb-dark,html.mcb-dark #mcb-native-embed{--mcb-fg:#e8eaed;--mcb-muted:#9aa3af;--mcb-line:#4b5563;--mcb-panel:#1c1e23f5;--mcb-border:#ffffff1f;--mcb-hover:#ffffff14;--mcb-input-bg:#fff1;--v2-bg:#1a1d24;--v2-card-bg:#ffffff0c;--v2-card-elev:#ffffff16;--v2-tab-track:#ffffff0f;--v2-border:#ffffff18;--v2-divider:#ffffff13;--v2-fg:#f3f4f6;--v2-muted:#9ca3af;--v2-hover:#ffffff13;--v2-active-bg:#60a5fa26;--v2-active-ring:#60a5fa;--v2-active-fg:#93c5fd;--v2-backdrop:#0000007a;--v2-shadow:0 28px 72px #0000008f, 0 4px 18px #00000057;--v2-pill-bg:#222631;--v2-pill-shadow:0 4px 14px #0000005c, 0 0 0 1px #ffffff1a;--lightningcss-light: ;--lightningcss-dark:initial;color-scheme:dark;color:var(--v2-fg)}html.mcb-dark #mcb-native-embed #mcb-settings option{color:#e8eaed;background:#23262c}#mcb-root.mcb-v2 #mcb-fab{display:none!important}.mcb-native-nav-btn{appearance:none;color:#374151;box-sizing:border-box;text-align:left;cursor:pointer;background:0 0;border:0;border-radius:10px;flex:none;align-items:center;gap:10px;width:100%;min-height:36px;margin:0;padding:8px 12px;font-family:inherit;font-size:13.5px;font-weight:500;line-height:1.3;transition:background-color .14s,color .14s,box-shadow .14s;display:flex}.mcb-native-nav-btn svg{color:#6b7280;flex:none;width:16px;height:16px;transition:color .14s}.mcb-native-nav-btn:hover{color:#111827;background:#0f172a0d}.mcb-native-nav-btn.is-active{color:#1d4ed8!important;background:#eff4ff!important;font-weight:600!important;box-shadow:inset 0 0 0 1.5px #2563eb!important}.mcb-native-nav-btn.is-active svg{color:#2563eb!important}html.mcb-dark .mcb-native-nav-btn{color:#d1d5db}html.mcb-dark .mcb-native-nav-btn svg{color:#9ca3af}html.mcb-dark .mcb-native-nav-btn:hover{color:#f9fafb;background:#ffffff12}html.mcb-dark .mcb-native-nav-btn.is-active{color:#93c5fd!important;background:#60a5fa29!important;box-shadow:inset 0 0 0 1.5px #60a5fa!important}html.mcb-dark .mcb-native-nav-btn.is-active svg{color:#60a5fa!important}.mcb-native-beautify-selected [data-mcb-native-item=\"1\"]{color:inherit!important;box-shadow:none!important;background-color:#0000!important;background-image:none!important;border-color:#0000!important}#mcb-native-nav-btn:focus-visible,#mcb-settings button:focus-visible,#mcb-root .mcb-trigger:focus-visible{outline:2px solid var(--v2-active-ring,#2563eb);outline-offset:2px}:has(>#mcb-native-nav-btn){scrollbar-width:thin;min-height:0;overflow-y:auto}@media (max-height:780px){[role=tablist]:has(>#mcb-native-nav-btn){row-gap:1px}}.mcb-native-host-active{min-width:0;min-height:0;overflow:hidden}.mcb-native-host-active>:not(#mcb-native-embed){display:none!important}#mcb-native-embed{flex-direction:column;flex:auto;width:100%;min-width:0;height:100%;min-height:0;display:flex;overflow:hidden}#mcb-native-embed[hidden]{display:none!important}#mcb-root.mcb-v2 .mcb-trigger{z-index:2147483000;appearance:none;cursor:pointer;border:0;justify-content:center;align-items:center;font-family:inherit;transition:background-color .15s,color .15s,box-shadow .15s,transform .15s;display:inline-flex;position:fixed}#mcb-root.mcb-v2 .mcb-trigger[hidden]{display:none!important}#mcb-root.mcb-v2 .mcb-trigger svg{flex:none;width:16px;height:16px}#mcb-root.mcb-v2 .mcb-trigger-topbar{background:var(--v2-pill-bg);color:var(--v2-fg);box-shadow:var(--v2-pill-shadow);border-radius:999px;gap:6px;padding:0 13px;font-size:13px;font-weight:500}#mcb-root.mcb-v2 .mcb-trigger-topbar:hover{transform:translateY(-.5px)}#mcb-root.mcb-v2 .mcb-trigger-topbar.is-open{background:var(--v2-active-bg);color:var(--v2-active-fg);box-shadow:inset 0 0 0 1.5px var(--v2-active-ring)}#mcb-root.mcb-v2 .mcb-trigger-fallback{background:var(--v2-pill-bg);width:36px;height:36px;color:var(--v2-fg);box-shadow:var(--v2-pill-shadow);opacity:.86;border-radius:11px;bottom:16px;left:62px}#mcb-root.mcb-v2 .mcb-trigger-fallback:hover{opacity:1;transform:translateY(-1px)}#mcb-root.mcb-v2 #mcb-backdrop{z-index:2147483001;background:var(--v2-backdrop);transition:background-color .18s,opacity .18s;position:fixed;inset:0}#mcb-root.mcb-v2 #mcb-backdrop[hidden]{display:none!important}#mcb-root.mcb-v2.mcb-v2-peek #mcb-backdrop{pointer-events:none;background:0 0}#mcb-root.mcb-v2.mcb-v2-scrubbing #mcb-backdrop{background:#0f172a08}#mcb-root.mcb-v2 #mcb-settings:not(.mcb-v2-embedded){font-size:13px;line-height:1.5;z-index:2147483002!important;background:var(--v2-bg)!important;width:min(92vw,600px)!important;height:min(82vh,640px)!important;max-height:86vh!important;color:var(--v2-fg)!important;border:1px solid var(--v2-border)!important;box-shadow:var(--v2-shadow)!important;-webkit-backdrop-filter:none!important;border-radius:20px!important;flex-direction:column!important;animation:.16s cubic-bezier(.2,.85,.3,1) mcb-v2-pop!important;position:fixed!important;inset:50% auto auto 50%!important;overflow:hidden!important;transform:translate(-50%,-50%)!important}#mcb-root.mcb-v2.mcb-v2-peek #mcb-settings:not(.mcb-v2-embedded){width:min(92vw,452px)!important;height:min(86vh,700px)!important;box-shadow:0 18px 50px #0f172a38, 0 0 0 1px var(--v2-border)!important;animation:none!important;top:50%!important;left:auto!important;right:16px!important;transform:translateY(-50%)!important}#mcb-root.mcb-v2.mcb-v2-scrubbing #mcb-settings:not(.mcb-v2-embedded){opacity:.92}@keyframes mcb-v2-pop{0%{opacity:0;transform:translate(-50%,-48%)scale(.98)}to{opacity:1;transform:translate(-50%,-50%)scale(1)}}#mcb-settings.mcb-v2-embedded{font-size:13px;line-height:1.5;width:100%!important;height:100%!important;min-height:0!important;max-height:none!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;color:var(--v2-fg)!important;background:0 0!important;border:0!important;border-radius:0!important;flex-direction:column!important;flex:auto!important;animation:none!important;position:static!important;inset:auto!important;overflow:hidden!important;transform:none!important}#mcb-settings:not([hidden]){box-sizing:border-box;container-type:inline-size;display:flex!important}#mcb-settings[hidden],#mcb-settings [hidden]{display:none!important}#mcb-settings .mcb-v2-group:has(>.mcb-v2-card>[hidden]:only-child){display:none!important}#mcb-settings .mcb-v2-header{flex:none;justify-content:space-between;align-items:center;gap:12px;padding:16px 20px 10px;display:flex}#mcb-settings .mcb-v2-header-left{align-items:baseline;gap:8px;min-width:0;display:flex}#mcb-settings .mcb-v2-header-left h3{color:var(--v2-fg);margin:0;font-size:17px;font-weight:650;line-height:1.3}#mcb-settings .mcb-v2-ver{color:var(--v2-muted);font-variant-numeric:tabular-nums;font-size:11px;font-weight:500}#mcb-settings .mcb-v2-header-actions{flex:none;align-items:center;gap:6px;display:flex}#mcb-settings .mcb-v2-peek-btn{appearance:none;border:1px solid var(--v2-border);background:var(--v2-card-bg);color:var(--v2-muted);cursor:pointer;border-radius:999px;align-items:center;gap:5px;height:29px;padding:0 10px;font-size:12px;font-weight:550;transition:background-color .14s,color .14s,border-color .14s;display:inline-flex}#mcb-settings .mcb-v2-peek-btn svg{width:14px;height:14px}#mcb-settings .mcb-v2-peek-btn:hover{color:var(--v2-fg);background:var(--v2-hover)}#mcb-root.mcb-v2.mcb-v2-peek #mcb-settings:not(.mcb-v2-embedded) .mcb-v2-peek-btn{background:var(--v2-active-bg);color:var(--v2-active-fg);border-color:var(--v2-active-ring)}#mcb-settings .mcb-v2-close-btn{appearance:none;color:var(--v2-muted);cursor:pointer;background:0 0;border:0;border-radius:999px;place-items:center;width:30px;height:30px;padding:0;transition:background-color .14s,color .14s;display:grid}#mcb-settings .mcb-v2-close-btn svg{width:16px;height:16px}#mcb-settings .mcb-v2-close-btn:hover{background:var(--v2-hover);color:var(--v2-fg)}#mcb-settings .mcb-v2-top-tabs-wrap{border-bottom:1px solid var(--v2-border);flex:none;padding:2px 20px 12px}#mcb-settings .mcb-v2-top-tabs{background:var(--v2-tab-track);border:1px solid var(--v2-border);border-radius:12px;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:3px;display:grid}#mcb-settings .mcb-v2-tab-btn{appearance:none;color:var(--v2-muted);white-space:nowrap;cursor:pointer;background:0 0;border:0;border-radius:9px;justify-content:center;align-items:center;gap:5px;height:32px;padding:0 6px;font-family:inherit;font-size:12.5px;font-weight:550;transition:background-color .14s,color .14s,box-shadow .14s;display:inline-flex}#mcb-settings .mcb-v2-tab-btn svg{flex:none;width:14px;height:14px}#mcb-settings .mcb-v2-tab-btn:hover{color:var(--v2-fg)}#mcb-settings .mcb-v2-tab-btn.is-active{background:var(--v2-card-elev);color:var(--v2-active-fg);box-shadow:0 1px 4px #0f172a1a, inset 0 0 0 1px var(--v2-border);font-weight:600}#mcb-settings .mcb-v2-tab-btn.is-active svg{color:var(--v2-active-ring)}#mcb-settings .mcb-v2-tab-sub{color:var(--v2-muted);margin:8px 2px 0;font-size:12px}#mcb-settings .mcb-v2-content{overscroll-behavior:contain;scrollbar-width:thin;flex:auto;min-height:0;padding:14px 20px 22px;overflow-y:auto}#mcb-settings .mcb-v2-panel[hidden]{display:none!important}#mcb-settings .mcb-v2-group{margin-bottom:15px}#mcb-settings .mcb-v2-group:last-child{margin-bottom:0}#mcb-settings .mcb-v2-group-title{color:var(--v2-muted);padding:0 4px 6px;font-size:12px;font-weight:550}#mcb-settings .mcb-v2-card{background:var(--v2-card-bg);border:1px solid var(--v2-border);border-radius:14px;padding:6px 14px}#mcb-settings .mcb-v2-card-preview{padding:10px}#mcb-settings .mcb-v2-card>.mcb-row,#mcb-settings .mcb-v2-card>.mcb-col,#mcb-settings .mcb-v2-card>.mcb-v2-row{border-bottom:1px solid var(--v2-divider);padding:10px 0;margin:0!important}#mcb-settings .mcb-v2-card>.mcb-row:last-child,#mcb-settings .mcb-v2-card>.mcb-col:last-child,#mcb-settings .mcb-v2-card>.mcb-v2-row:last-child,#mcb-settings .mcb-v2-card>div:last-child{border-bottom:0}#mcb-settings .mcb-v2-card .mcb-msg-sec{background:0 0!important;border:0!important;margin:0!important;padding:8px 0!important}#mcb-settings .mcb-v2-card .mcb-msg-sec-title{display:none}#mcb-settings .mcb-v2-card-preview .mcb-bg-preview,#mcb-settings .mcb-v2-card-preview .mcb-msg-preview,#mcb-settings .mcb-v2-card-preview .mcb-preview,#mcb-settings .mcb-v2-card-preview .mcb-phy-preview{margin:0!important}#mcb-settings .mcb-code-settings .mcb-row,#mcb-settings .mcb-code-settings .mcb-col{border-bottom:1px solid var(--v2-divider);min-height:42px;margin:0;padding-block:9px}#mcb-settings .mcb-code-settings>.mcb-row:last-child{border-bottom:0;justify-content:flex-end}#mcb-settings .mcb-code-settings .mcb-col{gap:10px}#mcb-settings .mcb-code-settings input:focus-visible{outline:2px solid var(--v2-active-ring);outline-offset:3px}#mcb-settings .mcb-v2-card>.mcb-timeline-options>:is(.mcb-row,.mcb-col){box-sizing:border-box;border-bottom:1px solid var(--v2-divider);min-height:44px;margin:0;padding-block:9px}#mcb-settings .mcb-timeline-options .mcb-row:last-child{border:0;justify-content:flex-end}#mcb-settings .mcb-timeline-options .mcb-col{gap:10px;padding-bottom:16px}#mcb-settings .mcb-timeline-options .mcb-seg button{min-width:60px;min-height:26px;color:var(--v2-muted);font-size:12px}#mcb-settings .mcb-timeline-options button.mcb-seg-on{background:var(--v2-card-elev);color:var(--v2-active-fg);box-shadow:0 1px 4px var(--v2-border)}#mcb-settings .mcb-timeline-options input:focus-visible,#mcb-settings #mcb-timeline-toggle:focus-visible{outline:2px solid var(--v2-active-ring);outline-offset:3px}#mcb-settings #mcb-phy-themes{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important;display:grid!important}#mcb-settings #mcb-phy-themes .mcb-phy-chip{background:var(--v2-card-elev)!important;border:1px solid var(--v2-border)!important;border-radius:10px!important;padding:8px 10px!important}#mcb-settings #mcb-phy-themes .mcb-phy-chip.mcb-phy-on{border-color:var(--v2-active-ring)!important;background:var(--v2-active-bg)!important}#mcb-settings #mcb-phy-themes .mcb-phy-dot{border-radius:50%!important;width:16px!important;height:16px!important}#mcb-settings .mcb-v2-kbd-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;padding:8px 0;display:grid}#mcb-settings .mcb-v2-kbd-item{color:var(--v2-fg);justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;display:flex}#mcb-settings .mcb-v2-kbd-item kbd{background:var(--v2-card-elev);border:1px solid var(--v2-border);color:var(--v2-muted);border-radius:6px;padding:2px 6px;font-family:inherit;font-size:11px}#mcb-settings .mcb-v2-io-actions{gap:8px;padding:8px 0;display:flex}#mcb-settings .mcb-v2-io-actions button{flex:1 1 0}#mcb-settings .mcb-v2-io-box{flex-direction:column;gap:8px;padding:8px 0 6px;display:flex}#mcb-settings .mcb-v2-io-box[hidden]{display:none!important}#mcb-settings .mcb-v2-io-msg{color:var(--v2-muted);min-height:18px;font-size:12px}#mcb-settings .mcb-v2-io-msg.is-err{color:#ef4444}#mcb-settings .mcb-v2-io-msg.is-ok{color:#10b981}#mcb-settings .mcb-v2-subnote{color:var(--v2-muted);margin:6px 4px 0;font-size:11.5px;line-height:1.55}#mcb-settings .mcb-v2-btn-row{gap:8px;padding:8px 0;display:flex}#mcb-settings .mcb-v2-btn-row>button{flex:1 1 0}@container (width<=514px){#mcb-settings .mcb-v2-tab-btn svg{display:none}#mcb-settings .mcb-v2-tab-btn{padding:0 2px;font-size:12px}#mcb-settings .mcb-v2-kbd-grid{grid-template-columns:1fr}}@container (width<=410px){#mcb-settings .mcb-v2-header,#mcb-settings .mcb-v2-top-tabs-wrap,#mcb-settings .mcb-v2-content{padding-inline:10px}#mcb-settings .mcb-v2-top-tabs{grid-template-columns:repeat(4,minmax(52px,1fr)) minmax(64px,1.25fr);overflow-x:auto}#mcb-settings .mcb-v2-card>.mcb-row{flex-wrap:wrap}#mcb-settings #mcb-v2-entry-seg{flex-wrap:wrap;display:flex}#mcb-settings .mcb-v2-ver{display:none}}@media (prefers-reduced-motion:reduce){#mcb-root.mcb-v2 #mcb-settings:not(.mcb-v2-embedded),#mcb-root.mcb-v2 #mcb-backdrop,#mcb-root.mcb-v2 .mcb-trigger,#mcb-native-nav-btn,#mcb-settings .mcb-v2-tab-btn{transition:none!important;animation:none!important}}";
 	var SPARKLES_SVG$1 = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
   <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>
   <path d="M20 3v4"/><path d="M22 5h-4"/>
@@ -5434,7 +5925,7 @@
 		{
 			id: "layout",
 			label: "布局导航",
-			subtitle: "聊天列宽视野与右侧 Timeline 提问目录",
+			subtitle: "聊天列宽、提问目录的位置与展开方式",
 			icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="M14 9h4"/><path d="M14 14h4"/></svg>`
 		},
 		{
@@ -5619,10 +6110,15 @@
 		if (polishRow) pTypography.appendChild(makeGroup("基础视觉增强", [polishRow]));
 		const pLayout = panelOf("layout");
 		pLayout.appendChild(makeGroup("聊天列宽与视野", [widthCol]));
-		pLayout.appendChild(makeGroup("右侧 Timeline 目录", [timelineRow]));
+		const timeline = createTimelineControls(cfg, () => {
+			saveConfig(cfg);
+			onAppearance?.();
+		});
+		timelineRow?.querySelector("input")?.addEventListener("change", timeline.sync);
+		pLayout.appendChild(makeGroup("Timeline 提问目录", [timelineRow, timeline.controls]));
 		const layoutNote = document.createElement("div");
 		layoutNote.className = "mcb-v2-subnote";
-		layoutNote.textContent = "快捷键：Alt+W 循环切换聊天列宽，Alt+T 一键开关右侧 Timeline 目录。";
+		layoutNote.textContent = "Alt+W 切换列宽，Alt+T 开关目录。至少两条提问时显示，窄屏下点击目录图标展开。";
 		pLayout.appendChild(layoutNote);
 		const pGeneral = panelOf("general");
 		const entryWrap = document.createElement("div");
@@ -5646,7 +6142,7 @@
 		kbdCardBody.innerHTML = `
     <div class="mcb-v2-kbd-item"><span>打开 / 关闭设置</span><span><kbd>Alt</kbd>+<kbd>,</kbd></span></div>
     <div class="mcb-v2-kbd-item"><span>循环切换聊天宽度</span><span><kbd>Alt</kbd>+<kbd>W</kbd></span></div>
-    <div class="mcb-v2-kbd-item"><span>开关右侧目录</span><span><kbd>Alt</kbd>+<kbd>T</kbd></span></div>
+    <div class="mcb-v2-kbd-item"><span>开关提问目录</span><span><kbd>Alt</kbd>+<kbd>T</kbd></span></div>
     <div class="mcb-v2-kbd-item"><span>直达外观主题</span><span><kbd>Alt</kbd>+<kbd>B</kbd></span></div>
     <div class="mcb-v2-kbd-item"><span>直达气泡材质</span><span><kbd>Alt</kbd>+<kbd>M</kbd></span></div>
     <div class="mcb-v2-kbd-item"><span>直达排版与 Phycat</span><span><kbd>Alt</kbd>+<kbd>F</kbd> / <kbd>P</kbd></span></div>
@@ -5682,6 +6178,7 @@
 		const importBoxEl = settingsEl.querySelector("#mcb-v2-import-box");
 		const importTextEl = settingsEl.querySelector("#mcb-v2-import-text");
 		const syncGeneralControls = () => {
+			timeline.sync();
 			const mode = normalizeEntryMode(cfg.entryMode);
 			entrySegBtns.forEach((b) => {
 				const selected = b.dataset.entry === mode;
@@ -5958,7 +6455,7 @@
 				nativeHost.sync();
 				triggerCtrl.update();
 				codeBlock.sync();
-				if (!settingsEl.hidden && activeTab === "general") syncGeneralControls();
+				if (!settingsEl.hidden) syncGeneralControls();
 			},
 			getActiveTab: () => activeTab,
 			getTriggerTarget: () => triggerCtrl.getActiveTarget(),
@@ -5990,7 +6487,8 @@
 				if (name.includes("宽度")) cycleWidthFn = fn;
 				else if (name.includes("Timeline")) toggleTimelineFn = fn;
 			},
-			onRefresh: () => {
+			onRefresh: (getChat) => {
+				ctx.getChat = getChat;
 				ensureV2Mounted()?.refreshHost();
 				registry.runRefresh(ctx);
 			},

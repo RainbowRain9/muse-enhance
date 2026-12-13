@@ -2,6 +2,7 @@ import { version as APP_VERSION } from '../../package.json';
 import { exportConfigToJson, parseImportedConfig } from '../core/config-io';
 import { loadConfig, saveConfig } from '../core/storage';
 import { createCodeBlockControls } from '../features/code-block/settings';
+import { createTimelineControls } from '../features/timeline/settings';
 import settingsV2Css from '../styles/settings-v2.css?inline';
 import type { SettingsTabId } from '../types/config';
 import { EntryTriggerController, normalizeEntryMode } from './entry-trigger';
@@ -36,7 +37,7 @@ const V2_TABS: readonly TabMeta[] = [
   {
     id: 'layout',
     label: '布局导航',
-    subtitle: '聊天列宽视野与右侧 Timeline 提问目录',
+    subtitle: '聊天列宽、提问目录的位置与展开方式',
     icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="M14 9h4"/><path d="M14 14h4"/></svg>`,
   },
   {
@@ -267,10 +268,15 @@ export function mountSettingsV2(
   // ---- Tab 4: 布局导航 ----
   const pLayout = panelOf('layout');
   pLayout.appendChild(makeGroup('聊天列宽与视野', [widthCol]));
-  pLayout.appendChild(makeGroup('右侧 Timeline 目录', [timelineRow]));
+  const timeline = createTimelineControls(cfg, () => {
+    saveConfig(cfg);
+    onAppearance?.();
+  });
+  timelineRow?.querySelector('input')?.addEventListener('change', timeline.sync);
+  pLayout.appendChild(makeGroup('Timeline 提问目录', [timelineRow, timeline.controls]));
   const layoutNote = document.createElement('div');
   layoutNote.className = 'mcb-v2-subnote';
-  layoutNote.textContent = '快捷键：Alt+W 循环切换聊天列宽，Alt+T 一键开关右侧 Timeline 目录。';
+  layoutNote.textContent = 'Alt+W 切换列宽，Alt+T 开关目录。至少两条提问时显示，窄屏下点击目录图标展开。';
   pLayout.appendChild(layoutNote);
 
   // ---- Tab 5: 通用与数据 ----
@@ -297,7 +303,7 @@ export function mountSettingsV2(
   kbdCardBody.innerHTML = `
     <div class="mcb-v2-kbd-item"><span>打开 / 关闭设置</span><span><kbd>Alt</kbd>+<kbd>,</kbd></span></div>
     <div class="mcb-v2-kbd-item"><span>循环切换聊天宽度</span><span><kbd>Alt</kbd>+<kbd>W</kbd></span></div>
-    <div class="mcb-v2-kbd-item"><span>开关右侧目录</span><span><kbd>Alt</kbd>+<kbd>T</kbd></span></div>
+    <div class="mcb-v2-kbd-item"><span>开关提问目录</span><span><kbd>Alt</kbd>+<kbd>T</kbd></span></div>
     <div class="mcb-v2-kbd-item"><span>直达外观主题</span><span><kbd>Alt</kbd>+<kbd>B</kbd></span></div>
     <div class="mcb-v2-kbd-item"><span>直达气泡材质</span><span><kbd>Alt</kbd>+<kbd>M</kbd></span></div>
     <div class="mcb-v2-kbd-item"><span>直达排版与 Phycat</span><span><kbd>Alt</kbd>+<kbd>F</kbd> / <kbd>P</kbd></span></div>
@@ -339,6 +345,7 @@ export function mountSettingsV2(
   const importTextEl = settingsEl.querySelector<HTMLTextAreaElement>('#mcb-v2-import-text')!;
 
   const syncGeneralControls = () => {
+    timeline.sync();
     const mode = normalizeEntryMode(cfg.entryMode);
     entrySegBtns.forEach((b) => {
       const selected = b.dataset.entry === mode;
@@ -664,7 +671,7 @@ export function mountSettingsV2(
       nativeHost.sync();
       triggerCtrl.update();
       codeBlock.sync();
-      if (!settingsEl.hidden && activeTab === 'general') syncGeneralControls();
+      if (!settingsEl.hidden) syncGeneralControls();
     },
     getActiveTab: () => activeTab,
     getTriggerTarget: () => triggerCtrl.getActiveTarget(),

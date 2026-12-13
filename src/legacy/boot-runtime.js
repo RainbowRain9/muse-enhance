@@ -510,6 +510,7 @@ export function bootLegacyRuntime(hooks = {}) {
     }
     @media (max-width: 900px) {
       [data-mcb-wide] { max-width: 100% !important; width: auto !important; }
+      #hatch-chat-scroll [data-mcb-wide="max"] { max-width: min(100%, var(--mcb-available, 100%)) !important; }
     }
 
     /* 自定义字体：正文（排除代码 / 数学公式 / 图标 / SVG） */
@@ -906,36 +907,7 @@ export function bootLegacyRuntime(hooks = {}) {
     #mcb-settings option { background: #ffffff; color: #1f2328; }
     #mcb-root.mcb-dark #mcb-settings option { background: #23262c; color: #e8eaed; }
 
-    /* Timeline */
-    #mcb-timeline { position: fixed; right: 10px; top: 50%; transform: translateY(-50%); z-index: 2147483000; display: flex; align-items: center; max-height: 72vh; }
-    #mcb-timeline[hidden] { display: none !important; }
-    #mcb-ticks::-webkit-scrollbar { display: none; }
-    #mcb-ticks { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; padding: 10px 4px; max-height: 72vh; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; overscroll-behavior: contain; }
-    .mcb-tick { appearance: none; border: 0; padding: 0; cursor: pointer; width: 14px; height: 2px; border-radius: 2px; background: var(--mcb-line); transition: width .16s ease, background .16s ease; flex: 0 0 auto; }
-    .mcb-tick:hover, .mcb-tick:focus-visible { width: 22px; background: var(--mcb-muted); outline: none; }
-    .mcb-tick.mcb-active { width: 24px; background: var(--mcb-accent); }
-    #mcb-panel-list {
-      position: absolute; right: 30px; top: 50%; transform: translateY(-50%) translateX(6px);
-      width: 300px; max-height: min(68vh, 560px); display: flex; flex-direction: column; overflow: hidden;
-      background: var(--mcb-panel); border: 1px solid var(--mcb-border); border-radius: 14px;
-      box-shadow: 0 12px 40px rgba(0,0,0,.16); backdrop-filter: blur(16px) saturate(1.4); -webkit-backdrop-filter: blur(16px) saturate(1.4);
-      opacity: 0; pointer-events: none; transition: opacity .16s ease, transform .16s ease;
-    }
-    #mcb-timeline:hover #mcb-panel-list, #mcb-timeline:focus-within #mcb-panel-list {
-      opacity: 1; pointer-events: auto; transform: translateY(-50%) translateX(0);
-    }
-    .mcb-list-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px 7px 12px; border-bottom: 1px solid var(--mcb-border); font-size: 11.5px; color: var(--mcb-muted); flex: 0 0 auto; }
-    .mcb-list-nav { display: flex; gap: 4px; }
-    .mcb-mini-btn { appearance: none; border: 1px solid var(--mcb-border); background: transparent; color: var(--mcb-muted); border-radius: 6px; padding: 2px 7px; font-size: 11px; cursor: pointer; line-height: 1.4; }
-    .mcb-mini-btn:hover { background: var(--mcb-hover); color: var(--mcb-fg); }
-    #mcb-list-body { overflow-y: auto; overscroll-behavior: contain; padding: 6px; scrollbar-width: thin; }
-    .mcb-item { display: flex; gap: 8px; width: 100%; text-align: left; cursor: pointer; appearance: none; border: 0; background: transparent; color: var(--mcb-fg); padding: 7px 9px; border-radius: 9px; font-size: 13px; line-height: 1.45; }
-    .mcb-item:hover, .mcb-item:focus-visible { background: var(--mcb-hover); outline: none; }
-    .mcb-item.mcb-active { background: var(--mcb-hover); box-shadow: inset 2px 0 0 var(--mcb-accent); }
-    .mcb-item .mcb-no { color: var(--mcb-muted); font-size: 11px; padding-top: 2px; min-width: 20px; font-variant-numeric: tabular-nums; }
-    .mcb-item .mcb-txt { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
-    @media (max-width: 900px) { #mcb-timeline { display: none !important; } }
-    @media (prefers-reduced-motion: reduce) { .mcb-tick, #mcb-panel-list, #mcb-settings { transition: none; animation: none; } }
+    @media (prefers-reduced-motion: reduce) { #mcb-settings { transition: none; animation: none; } }
 
     /* 悬浮按钮与设置面板 */
     #mcb-fab {
@@ -2163,6 +2135,11 @@ export function bootLegacyRuntime(hooks = {}) {
   function findScrollContainer() {
     const exact = document.getElementById('hatch-chat-scroll');
     if (exact) return exact;
+    // 站点改名时，优先沿消息列向上找滚动层，而非误选更大的侧面板。
+    const log = findMessageLog();
+    for (let cur = log; cur && cur !== document.body; cur = cur.parentElement) {
+      if (/(auto|scroll)/.test(getComputedStyle(cur).overflowY) && isVisible(cur)) return cur;
+    }
     let best = null, bestArea = 0;
     for (const el of $$('main, section, div')) {
       if (el.closest('#mcb-root')) continue;
@@ -2210,9 +2187,8 @@ export function bootLegacyRuntime(hooks = {}) {
   const scrollRO = typeof ResizeObserver === 'function' ? new ResizeObserver(() => updateAvailableWidth(observedScrollEl)) : null;
   function updateAvailableWidth(scrollEl) {
     if (!scrollEl) return;
-    const reserve = cfg.timeline && innerWidth > 900 ? 72 : 36;
-    const avail = Math.max(560, Math.floor(scrollEl.getBoundingClientRect().width - reserve));
-    document.documentElement.style.setProperty('--mcb-available', `${avail}px`);
+    const width = scrollEl.clientWidth || Math.floor(scrollEl.getBoundingClientRect().width);
+    if (width > 0) document.documentElement.style.setProperty('--mcb-available', `max(0px, calc(${width}px - var(--mcb-timeline-reserve, 36px)))`);
     updateBgBounds(scrollEl);
   }
 
@@ -2291,11 +2267,12 @@ export function bootLegacyRuntime(hooks = {}) {
   }
 
   function findUserMessages(scrollEl) {
+    const chat = scrollEl || findMessageLog() || document;
     for (const sel of EXPLICIT_USER_SELECTORS) {
-      const hits = $$(sel).filter((el) => !el.closest('#mcb-root') && (messagePreview(el) || el.dataset.messageId));
+      const hits = $$(sel, chat).filter((el) => !el.closest('#mcb-root, #mcb-native-embed, [data-hatch-status-panel-surface]') && (messagePreview(el) || el.dataset.messageId));
       if (hits.length) return { messages: dedupeNested(hits), via: sel };
     }
-    const logEl = findMessageLog();
+    const logEl = scrollEl?.querySelector('[role="log"]') || (!scrollEl ? findMessageLog() : null);
     if (logEl) {
       const bubbles = [];
       for (const row of logEl.children) {
@@ -2330,20 +2307,6 @@ export function bootLegacyRuntime(hooks = {}) {
   const root = document.createElement('div');
   root.id = 'mcb-root';
   root.innerHTML = `
-    <nav id="mcb-timeline" aria-label="对话 Timeline" hidden>
-      <div id="mcb-panel-list">
-        <div class="mcb-list-head">
-          <span id="mcb-list-count">对话目录</span>
-          <div class="mcb-list-nav">
-            <button class="mcb-mini-btn" id="mcb-jump-top" type="button" title="回到顶部">↑ 顶</button>
-            <button class="mcb-mini-btn" id="mcb-jump-bottom" type="button" title="直达底部">↓ 底</button>
-          </div>
-        </div>
-        <div id="mcb-list-body" role="list"></div>
-      </div>
-      <div id="mcb-ticks"></div>
-    </nav>
-
     <button id="mcb-fab" type="button" title="Muse 美化设置（Alt+W 宽度 · Alt+T 目录 · Alt+F 字体 · Alt+B 背景 · Alt+M 消息 · Alt+P Phycat）" aria-label="Muse 美化设置">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
         <path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.4" fill="currentColor" stroke="none"/><circle cx="9" cy="17" r="2.4" fill="currentColor" stroke="none"/>
@@ -2371,7 +2334,7 @@ export function bootLegacyRuntime(hooks = {}) {
               ${WIDTH_PRESETS.map((w) => `<button class="mcb-chip" type="button" data-w="${w}">${w}</button>`).join('')}
             </div>
           </div>
-          <div class="mcb-row"><label for="mcb-timeline-toggle">右侧 Timeline 目录</label><input id="mcb-timeline-toggle" type="checkbox"></div>
+          <div class="mcb-row"><label for="mcb-timeline-toggle">显示提问目录</label><input id="mcb-timeline-toggle" type="checkbox"></div>
           <div class="mcb-row"><label for="mcb-bubbles-toggle">两侧对话布局</label><input id="mcb-bubbles-toggle" type="checkbox"></div>
           <div class="mcb-row"><label for="mcb-polish-toggle">阅读排版与视觉增强</label><input id="mcb-polish-toggle" type="checkbox"></div>
           <div class="mcb-row">
@@ -2668,88 +2631,14 @@ export function bootLegacyRuntime(hooks = {}) {
     </div>`;
   document.body.appendChild(root);
 
-  const timelineEl = $('#mcb-timeline', root), ticksEl = $('#mcb-ticks', root);
-  const listEl = $('#mcb-list-body', root), listCountEl = $('#mcb-list-count', root);
   const settingsEl = $('#mcb-settings', root);
 
-  /* ---------------- Timeline 渲染与交互 ---------------- */
-  let currentMessages = [], renderedSignature = '', currentVia = '', activeIndex = -1;
-
-  function jumpTo(el, idx) {
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
-    el.classList.add('mcb-flash');
-    setTimeout(() => el.classList.remove('mcb-flash'), 1400);
-    setActive(idx);
+  // 只向 Timeline 提供当前聊天区的数据；定位、交互与样式由插件管理。
+  function getChat() {
+    const scroll = findScrollContainer();
+    const { messages, via } = findUserMessages(scroll);
+    return { scroll, via, questions: messages.map((element) => ({ element, text: messagePreview(element) || '图片或附件' })) };
   }
-
-  function setActive(idx) {
-    if (idx === activeIndex) return;
-    activeIndex = idx;
-    const ticks = $$('.mcb-tick', ticksEl), items = $$('.mcb-item', listEl);
-    ticks.forEach((t, i) => t.classList.toggle('mcb-active', i === idx));
-    items.forEach((t, i) => t.classList.toggle('mcb-active', i === idx));
-    const keepInView = (box, el) => {
-      if (!box || !el) return;
-      const top = el.offsetTop, bottom = top + el.offsetHeight;
-      if (top < box.scrollTop) box.scrollTop = top - 8;
-      else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight + 8;
-    };
-    keepInView(ticksEl, ticks[idx]);
-    if (timelineEl.matches(':hover, :focus-within')) keepInView(listEl, items[idx]);
-  }
-
-  function updateActiveByScroll() {
-    if (!currentMessages.length) return;
-    const probe = innerHeight * 0.38;
-    let idx = 0;
-    currentMessages.forEach((el, i) => { if (el.getBoundingClientRect().top <= probe) idx = i; });
-    setActive(idx);
-  }
-
-  function renderTimeline() {
-    const { messages, via } = findUserMessages(findScrollContainer());
-    const prev = currentMessages;
-    currentMessages = messages; currentVia = via;
-    const show = cfg.timeline && messages.length >= 2 && innerWidth > 900;
-    timelineEl.hidden = !show;
-    if (!show) { ticksEl.innerHTML = ''; listEl.innerHTML = ''; renderedSignature = ''; return; }
-
-    const sig = messages.map((el) => el.dataset.messageId || messagePreview(el).slice(0, 40)).join('|');
-    if (sig === renderedSignature && prev.length === messages.length && prev.every((el, i) => el === messages[i])) {
-      updateActiveByScroll(); return;
-    }
-    renderedSignature = sig;
-    listCountEl.textContent = `共 ${messages.length} 条提问`;
-    ticksEl.style.gap = messages.length > 120 ? '2px' : messages.length > 60 ? '3px' : messages.length > 32 ? '5px' : '7px';
-    ticksEl.innerHTML = ''; listEl.innerHTML = '';
-    messages.forEach((el, i) => {
-      const text = messagePreview(el) || '（图片 / 附件）';
-      const tick = document.createElement('button');
-      tick.type = 'button'; tick.className = 'mcb-tick'; tick.title = text.slice(0, 80);
-      tick.setAttribute('aria-label', `跳转到第 ${i + 1} 条提问：${text.slice(0, 40)}`);
-      tick.addEventListener('click', () => jumpTo(el, i));
-      ticksEl.appendChild(tick);
-
-      const item = document.createElement('button');
-      item.type = 'button'; item.className = 'mcb-item'; item.setAttribute('role', 'listitem');
-      item.innerHTML = `<span class="mcb-no">${i + 1}</span><span class="mcb-txt"></span>`;
-      item.querySelector('.mcb-txt').textContent = text.slice(0, 140);
-      item.addEventListener('click', () => jumpTo(el, i));
-      listEl.appendChild(item);
-    });
-    activeIndex = -1;
-    updateActiveByScroll();
-  }
-
-  const scrollEdge = (bottom) => {
-    const s = findScrollContainer();
-    const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
-    if (s) s.scrollTo({ top: bottom ? s.scrollHeight : 0, behavior });
-    else window.scrollTo({ top: bottom ? document.documentElement.scrollHeight : 0, behavior });
-  };
-  $('#mcb-jump-top', root).addEventListener('click', () => scrollEdge(false));
-  $('#mcb-jump-bottom', root).addEventListener('click', () => scrollEdge(true));
 
   /* ---------------- 深色模式适配（兼容 Tailwind v4 oklch） ---------------- */
   let colorProbeCtx = null;
@@ -2822,7 +2711,8 @@ export function bootLegacyRuntime(hooks = {}) {
     };
   };
   function diagnostics() {
-    const scrollEl = findScrollContainer(), logEl = findMessageLog();
+    const { scroll: scrollEl, questions, via } = getChat();
+    const logEl = findMessageLog();
     const bgRect = bgLayer.getBoundingClientRect();
     const paneRect = findChatPane(scrollEl).rect;
     return {
@@ -2862,8 +2752,8 @@ export function bootLegacyRuntime(hooks = {}) {
         marksEnhanced: $$('.mcb-phycat-mark').length,
       },
       composer: describe(findComposer()), scrollContainer: describe(scrollEl),
-      chatColumns: $$('[data-hatch-chat-column]').length, timelineVisible: !timelineEl.hidden,
-      userMessages: { count: currentMessages.length, via: currentVia, previews: currentMessages.slice(0, 5).map((e) => messagePreview(e).slice(0, 60)) },
+      chatColumns: $$('[data-hatch-chat-column]').length, timelineVisible: !!$('#mcb-timeline:not([hidden])', root),
+      userMessages: { count: questions.length, via, previews: questions.slice(0, 5).map((q) => q.text.slice(0, 60)) },
       messageRowCount: logEl ? logEl.children.length : 0, actionBarsMarked: $$('[data-mcb-actions]').length,
     };
   }
@@ -3129,7 +3019,11 @@ export function bootLegacyRuntime(hooks = {}) {
   const commit = () => { saveCfg(); applyAppearance(); syncSettingsUI(); };
   el.range.addEventListener('input', () => { cfg.width = clamp(Number(el.range.value), MIN_W, MAX_W); commit(); });
   $$('#mcb-width-chips .mcb-chip', root).forEach((c) => c.addEventListener('click', () => { cfg.width = clamp(Number(c.dataset.w), MIN_W, MAX_W); commit(); }));
-  el.timeline.addEventListener('change', () => { cfg.timeline = el.timeline.checked; saveCfg(); updateAvailableWidth(findScrollContainer()); renderTimeline(); });
+  el.timeline.addEventListener('change', () => {
+    cfg.timeline = el.timeline.checked;
+    saveCfg();
+    hooks.onAppearance?.();
+  });
   el.bubbles.addEventListener('change', () => { cfg.bubbles = el.bubbles.checked; commit(); if (cfg.bubbles) markActionBars(); });
   el.polish.addEventListener('change', () => { cfg.polish = el.polish.checked; commit(); });
 
@@ -3411,7 +3305,8 @@ export function bootLegacyRuntime(hooks = {}) {
     commit();
   }
   const toggleTimelineAction = () => {
-    cfg.timeline = !cfg.timeline; saveCfg(); syncSettingsUI(); updateAvailableWidth(findScrollContainer()); renderTimeline();
+    el.timeline.checked = !cfg.timeline;
+    el.timeline.dispatchEvent(new Event('change'));
   };
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !settingsEl.hidden && !root.classList.contains('mcb-v2')) { settingsEl.hidden = true; return; }
@@ -3502,7 +3397,6 @@ export function bootLegacyRuntime(hooks = {}) {
   }
 
   function refresh() {
-    try { hooks.onRefresh?.(); } catch {}
     safeRun('ensureMounted', ensureMounted);
     safeRun('syncTheme', syncTheme);
     safeRun('discoverAndWiden', discoverAndWiden);
@@ -3510,7 +3404,7 @@ export function bootLegacyRuntime(hooks = {}) {
     safeRun('markActionBars', markActionBars);
     safeRun('markMessageSurfaces', markMessageSurfaces);
     safeRun('enhancePhycatContent', enhancePhycatContent);
-    safeRun('renderTimeline', renderTimeline);
+    safeRun('featureRefresh', () => hooks.onRefresh?.(getChat));
   }
   const refreshDebounced = debounce(refresh, 750);
   const refreshFast = debounce(refresh, 240);
@@ -3520,7 +3414,7 @@ export function bootLegacyRuntime(hooks = {}) {
   function checkRouteChange() {
     ensureMounted();
     if (location.href !== lastHref) {
-      lastHref = location.href; renderedSignature = ''; activeIndex = -1; refreshFast();
+      lastHref = location.href; refreshFast();
     } else if (cfg.bgMode !== 'off' && $$('[data-mcb-bg-clear="1"]').length === 0) {
       safeRun('markBgContainers', markBgContainers);
     }
@@ -3553,11 +3447,6 @@ export function bootLegacyRuntime(hooks = {}) {
 
   new MutationObserver(() => safeRun('syncTheme', syncTheme)).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] });
 
-  let scrollRaf = 0;
-  document.addEventListener('scroll', () => {
-    if (scrollRaf) return;
-    scrollRaf = requestAnimationFrame(() => { scrollRaf = 0; safeRun('updateActiveByScroll', updateActiveByScroll); });
-  }, { capture: true, passive: true });
   addEventListener('resize', refreshDebounced);
   addEventListener('popstate', checkRouteChange);
   setInterval(checkRouteChange, 1000);

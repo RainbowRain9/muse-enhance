@@ -1,4 +1,20 @@
-import type { CodeBlockConfig, EntryMode, MuseConfig } from '../types/config';
+import type { CodeBlockConfig, EntryMode, MuseConfig, TimelineConfig } from '../types/config';
+
+export const TIMELINE_DEFAULTS: TimelineConfig = {
+  timeline: true,
+  timelinePosition: 'right',
+  timelineTrigger: 'hover',
+  timelineOffset: 8,
+  timelineWidth: 336,
+  timelineCompact: false,
+};
+export const TIMELINE_RANGES = { timelineOffset: [4, 32], timelineWidth: [260, 420] } as const;
+
+export function normalizeTimelineSize(key: keyof typeof TIMELINE_RANGES, value: unknown): number {
+  const [min, max] = TIMELINE_RANGES[key];
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.min(max, Math.max(min, Math.round(value))) : TIMELINE_DEFAULTS[key];
+}
 
 export const CODE_BLOCK_DEFAULTS: CodeBlockConfig = {
   codeBlocks: true,
@@ -29,8 +45,8 @@ export const WIDTH_PRESETS = [960, 1100, 1180, 1320, 1480] as const;
 
 export const DEFAULTS: MuseConfig = {
   ...CODE_BLOCK_DEFAULTS,
+  ...TIMELINE_DEFAULTS,
   width: 1180,
-  timeline: true,
   bubbles: true,
   polish: true,
   fontPreset: 'default',

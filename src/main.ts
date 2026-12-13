@@ -41,7 +41,8 @@ if (window.top === window.self) {
       if (name.includes('宽度')) cycleWidthFn = fn;
       else if (name.includes('Timeline')) toggleTimelineFn = fn;
     },
-    onRefresh: () => {
+    onRefresh: (getChat) => {
+      ctx.getChat = getChat;
       const v2 = ensureV2Mounted();
       v2?.refreshHost();
       registry.runRefresh(ctx);

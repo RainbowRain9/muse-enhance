@@ -22,9 +22,17 @@ export interface CodeBlockConfig {
   codeFoldAfter: number;
 }
 
-export interface MuseConfig extends CodeBlockConfig {
-  width: number;
+export interface TimelineConfig {
   timeline: boolean;
+  timelinePosition: 'left' | 'right';
+  timelineTrigger: 'hover' | 'click';
+  timelineOffset: number;
+  timelineWidth: number;
+  timelineCompact: boolean;
+}
+
+export interface MuseConfig extends CodeBlockConfig, TimelineConfig {
+  width: number;
   bubbles: boolean;
   polish: boolean;
   fontPreset: string;
@@ -121,9 +129,16 @@ export interface LocalBgRecord {
   size: number;
 }
 
+export interface ChatSnapshot {
+  scroll: HTMLElement | null;
+  questions: { element: HTMLElement; text: string }[];
+}
+
 export interface FeatureContext {
   getConfig: () => MuseConfig;
   isDark: () => boolean;
+  /** 复用宿主运行时的消息识别与去重，页面挂载后可用。 */
+  getChat?: () => ChatSnapshot;
 }
 
 export interface FeaturePlugin {
