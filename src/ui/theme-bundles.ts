@@ -67,7 +67,7 @@ function makeCard(theme: ThemeBundle | CustomTheme, custom: boolean, onApply: ()
   user.className = 'mcb-theme-thumb-user';
   user.style.borderRadius = preview.userRadius >= 20
     ? '999px'
-    : `${Math.max(4, Math.round(preview.userRadius / 3))}px`;
+    : `${Math.max(3, Math.round(preview.userRadius / 4.2))}px`;
   const accent = document.createElement('span');
   accent.className = 'mcb-theme-thumb-accent';
   thumb.append(type, ai, user, accent);

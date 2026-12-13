@@ -459,18 +459,43 @@ export function bootLegacyRuntime(hooks = {}) {
       backdrop-filter: var(--mcb-msg-backdrop, blur(14px) saturate(1.3)) !important;
       -webkit-backdrop-filter: var(--mcb-msg-backdrop, blur(14px) saturate(1.3)) !important;
     }
+    html.mcb-bg-on.mcb-header-fg [data-mcb-bg-header="1"],
+    html.mcb-msg-sync-composer.mcb-header-fg [data-mcb-bg-header="1"] {
+      color: var(--mcb-header-fg) !important;
+    }
     html.mcb-bg-on.mcb-bg-scope-global [data-mcb-bg-side="1"] {
       background-color: var(--mcb-side-bg, var(--mcb-glass-side)) !important; background-image: none !important;
+      border-color: var(--mcb-side-border, var(--mcb-glass-border)) !important;
       backdrop-filter: var(--mcb-msg-backdrop, blur(16px) saturate(1.35)) !important;
       -webkit-backdrop-filter: var(--mcb-msg-backdrop, blur(16px) saturate(1.35)) !important;
+    }
+    html.mcb-bg-on.mcb-bg-scope-global.mcb-side-fg [data-mcb-bg-side="1"] {
+      color: var(--mcb-side-fg) !important;
+    }
+    html.mcb-bg-on.mcb-bg-scope-global.mcb-side-fg [data-mcb-bg-side="1"] :is(p, span, div, a, li, h1, h2, h3, h4, label, small, strong, svg):not(#mcb-root, #mcb-root *, [role="dialog"], [role="dialog"] *) {
+      color: inherit;
     }
     html.mcb-bg-on.mcb-bg-glass [data-mcb-bg-card="1"],
     html.mcb-msg-sync-composer [data-mcb-bg-card="1"] {
       background: var(--mcb-composer-bg, var(--mcb-glass-card)) !important;
       backdrop-filter: var(--mcb-msg-backdrop, blur(18px) saturate(1.4)) !important;
       -webkit-backdrop-filter: var(--mcb-msg-backdrop, blur(18px) saturate(1.4)) !important;
-      border-color: var(--mcb-composer-border, var(--mcb-glass-border)) !important;
+      border: 1px solid var(--mcb-composer-border, var(--mcb-glass-border)) !important;
       box-shadow: var(--mcb-composer-shadow, 0 8px 28px rgba(15,23,42,.10)) !important;
+    }
+    html.mcb-bg-on.mcb-comp-fg [data-mcb-bg-card="1"],
+    html.mcb-msg-sync-composer.mcb-comp-fg [data-mcb-bg-card="1"] {
+      color: var(--mcb-comp-fg) !important;
+    }
+    html.mcb-bg-on.mcb-comp-fg [data-mcb-bg-card="1"] :is(textarea, input, [contenteditable="true"]),
+    html.mcb-msg-sync-composer.mcb-comp-fg [data-mcb-bg-card="1"] :is(textarea, input, [contenteditable="true"]) {
+      color: var(--mcb-comp-fg) !important;
+      caret-color: var(--mcb-comp-fg) !important;
+    }
+    html.mcb-bg-on.mcb-comp-fg [data-mcb-bg-card="1"] :is(textarea, input)::placeholder,
+    html.mcb-msg-sync-composer.mcb-comp-fg [data-mcb-bg-card="1"] :is(textarea, input)::placeholder {
+      color: var(--mcb-comp-fg) !important;
+      opacity: 0.58;
     }
 
     /* 自定义消息框与毛玻璃材质（AI 回复框 / 用户提问气泡） */
@@ -1301,12 +1326,12 @@ export function bootLegacyRuntime(hooks = {}) {
     updateBgBounds(scrollEl, paneRect);
     clearBgMarkers();
 
-    // 1) 全局模式优先识别侧边栏（保留毛玻璃，不被透明清掉）
+    // 1) 全局模式优先识别侧边栏（含窄图标轨，保留毛玻璃与文字对比度，不被透明清掉）
     if (cfg.bgScope === 'global') {
       for (const side of $$('aside, nav')) {
         if (side.closest('#mcb-root, [role="dialog"]') || !isVisible(side)) continue;
         const r = side.getBoundingClientRect();
-        if (r.height >= 240 && r.width >= 120 && r.width <= 460) {
+        if (r.height >= 240 && r.width >= 48 && r.width <= 460) {
           side.dataset.mcbBgSide = '1';
         }
       }
@@ -1326,14 +1351,24 @@ export function bootLegacyRuntime(hooks = {}) {
           composerCard = cur; break;
         }
       }
-      if (composerCard) {
-        composerCard.dataset.mcbBgCard = '1';
-        for (let cur = composerCard.parentElement, d = 0; cur && cur !== document.body && cur !== document.documentElement && d < 12; cur = cur.parentElement, d++) {
-          if (cur.closest('#mcb-root, [role="dialog"]')) break;
-          const cr = cur.getBoundingClientRect();
-          if (cr.width >= paneRect.width - 80 || cur.hasAttribute('data-hatch-chat-column')) {
-            markClear(cur);
-          }
+    }
+    if (!composerCard) {
+      const footerHost = pane.el?.parentElement || scrollEl?.parentElement || document;
+      for (const footer of $$('footer', footerHost)) {
+        if (footer.closest('#mcb-root, [role="dialog"]') || !isVisible(footer)) continue;
+        const r = footer.getBoundingClientRect();
+        if (r.height > 0 && r.height <= 180 && r.left >= paneRect.left - 24 && r.right <= paneRect.right + 24 && r.bottom >= innerHeight - 80) {
+          composerCard = footer; break;
+        }
+      }
+    }
+    if (composerCard) {
+      composerCard.dataset.mcbBgCard = '1';
+      for (let cur = composerCard.parentElement, d = 0; cur && cur !== document.body && cur !== document.documentElement && d < 12; cur = cur.parentElement, d++) {
+        if (cur.closest('#mcb-root, [role="dialog"]')) break;
+        const cr = cur.getBoundingClientRect();
+        if (cr.width >= paneRect.width - 80 || cur.hasAttribute('data-hatch-chat-column')) {
+          markClear(cur);
         }
       }
     }
@@ -1692,21 +1727,29 @@ export function bootLegacyRuntime(hooks = {}) {
     const userDeco = buildSurfaceDecoration(cfg.msgBorder, cfg.msgShadow === 'none' ? 'none' : 'soft', userSurfaceDark);
     const userFg = userOn ? computeReadableFg(userFillRgb, userAlpha, ctx.bgRgb, ctx.pageDark) : '';
 
-    // 3) 底部输入框 / 顶部栏 / 侧边栏同步毛玻璃材质（无框模式下按实际画布明暗取基底，避免明暗错配）
-    const compAlpha = clamp((aiTransparent ? 0.72 : Math.max(aiAlpha + 0.14, 0.58)), 0.45, 0.94);
+    // 3) 底部输入框 / 顶部栏 / 侧边栏同步毛玻璃材质（无框模式下按实际画布明暗取基底，并保护跨明暗文字可读性）
+    const compAlpha = clamp((aiTransparent ? 0.78 : Math.max(aiAlpha + 0.14, 0.58)), 0.45, 0.94);
     const compBase = aiTransparent ? (ctx.bgDark ? [42, 42, 46] : [255, 255, 255]) : aiFillRgb;
+    const compDark = rgbLuminance(mixRgb(ctx.bgRgb, compBase, compAlpha)) < 0.45;
     const composerBg = rgbaStr(compBase, compAlpha);
-    const compDeco = buildSurfaceDecoration(cfg.msgBorder === 'none' ? 'subtle' : cfg.msgBorder, cfg.msgShadow === 'none' ? 'soft' : cfg.msgShadow, rgbLuminance(compBase) < 0.45);
-    const headerBg = rgbaStr(compBase, clamp(compAlpha - 0.18, 0.32, 0.78));
-    const sideBg = rgbaStr(compBase, clamp(compAlpha - 0.08, 0.42, 0.82));
+    const compDeco = buildSurfaceDecoration(cfg.msgBorder === 'none' ? 'subtle' : cfg.msgBorder, cfg.msgShadow === 'none' ? 'soft' : cfg.msgShadow, compDark);
+    const headerAlpha = clamp(compAlpha - 0.18, 0.32, 0.78);
+    const sideAlpha = clamp(compAlpha - 0.08, 0.42, 0.82);
+    const headerBg = rgbaStr(compBase, headerAlpha);
+    const sideBg = rgbaStr(compBase, sideAlpha);
+    const compFg = computeReadableFg(compBase, compAlpha, ctx.bgRgb, ctx.pageDark);
+    const sideFg = computeReadableFg(compBase, sideAlpha, ctx.bgRgb, ctx.pageDark);
+    const headerFg = computeReadableFg(compBase, headerAlpha, ctx.bgRgb, ctx.pageDark);
+    const sideBorder = compDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(15, 23, 42, 0.09)';
 
     return {
-      aiOn, userOn, aiTransparent,
+      aiOn, userOn, aiTransparent, aiSurfaceDark,
       syncComposer: !!cfg.msgSyncComposer && (aiOn || userOn),
       radiusPx, backdropVal,
       aiBg, aiBackdrop: aiTransparent ? 'none' : backdropVal, aiBorder: aiDeco.border, aiShadow: aiDeco.shadow, aiPad: aiTransparent ? '6px 2px' : '14px 18px', aiFg,
       userBg, userBackdrop: backdropVal, userBorder: userDeco.border, userShadow: userDeco.shadow, userFg,
       composerBg, composerBorder: compDeco.border, composerShadow: compDeco.shadow, headerBg, sideBg,
+      compFg, sideFg, headerFg, sideBorder,
     };
   }
 
@@ -1718,6 +1761,9 @@ export function bootLegacyRuntime(hooks = {}) {
     doc.classList.toggle('mcb-msg-user-on', t.userOn);
     doc.classList.toggle('mcb-msg-user-fg', t.userOn && !!t.userFg);
     doc.classList.toggle('mcb-msg-sync-composer', t.syncComposer);
+    doc.classList.toggle('mcb-comp-fg', (t.syncComposer || (cfg.bgMode !== 'off' && !!cfg.bgGlass)) && !!t.compFg);
+    doc.classList.toggle('mcb-side-fg', cfg.bgMode !== 'off' && cfg.bgScope === 'global' && !!t.sideFg);
+    doc.classList.toggle('mcb-header-fg', (t.syncComposer || (cfg.bgMode !== 'off' && !!cfg.bgGlass)) && !!t.headerFg);
 
     doc.style.setProperty('--mcb-msg-radius', `${t.radiusPx}px`);
     doc.style.setProperty('--mcb-msg-backdrop', t.backdropVal);
@@ -1739,6 +1785,10 @@ export function bootLegacyRuntime(hooks = {}) {
     doc.style.setProperty('--mcb-composer-shadow', t.composerShadow);
     doc.style.setProperty('--mcb-header-bg', t.headerBg);
     doc.style.setProperty('--mcb-side-bg', t.sideBg);
+    doc.style.setProperty('--mcb-side-border', t.sideBorder);
+    t.compFg ? doc.style.setProperty('--mcb-comp-fg', t.compFg) : doc.style.removeProperty('--mcb-comp-fg');
+    t.sideFg ? doc.style.setProperty('--mcb-side-fg', t.sideFg) : doc.style.removeProperty('--mcb-side-fg');
+    t.headerFg ? doc.style.setProperty('--mcb-header-fg', t.headerFg) : doc.style.removeProperty('--mcb-header-fg');
   }
 
   function isActionToolbarLike(el) {
@@ -2675,7 +2725,11 @@ export function bootLegacyRuntime(hooks = {}) {
     } catch { return null; }
   }
 
+  let syncingTheme = false;
   function syncTheme() {
+    if (syncingTheme) return;
+    syncingTheme = true;
+    try {
     const doc = document.documentElement;
     const attr = (doc.dataset.theme || document.body?.dataset?.theme || '').toLowerCase();
     let dark;
@@ -2699,6 +2753,18 @@ export function bootLegacyRuntime(hooks = {}) {
     }
     const prev = doc.classList.contains('mcb-dark');
     if (root.classList.contains('mcb-dark') !== dark) root.classList.toggle('mcb-dark', dark);
+    // 宿主切换明暗时若整段覆写 html.className，会顺带清掉 mcb-* 类，需要立即自愈补回。
+    const classesWiped = (cfg.bgMode !== 'off' && !doc.classList.contains('mcb-bg-on'))
+      || (cfg.bubbles && !doc.classList.contains('mcb-bubbles'))
+      || (cfg.polish && !doc.classList.contains('mcb-polish'))
+      || (cfg.phycat && !doc.classList.contains('mcb-phycat'));
+    if (classesWiped) {
+      doc.classList.toggle('mcb-dark', dark);
+      applyAppearance();
+      updateBgPreview?.();
+      updateMsgPreview?.();
+      return;
+    }
     if (prev !== dark) {
       // 页面主题观察器也监听 class，避免对相同状态反复写回。
       doc.classList.toggle('mcb-dark', dark);
@@ -2709,6 +2775,9 @@ export function bootLegacyRuntime(hooks = {}) {
       }
       applyMessageStyle();
       updateMsgPreview?.();
+    }
+    } finally {
+      syncingTheme = false;
     }
   }
 
@@ -2883,8 +2952,19 @@ export function bootLegacyRuntime(hooks = {}) {
         el.bgPreviewCard.textContent = '请粘贴图片链接或上传本地图';
       }
     }
-    el.bgPreviewCard.style.backgroundColor = (cfg.bgMode !== 'off' && cfg.bgGlass) ? 'var(--mcb-ai-bg, var(--mcb-glass-msg))' : 'transparent';
-    el.bgPreviewCard.style.backdropFilter = (cfg.bgMode !== 'off' && cfg.bgGlass) ? 'var(--mcb-msg-backdrop, blur(10px))' : 'none';
+    const t = resolveMessageStyleTokens();
+    const ctx = getEffectiveBgContext();
+    const previewGlass = cfg.bgMode !== 'off' && cfg.bgGlass && !t.aiTransparent;
+    el.bgPreviewCard.style.backgroundColor = previewGlass ? 'var(--mcb-ai-bg, var(--mcb-glass-msg))' : 'transparent';
+    el.bgPreviewCard.style.backdropFilter = previewGlass ? 'var(--mcb-msg-backdrop, blur(10px))' : 'none';
+    if (cfg.bgMode === 'off') {
+      el.bgPreviewCard.style.color = '';
+      el.bgPreviewCard.style.borderColor = '';
+    } else {
+      const cardDark = previewGlass ? t.aiSurfaceDark : ctx.bgDark;
+      el.bgPreviewCard.style.color = cardDark ? '#f3f4f6' : '#111827';
+      el.bgPreviewCard.style.borderColor = cardDark ? 'rgba(255, 255, 255, 0.2)' : 'rgba(15, 23, 42, 0.14)';
+    }
   }
 
   updateMsgPreview = () => {
