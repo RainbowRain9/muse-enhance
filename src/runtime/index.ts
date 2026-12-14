@@ -20,7 +20,7 @@ export interface RuntimeHooks {
 export interface RuntimeHandle {
   applyAppearance: () => void; applyTokens: () => void; settleTokens: () => void; refreshNow: () => void; cycleWidth: () => void; getChat: () => ChatSnapshot;
   getDiagnostics: () => Record<string, unknown>; getLocalBgUrl: () => string; getBgLoadError: () => string;
-  getSampledBgRgb: () => RgbTuple | null; getSampledBg: () => SampledBg | null; uploadLocalBg: (file: File) => Promise<{ ok: boolean; error?: string }>;
+  getSampledBgRgb: () => RgbTuple | null; uploadLocalBg: (file: File) => Promise<{ ok: boolean; error?: string }>;
   clearLocalBg: () => Promise<void>; dispose: () => void;
 }
 
@@ -474,7 +474,7 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
   return {
     applyAppearance, applyTokens, settleTokens, refreshNow, getChat, getDiagnostics,
     cycleWidth: () => { cfg.width = WIDTH_PRESETS.find((w) => w > cfg.width + 10) ?? WIDTH_PRESETS[0]; saveConfig(cfg); applyAppearance(); },
-    getLocalBgUrl: () => localBgUrl, getBgLoadError: () => bgLoadError, getSampledBgRgb: () => sampledBg?.mean ?? null, getSampledBg: () => sampledBg,
+    getLocalBgUrl: () => localBgUrl, getBgLoadError: () => bgLoadError, getSampledBgRgb: () => sampledBg?.mean ?? null,
     async uploadLocalBg(file) {
       if (!/^image\//i.test(file.type)) { bgLoadError = '请选择图片文件'; return { ok: false, error: bgLoadError }; }
       if (file.size > MAX_LOCAL_BG_BYTES) { bgLoadError = `图片超过 ${MAX_LOCAL_BG_BYTES / 1024 / 1024}MB 上限，请压缩后重试`; return { ok: false, error: bgLoadError }; }

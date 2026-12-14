@@ -15,9 +15,8 @@ import { prescreenRow } from '../src/runtime/dom-find';
 import type { MuseConfig } from '../src/types/config';
 import { mountSettings } from '../src/ui/settings';
 import { arb, forAll } from './pbt';
+import { rect } from './helpers';
 
-const rect = (el: Element, x: number, y: number, w: number, h: number) =>
-  Object.defineProperty(el, 'getBoundingClientRect', { configurable: true, value: () => new DOMRect(x, y, w, h) });
 const tick = async () => { await Promise.resolve(); await Promise.resolve(); };
 const frames = () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
 

@@ -20,14 +20,12 @@ import {
 import timelineCss from '../src/features/timeline/style.css?inline';
 import { TimelineView } from '../src/features/timeline/view';
 import type { ChatSnapshot, FeatureContext, MuseConfig } from '../src/types/config';
+import { rect } from './helpers';
 
 const srcQuestions = ['第一条', '第二条', '图片或附件'];
 const setViewport = (width: number, height = 844): void => {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
   Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
-};
-const rect = (el: Element, x: number, y: number, w: number, h: number): void => {
-  Object.defineProperty(el, 'getBoundingClientRect', { configurable: true, value: () => new DOMRect(x, y, w, h) });
 };
 const button = (selector: string): HTMLButtonElement => document.querySelector<HTMLButtonElement>(selector)!;
 const q = <T extends Element = HTMLElement>(selector: string): T => document.querySelector<T>(selector)!;

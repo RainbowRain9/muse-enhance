@@ -12,10 +12,9 @@ import { loadCustomThemes } from '../src/config/theme-bundles';
 import { bootRuntime, type RuntimeHandle } from '../src/runtime';
 import type { MuseConfig } from '../src/types/config';
 import { arb, forAll } from './pbt';
+import { rect } from './helpers';
 
 let rt: RuntimeHandle | undefined;
-const rect = (el: Element, x: number, y: number, w: number, h: number) =>
-  Object.defineProperty(el, 'getBoundingClientRect', { configurable: true, value: () => new DOMRect(x, y, w, h) });
 
 beforeEach(() => {
   localStorage.clear();

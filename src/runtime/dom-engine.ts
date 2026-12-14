@@ -138,9 +138,7 @@ export class DomEngine {
     this.updateBgBounds(scrollEl, pr);
 
     const n = bgSets();
-    const addClear = (el: Element | null) => {
-      if (el && el !== document.body && el !== document.documentElement && el.id !== 'mcb-bg-layer' && !n.card.has(el) && !n.side.has(el) && !n.header.has(el) && !el.closest(`${OWN},${MODAL}`)) n.clear.add(el);
-    };
+    const addClear = (el: Element | null) => this.addClear(n, el);
 
     if (cfg.bgScope === 'global') {
       for (const s of document.querySelectorAll('aside,nav,[data-hatch-status-panel-surface]')) {
@@ -197,8 +195,11 @@ export class DomEngine {
     this.syncBg(n);
   }
 
-    private raycastBg(n: ReturnType<typeof bgSets>, cfg: MuseConfig, pr: PaneRect): void {
-    const addClear = (el: Element | null) => { if (el && el !== document.body && el !== document.documentElement && el.id !== 'mcb-bg-layer' && !n.card.has(el) && !n.side.has(el) && !n.header.has(el) && !el.closest(`${OWN},${MODAL}`)) n.clear.add(el); };
+  private addClear(n: ReturnType<typeof bgSets>, el: Element | null): void {
+    if (el && el !== document.body && el !== document.documentElement && el.id !== 'mcb-bg-layer' && !n.card.has(el) && !n.side.has(el) && !n.header.has(el) && !el.closest(`${OWN},${MODAL}`)) n.clear.add(el);
+  }
+  private raycastBg(n: ReturnType<typeof bgSets>, cfg: MuseConfig, pr: PaneRect): void {
+    const addClear = (el: Element | null) => this.addClear(n, el);
     const sr = cfg.bgScope === 'global' ? { left: 0, top: 0, width: innerWidth, height: innerHeight } : pr;
     if (typeof document.elementsFromPoint === 'function' && sr.width >= 120 && sr.height >= 120) {
       const seen = new Set<Element>();

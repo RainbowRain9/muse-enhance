@@ -1,6 +1,4 @@
-import { bounds, OWN } from './dom';
-
-const DIALOG = '[role="dialog"],[aria-modal="true"],dialog[open]';
+import { bounds, DIALOG, OWN } from './dom';
 const SHELL = 'main,#__next,#root,#app,[data-hatch-full-page-shell]';
 const PORTAL = '[data-radix-portal],[data-floating-ui-portal],[data-portal],[id*="portal" i]';
 const safe = <T>(fn: () => T, fallback: T): T => { try { return fn(); } catch { return fallback; } };
