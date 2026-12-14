@@ -16,7 +16,7 @@ const watchKeys: (keyof MuseConfig)[] = [...optKeys, 'phycatTheme', 'msgAiColor'
 let config: MuseConfig = DEFAULTS, theme: CodeThemeState = codeThemeState(DEFAULTS), style: HTMLStyleElement | undefined, obs: MutationObserver | undefined, ro: ResizeObserver | undefined, frame = 0, rescan = false;
 
 function flush(): void {
-  frame = 0;
+  if (frame) { cancelAnimationFrame(frame); frame = 0; }
   if (rescan) { rescan = false; for (const p of blocks.keys()) dirty.add(p); document.querySelectorAll<HTMLPreElement>(MESSAGE_PRE).forEach((p) => dirty.add(p)); }
   for (const pre of dirty) {
     let b = blocks.get(pre);
@@ -62,7 +62,8 @@ function apply(ctx: FeatureContext): void {
     obs.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'data-language', 'data-lang', 'language', 'aria-label', 'title', 'download', 'data-mcb-md'] });
     if (typeof ResizeObserver !== 'undefined') ro = new ResizeObserver((es) => { for (const { target } of es) if (target instanceof HTMLPreElement && target.dataset.mcbWrap === 'true') blocks.get(target)?.updateGutter(); });
   }
-  rescan = true; schedule();
+  rescan = true;
+  if (document.body) flush(); else schedule();
 }
 
 function dispose(): void {

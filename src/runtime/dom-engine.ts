@@ -1,4 +1,4 @@
-import { EDITOR, OWN, ROW, bounds, loadingRows, setVars, syncAttrSet } from '../core/dom';
+import { EDITOR, OWN, ROW, bounds, loadingRows, setVars, syncAttrSet, syncScrollAnchor as syncAnchorAttr } from '../core/dom';
 import { NARROW_MAX_WIDTH } from '../config/defaults';
 import { saveRuntimeHints } from '../core/storage';
 import { clamp } from '../core/utils';
@@ -128,7 +128,7 @@ export class DomEngine {
   private readonly bg = bgSets();
   private readonly loadingSet = new Set<Element>(); private readonly scrollBtnSet = new Set<Element>();
   private readonly scrimSet = new Set<Element>(); private readonly unveilSet = new Set<Element>();
-  private observedScroll: HTMLElement | null = null;
+  private observedScroll: HTMLElement | null = null; private anchorEl: HTMLElement | null = null;
   private readonly scrollRO: ResizeObserver | null;
 
   constructor(private readonly getCfg: () => MuseConfig) {
@@ -136,6 +136,7 @@ export class DomEngine {
   }
 
   private lastBgLeft = -1; private lastBgWidth = -1;
+  syncScrollAnchor = (scrollEl: HTMLElement | null, down = false): void => { this.anchorEl = syncAnchorAttr(scrollEl, this.anchorEl, down); };
 
   updateBgBounds(scrollEl: HTMLElement | null, knownRect?: PaneRect): void {
     const doc = document.documentElement;
@@ -153,16 +154,15 @@ export class DomEngine {
     const w = scrollEl.clientWidth || Math.floor(bounds(scrollEl).width);
     if (w > 0) document.documentElement.style.setProperty('--mcb-available', innerWidth <= NARROW_MAX_WIDTH ? `max(0px, ${w}px)` : `max(0px, calc(${w}px - var(--mcb-timeline-reserve, 36px)))`);
     this.updateBgBounds(scrollEl);
+    this.syncScrollAnchor(scrollEl);
   }
 
   discoverAndWiden(): HTMLElement | null {
     const scrollEl = findScrollContainer();
-    if (scrollEl) {
+    if (!scrollEl) this.syncScrollAnchor(null);
+    else {
       this.updateAvailableWidth(scrollEl);
-      if (this.scrollRO && this.observedScroll !== scrollEl) {
-        if (this.observedScroll) this.scrollRO.unobserve(this.observedScroll);
-        this.observedScroll = scrollEl; this.scrollRO.observe(scrollEl);
-      }
+      if (this.scrollRO && this.observedScroll !== scrollEl) { if (this.observedScroll) this.scrollRO.unobserve(this.observedScroll); this.observedScroll = scrollEl; this.scrollRO.observe(scrollEl); }
     }
     const cols = document.querySelectorAll<HTMLElement>('[data-hatch-chat-column]');
     if (cols.length) {
@@ -331,12 +331,12 @@ export class DomEngine {
         }
         if (top) box.add(top);
       }
+      const marks = [...box].map((c) => { const st = getComputedStyle(c); return { c, hover: st.display === 'none' || st.opacity === '0' && st.pointerEvents === 'none', flex: !!c.parentElement && /flex/.test(getComputedStyle(c.parentElement).display) }; });
       if (box.size) row.dataset.mcbActionDone = '1';
-      for (const c of box) {
-        const style = getComputedStyle(c);
-        if (style.display === 'none' || style.opacity === '0' && style.pointerEvents === 'none') c.dataset.mcbActionsMode = 'hover';
+      for (const { c, hover, flex } of marks) {
+        if (hover) c.dataset.mcbActionsMode = 'hover';
         c.dataset.mcbActions = 'true';
-        if (c.parentElement && /flex/.test(getComputedStyle(c.parentElement).display)) c.parentElement.dataset.mcbActionsParent = 'true';
+        if (flex && c.parentElement) c.parentElement.dataset.mcbActionsParent = 'true';
       }
     }
   }
@@ -376,20 +376,21 @@ export class DomEngine {
       const tSet = new Set<Element>(targets);
       for (const el of [row, ...row.querySelectorAll(SURF_MARKERS)]) if (!tSet.has(el)) rmAttrs(el, SURF_ATTRS);
       for (const t of targets) {
-        t.removeAttribute('data-mcb-msg-inner-clear');
+        if (t.hasAttribute('data-mcb-msg-inner-clear')) t.removeAttribute('data-mcb-msg-inner-clear');
         for (const el of t.querySelectorAll('[data-mcb-msg-inner-clear]')) el.removeAttribute('data-mcb-msg-inner-clear');
-        if (t !== row) t.dataset.mcbNativeBubble = role;
-        t.dataset.mcbMsgSurface = role;
         const cs = csOf(t);
-        if (px(cs.paddingLeft) < 4 && px(cs.paddingTop) < 4 && !t.matches(MEDIA_WRAP) && !t.querySelector('img,video,canvas')) t.dataset.mcbMsgPad = '1'; else t.removeAttribute('data-mcb-msg-pad');
+        const tight = px(cs.paddingLeft) < 4 && px(cs.paddingTop) < 4 && !t.matches(MEDIA_WRAP) && !t.querySelector('img,video,canvas');
+        if (t !== row) t.dataset.mcbNativeBubble = role; t.dataset.mcbMsgSurface = role;
+        if (tight) t.dataset.mcbMsgPad = '1'; else t.removeAttribute('data-mcb-msg-pad');
         if (role !== 'assistant') continue;
-        const tr = bounds(t);
+        const tr = bounds(t), clears: HTMLElement[] = [];
         if (tr.width < 120 || tr.height < 36) continue;
         for (const ch of t.children) {
           if (ch.matches('pre,code,table,blockquote,button,[role="toolbar"],[data-mcb-actions]')) continue;
           const r = bounds(ch), ccs = csOf(ch);
-          if (r.width >= tr.width * 0.9 && r.height >= tr.height * 0.85 && px(ccs.borderTopWidth) === 0 && hasPaintedBgFromStyle(ccs)) (ch as HTMLElement).dataset.mcbMsgInnerClear = '1';
+          if (r.width >= tr.width * 0.9 && r.height >= tr.height * 0.85 && px(ccs.borderTopWidth) === 0 && hasPaintedBgFromStyle(ccs)) clears.push(ch as HTMLElement);
         }
+        for (const ch of clears) ch.dataset.mcbMsgInnerClear = '1';
       }
     };
     for (const cand of targetRows ?? document.querySelectorAll<HTMLElement>('[data-message-role]')) markRow(cand);
@@ -494,5 +495,5 @@ export class DomEngine {
     }
     return { scroll, via: 'none', questions: [] };
   }
-  dispose(): void { this.scrollRO?.disconnect(); this.observedScroll = null; }
+  dispose(): void { this.scrollRO?.disconnect(); this.observedScroll = null; this.anchorEl?.removeAttribute('data-mcb-no-anchor'); this.anchorEl = null; }
 }

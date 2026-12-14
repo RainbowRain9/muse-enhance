@@ -37,3 +37,95 @@ export function loadingRows(kids: HTMLCollection) {
   }
   return edge;
 }
+
+export const scrollLimit = (scroll: HTMLElement): number => Math.max(0, scroll.scrollHeight - scroll.clientHeight);
+
+export function isReversedScroll(scroll: HTMLElement): boolean {
+  if (scroll.scrollTop < 0) return true;
+  const { flexDirection } = getComputedStyle(scroll);
+  return flexDirection === 'column-reverse' || flexDirection === 'row-reverse';
+}
+
+export const isAtBottom = (scrollTop: number, max: number, reversed: boolean): boolean =>
+  max > 0 && (reversed ? scrollTop >= -2 : scrollTop >= max - 2);
+
+export interface ScrollAnchorMetrics {
+  scrollTop: number;
+  scrollHeight: number;
+  clientHeight: number;
+  reversed: boolean;
+  scrollingDown: boolean;
+}
+
+/** Suppress browser scroll anchoring near the visual top or during downward scroll so column-reverse chats don't snap back up. */
+export function shouldSuppressScrollAnchor({ scrollTop, scrollHeight, clientHeight, reversed, scrollingDown }: ScrollAnchorMetrics): boolean {
+  const max = Math.max(0, scrollHeight - clientHeight);
+  if (max <= 0 || isAtBottom(scrollTop, max, reversed)) return false;
+  if (scrollingDown) return true;
+  const topEdge = reversed ? -max : 0;
+  return scrollTop - topEdge <= Math.max(240, Math.round(clientHeight * 0.6));
+}
+
+export function syncScrollAnchor(scrollEl: HTMLElement | null, prev: HTMLElement | null, scrollingDown = false): HTMLElement | null {
+  if (prev && prev !== scrollEl) prev.removeAttribute('data-mcb-no-anchor');
+  if (!scrollEl || !scrollEl.isConnected) return null;
+  const suppress = shouldSuppressScrollAnchor({
+    scrollTop: scrollEl.scrollTop, scrollHeight: scrollEl.scrollHeight, clientHeight: scrollEl.clientHeight,
+    reversed: isReversedScroll(scrollEl), scrollingDown,
+  });
+  if (suppress) {
+    if (scrollEl.getAttribute('data-mcb-no-anchor') !== '1') scrollEl.setAttribute('data-mcb-no-anchor', '1');
+    return scrollEl;
+  }
+  if (scrollEl.hasAttribute('data-mcb-no-anchor')) scrollEl.removeAttribute('data-mcb-no-anchor');
+  return null;
+}
+
+export function watchScrollAnchor(
+  getScroll: () => HTMLElement | null,
+  onSync: (sc: HTMLElement | null, down: boolean) => void,
+  signal: AbortSignal,
+) {
+  let downUntil = 0, timer: ReturnType<typeof setTimeout> | undefined, lastEl: HTMLElement | null = null, lastTop = 0, touchY: number | null = null;
+  const apply = (sc: HTMLElement | null, down: boolean) => {
+    if (down) {
+      downUntil = Date.now() + 600;
+      clearTimeout(timer);
+      timer = setTimeout(() => { if (!signal.aborted) onSync(getScroll(), Date.now() < downUntil); }, 620);
+    }
+    onSync(sc, down || Date.now() < downUntil);
+  };
+  const cancelDown = (sc: HTMLElement | null) => { downUntil = 0; clearTimeout(timer); onSync(sc, false); };
+  const reset = () => { downUntil = 0; lastEl = null; touchY = null; clearTimeout(timer); };
+  signal.addEventListener('abort', reset, { once: true });
+  document.addEventListener('wheel', (e) => {
+    const sc = getScroll();
+    if (!sc || !(e.target instanceof Node) || !sc.contains(e.target)) return;
+    if (e.deltaY > 0) apply(sc, true);
+    else if (e.deltaY < 0) cancelDown(sc);
+  }, { capture: true, passive: true, signal });
+  document.addEventListener('touchstart', (e) => { touchY = e.touches[0]?.clientY ?? null; }, { capture: true, passive: true, signal });
+  document.addEventListener('touchmove', (e) => {
+    const y = e.touches[0]?.clientY;
+    if (y == null) return;
+    const delta = touchY != null ? touchY - y : 0;
+    touchY = y;
+    const sc = getScroll();
+    if (!sc || !(e.target instanceof Node) || !sc.contains(e.target)) return;
+    if (delta > 2) apply(sc, true);
+    else if (delta < -2) cancelDown(sc);
+  }, { capture: true, passive: true, signal });
+  document.addEventListener('keydown', (e) => {
+    if (e.target instanceof Element && e.target.closest(`${EDITOR},input,select,${OWN}`)) return;
+    if (/^(?:ArrowDown|PageDown|End| )$/.test(e.key)) apply(getScroll(), true);
+    else if (/^(?:ArrowUp|PageUp|Home)$/.test(e.key)) cancelDown(getScroll());
+  }, { capture: true, passive: true, signal });
+  return {
+    onScroll: (sc: HTMLElement | null) => {
+      const down = !!sc && lastEl === sc && sc.scrollTop > lastTop + 0.5;
+      if (sc) { lastEl = sc; lastTop = sc.scrollTop; }
+      apply(sc, down);
+    },
+    reset,
+  };
+}

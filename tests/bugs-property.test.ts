@@ -4,7 +4,7 @@
  * Covers commits: 4d9a845 (v0.11.1), 6b4112a (v0.13.4), 24c4009/fc0dade (v0.13.5),
  * 116d47a / 64b64a7 / 76d8a77 / 1853ac9 / 6f473e7 (v0.14.0), and zero-latency conversation switching.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ALL_CONFIG_KEYS, DEFAULTS, normalizeEntryMode, sanitizeConfigPatch, TIMELINE_RANGES } from '../src/config/defaults';
 import { CALLOUT_ALIAS, CALLOUT_META } from '../src/config/presets';
 import {
@@ -22,6 +22,7 @@ import {
   type MaterialId,
   type ThemeTone,
 } from '../src/config/theme-bundles';
+import { shouldSuppressScrollAnchor } from '../src/core/dom';
 import { findBlockingOverlay, isBlockingOverlayOpen } from '../src/core/overlay';
 import { saveConfig } from '../src/core/storage';
 import { hexToRgb, mixRgb, wcagContrast } from '../src/core/utils';
@@ -1568,7 +1569,10 @@ describe('Historical Bugs -> Property-Based Tests', () => {
     expect(document.documentElement.classList.contains('mcb-msg-user-on')).toBe(true);
     expect(runtimeCss).toContain('html.mcb-bubbles.mcb-msg-user-on [data-message-role="user"] .hatch-chat-groupable-bubble');
     // Inner user surfaces must never re-apply 80% inside an already-80% [data-message-role="user"] row (causes 64% shrinkage + misalignment).
+    expect(runtimeCss).toContain('html.mcb-bubbles [data-message-role="user"] { width: 100%; align-self: flex-end; max-width: min(80%, 900px); }');
+    expect(runtimeCss).toContain('html.mcb-bubbles [data-message-role="assistant"] { width: 100%; align-self: flex-start; max-width: min(96%, 1080px); }');
     expect(runtimeCss).toContain('html.mcb-bubbles :is([data-mcb-msg-surface]:not([data-message-role]), [data-message-role="user"] .hatch-chat-groupable-bubble) { max-width: 100% !important; }');
+    expect(runtimeCss).toContain('html.mcb-bubbles :is([data-message-role="user"], [data-message-role="assistant"]) :not([data-mcb-msg-surface], .hatch-chat-groupable-bubble):has([data-mcb-msg-surface], .hatch-chat-groupable-bubble) { width: 100%; max-width: 100% !important; }');
     expect(runtimeCss).toContain('margin-inline-start: auto !important; align-self: flex-end !important;');
     expect(runtimeCss).not.toMatch(/\[data-mcb-msg-surface="user"\][^{]*\{[^}]*max-width:\s*min\(80%,\s*900px\)/);
 
@@ -1754,5 +1758,80 @@ describe('Historical Bugs -> Property-Based Tests', () => {
       },
       { runs: 6, seed: 29 },
     );
+  });
+
+  it('[scroll-anchor] suppresses browser scroll anchoring at visual top and during downward scroll in normal & column-reverse chats', () => {
+    forAll(
+      arb.record({
+        clientHeight: arb.int(320, 1200),
+        extraHeight: arb.constantFrom(0, 120, 600, 4300, 10000),
+        frac: arb.float(0, 1),
+        reversed: arb.bool(),
+        scrollingDown: arb.bool(),
+      }),
+      ({ clientHeight, extraHeight, frac, reversed, scrollingDown }) => {
+        const scrollHeight = clientHeight + extraHeight;
+        const scrollTop = reversed ? -Math.round(frac * extraHeight) : Math.round(frac * extraHeight);
+        const got = shouldSuppressScrollAnchor({ scrollTop, scrollHeight, clientHeight, reversed, scrollingDown });
+        const atBottom = isAtBottom(scrollTop, extraHeight, reversed);
+        const topEdge = reversed ? -extraHeight : 0;
+        const nearTop = scrollTop - topEdge <= Math.max(240, Math.round(clientHeight * 0.6));
+        if (extraHeight === 0 || atBottom) {
+          expect(got).toBe(false);
+        } else if (scrollingDown || nearTop) {
+          expect(got).toBe(true);
+        } else {
+          expect(got).toBe(false);
+        }
+      },
+      { runs: 250, seed: 2028 },
+    );
+
+    // Explicit regression: column-reverse #hatch-chat-scroll starting at top (-max) keeps overflow-anchor suppressed while scrolling down.
+    vi.useFakeTimers();
+    try {
+      activeRuntime?.dispose();
+      document.body.innerHTML = '';
+      const scroll = document.createElement('div');
+      scroll.id = 'hatch-chat-scroll';
+      scroll.setAttribute('role', 'log');
+      scroll.style.flexDirection = 'column-reverse';
+      scroll.innerHTML = '<div data-message-item="1" data-message-role="user"><p>Top message</p></div>';
+      document.body.append(scroll);
+      let curTop = -4300;
+      Object.defineProperty(scroll, 'clientHeight', { configurable: true, value: 700 });
+      Object.defineProperty(scroll, 'scrollHeight', { configurable: true, value: 5000 });
+      Object.defineProperty(scroll, 'scrollTop', {
+        configurable: true,
+        get: () => curTop,
+        set: (v: number) => { curTop = v; },
+      });
+
+      activeRuntime = bootRuntime({ config: { ...DEFAULTS } });
+      activeRuntime.refreshNow();
+      expect(runtimeCss).toContain('[data-mcb-no-anchor="1"] { overflow-anchor: none !important; }');
+      expect(scroll.dataset.mcbNoAnchor).toBe('1');
+
+      // User scrolls downward past the initial top threshold; anchor suppression stays active during scroll.
+      scroll.dispatchEvent(new WheelEvent('wheel', { deltaY: 120, bubbles: true }));
+      curTop = -3500;
+      scroll.dispatchEvent(new Event('scroll', { bubbles: true }));
+      expect(scroll.dataset.mcbNoAnchor).toBe('1');
+
+      // Once user stops scrolling mid-chat, normal scroll anchoring resumes for bottom streaming.
+      vi.advanceTimersByTime(650);
+      expect(scroll.hasAttribute('data-mcb-no-anchor')).toBe(false);
+
+      // Scrolling back up to the top re-arms top anchor suppression.
+      curTop = -4300;
+      scroll.dispatchEvent(new Event('scroll', { bubbles: true }));
+      expect(scroll.dataset.mcbNoAnchor).toBe('1');
+
+      activeRuntime.dispose();
+      activeRuntime = undefined;
+      expect(scroll.hasAttribute('data-mcb-no-anchor')).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

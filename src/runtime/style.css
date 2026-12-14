@@ -45,6 +45,7 @@ html.mcb-bg-on body { isolation: isolate !important; }
 html.mcb-bg-on [data-mcb-composer-dock="1"]::before, html.mcb-bg-on [data-mcb-composer-dock="1"]::after { box-shadow: none !important; }
 [data-mcb-chat-scrim="1"] { background-color: #0000 !important; background-image: none !important; backdrop-filter: none !important; box-shadow: none !important; border-color: #0000 !important; }
 [data-mcb-chat-unveil="1"] { opacity: 1 !important; }
+[data-mcb-no-anchor="1"] { overflow-anchor: none !important; }
 
 html.mcb-bg-on :is(
   [data-mcb-composer-dock="1"], [data-hatch-chat-scroll-affordance="true"],
@@ -206,13 +207,14 @@ html.mcb-phycat-callout blockquote.mcb-callout[data-mcb-collapsed="1"] > :not(.m
 /* Dual-side chat bubbles & hover action bars */
 .mcb-flash { outline: 2px solid var(--mcb-accent) !important; outline-offset: 4px; border-radius: 12px; }
 html.mcb-bubbles [data-message-item] { box-sizing: border-box; overflow-wrap: anywhere; margin-block: 4px; }
-html.mcb-bubbles [data-message-role="user"] { align-self: flex-end; max-width: min(80%, 900px); }
-html.mcb-bubbles [data-message-role="assistant"] { align-self: flex-start; max-width: min(96%, 1080px); }
+html.mcb-bubbles [data-message-role="user"] { width: 100%; align-self: flex-end; max-width: min(80%, 900px); }
+html.mcb-bubbles [data-message-role="assistant"] { width: 100%; align-self: flex-start; max-width: min(96%, 1080px); }
 html.mcb-bubbles [data-message-grouped-with-previous] { margin-top: 1px; }
 html.mcb-bubbles [data-message-grouped-with-next] { margin-bottom: 1px; }
 html.mcb-bubbles :is([data-mcb-msg-surface], [data-message-role="user"] .hatch-chat-groupable-bubble):not([data-hatch-thread-media],[data-hatch-video-wrapper],[style*="aspect-ratio"]) { width: fit-content !important; }
 html.mcb-bubbles :is([data-mcb-msg-surface]:not([data-message-role]), [data-message-role="user"] .hatch-chat-groupable-bubble) { max-width: 100% !important; }
-html.mcb-bubbles [data-message-role="user"] :is([data-mcb-msg-surface], .hatch-chat-groupable-bubble, :has([data-mcb-msg-surface], .hatch-chat-groupable-bubble)) { margin-inline-start: auto !important; align-self: flex-end !important; }
+html.mcb-bubbles :is([data-message-role="user"], [data-message-role="assistant"]) :not([data-mcb-msg-surface], .hatch-chat-groupable-bubble):has([data-mcb-msg-surface], .hatch-chat-groupable-bubble) { width: 100%; max-width: 100% !important; }
+html.mcb-bubbles [data-message-role="user"] :is([data-mcb-msg-surface], .hatch-chat-groupable-bubble) { margin-inline-start: auto !important; align-self: flex-end !important; }
 html.mcb-bubbles :is([data-mcb-actions],[data-message-item] [data-slot*="action" i],[data-message-item] [role="toolbar"]):not([data-mcb-code-toolbar],[data-mcb-code-toolbar] *) { position: static !important; transform: none !important; order: 999 !important; flex: 0 0 100% !important; display: flex !important; gap: 2px; margin-top: 6px !important; justify-content: flex-start; }
 html.mcb-bubbles [data-message-role="user"] :is([data-mcb-actions],[data-slot*="action" i],[role="toolbar"]):not([data-mcb-code-toolbar],[data-mcb-code-toolbar] *) { justify-content: flex-end; }
 html.mcb-bubbles [data-mcb-actions-parent]:not([data-mcb-code-toolbar],[data-mcb-code-toolbar] *) { flex-wrap: wrap !important; }

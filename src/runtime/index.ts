@@ -1,4 +1,4 @@
-import { mountStyle, OWN, ROW, setVars, watchViewport } from '../core/dom';
+import { mountStyle, OWN, ROW, setVars, watchScrollAnchor, watchViewport } from '../core/dom';
 import { version as APP_VERSION } from '../../package.json';
 import { WIDTH_PRESETS } from '../config/defaults';
 import { FONT_PRESETS, MONO_PRESETS } from '../config/presets';
@@ -6,7 +6,7 @@ import { deleteLocalBgRecord, loadConfig, loadLocalBgRecord, loadRuntimeHints, s
 import { clamp, colorLuminance, formatBytes, type RgbTuple } from '../core/utils';
 import type { ChatSnapshot, MuseConfig } from '../types/config';
 import { applyCustomCss, CUSTOM_CSS_STYLE_ID, isSafeMode, removeCustomCss } from './custom-css';
-import { DomEngine, chatScope, findChatPane, findComposer, findMessageLog } from './dom-engine';
+import { DomEngine, chatScope, findChatPane, findComposer, findMessageLog, findScrollContainer } from './dom-engine';
 import { applyPhycatThemeVars, enhancePhycat } from './phycat';
 import runtimeCss from './style.css?inline';
 import { getActiveOverlay, resolveBgView, resolveBodyFont, resolveMessageStyleTokens, resolveMonoFont, resolveScrimColor } from './tokens';
@@ -304,7 +304,7 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
     });
   };
   const onRoute = () => {
-    lastHref = location.href; stopActions(); pendingRows.clear(); safe('mount', ensureMounted);
+    lastHref = location.href; anchorGuard.reset(); stopActions(); pendingRows.clear(); safe('mount', ensureMounted);
     const routeRows = [...document.querySelectorAll<HTMLElement>(ROW)].filter(needsSurface);
     runPass({ widen: true, bg: 'fast', rows: routeRows.length ? routeRows : undefined });
     queuePending(routeRows);
@@ -370,12 +370,15 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
   connect(window);
   try { const uw = (globalThis as { unsafeWindow?: Window }).unsafeWindow; if (uw && uw !== window) connect(uw); } catch {}
 
+  const anchorGuard = watchScrollAnchor(findScrollContainer, (sc, down) => engine.syncScrollAnchor(sc, down), signal);
   for (const ev of [ROUTE_EVENT, 'popstate', 'hashchange', 'urlchange']) window.addEventListener(ev, onRoute, { signal });
   window.addEventListener('resize', () => { syncViewport(); pFull = true; schedule(); }, { signal, passive: true });
   document.addEventListener('scroll', (e) => {
-    const sc = chatScope();
-    const t = e.target;
-    if (t === document || t === window || (sc && t instanceof Element && (sc.contains(t) || t.contains(sc)))) schedule();
+    const sc = findScrollContainer() || chatScope(), t = e.target;
+    if (t === document || t === window || (sc && t instanceof Element && (sc.contains(t) || t.contains(sc)))) {
+      if (t === sc || t === document || t === window) anchorGuard.onScroll(sc);
+      schedule();
+    }
   }, { capture: true, passive: true, signal });
   let lastHover = 0;
   document.addEventListener('mouseover', (e) => {
