@@ -50,7 +50,8 @@ export function exportPhycatJson(palette: PhycatPalettePatch | Slots, mode: Phyc
   }
   return out;
 }
-export function sanitizeCustomPhycatPalettes(raw: unknown): CustomPhycatPalette[] {
+export const MAX_PHY_PALETTES = 20;
+export function sanitizeCustomPhycatPalettes(raw: unknown, limit = MAX_PHY_PALETTES): CustomPhycatPalette[] {
   const out: CustomPhycatPalette[] = [];
   if (Array.isArray(raw)) for (const r of raw) {
     if (typeof r?.id !== 'string' || !THEME_ID_RE.test(r.id) || out.some(p => p.id === r.id) || typeof r.label !== 'string') continue;
@@ -64,7 +65,7 @@ export function sanitizeCustomPhycatPalettes(raw: unknown): CustomPhycatPalette[
       if (getPhycatTheme(r.fallbackThemeId).id === r.fallbackThemeId) rec.fallbackThemeId = r.fallbackThemeId;
       out.push(rec);
     }
-    if (out.length === 20) break;
+    if (out.length === limit) break;
   }
   return out;
 }

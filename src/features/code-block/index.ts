@@ -1,9 +1,9 @@
 import { mountStyle, OWN } from '../../core/dom';
 import { CODE_BLOCK_DEFAULTS, DEFAULTS } from '../../config/defaults';
-import type { CodeBlockConfig, FeatureContext, FeaturePlugin, MuseConfig } from '../../types/config';
+import type { FeatureContext, FeaturePlugin, MuseConfig } from '../../types/config';
 import { CodeBlock } from './block';
 import { ACTION } from './native-toolbar';
-import { codeThemeState, type CodeThemeState } from './theme';
+import { applyShikiTokens, codeThemeState } from './theme';
 import { codeCss as css } from '../../styles';
 
 const MESSAGE = '[data-message-item],[data-message-role],[role="log"],[data-mcb-md="1"]', MESSAGE_PRE = `:is(${MESSAGE}) pre`;
@@ -11,9 +11,15 @@ const EXCL = `${OWN},[data-mcb-gen],[data-message-accessibility-surrogate],[cont
 const eligible = (pre: HTMLPreElement) => pre.isConnected && pre.matches(MESSAGE_PRE) && !pre.closest(EXCL) && !pre.parentElement?.closest('pre') && !pre.querySelector('textarea,[contenteditable="true"]');
 
 const blocks = new Map<HTMLPreElement, CodeBlock>(), dirty = new Set<HTMLPreElement>();
-const optKeys = Object.keys(CODE_BLOCK_DEFAULTS) as (keyof CodeBlockConfig)[];
-const watchKeys: (keyof MuseConfig)[] = [...optKeys, 'phycat', 'phycatTheme', 'phycatCustomId'];
-let config: MuseConfig = DEFAULTS, theme: CodeThemeState = codeThemeState(DEFAULTS), style: HTMLStyleElement | undefined, obs: MutationObserver | undefined, ro: ResizeObserver | undefined, frame = 0, rescan = false;
+const watchKeys = [...Object.keys(CODE_BLOCK_DEFAULTS), 'phycat', 'phycatTheme', 'phycatCustomId'] as (keyof MuseConfig)[];
+let config: MuseConfig = DEFAULTS, theme = codeThemeState(DEFAULTS), dark = false;
+let style: HTMLStyleElement | undefined, obs: MutationObserver | undefined, ro: ResizeObserver | undefined, frame = 0, rescan = false;
+
+function syncTone(next: boolean) {
+  if (!theme.linked || next === dark) return;
+  dark = next;
+  for (const pre of blocks.keys()) applyShikiTokens(pre, theme.id, true);
+}
 
 function flush(): void {
   if (frame) { cancelAnimationFrame(frame); frame = 0; }
@@ -30,6 +36,8 @@ const schedule = () => { if (!frame) frame = requestAnimationFrame(flush); };
 const refreshMsg = (el: Element) => el.closest(MESSAGE)?.querySelectorAll<HTMLPreElement>('pre').forEach((p) => dirty.add(p));
 
 function changed(rs: MutationRecord[]): void {
+  // A pure page tone change need not trigger onAppearance. Check once per batch before any rescan exits early.
+  syncTone(document.documentElement.classList.contains('mcb-dark'));
   for (const r of rs) {
     const el = r.target instanceof Element ? r.target : r.target.parentElement;
     if (!el || el.closest(EXCL)) continue;
@@ -55,7 +63,7 @@ function changed(rs: MutationRecord[]): void {
 function apply(ctx: FeatureContext): void {
   config = ctx.getConfig();
   if (!config.codeBlocks) { dispose(); return; }
-  theme = codeThemeState(config);
+  theme = codeThemeState(config); dark = ctx.isDark();
   if (!style?.isConnected) style = mountStyle('mcb-code-style', css);
   if (!obs) {
     obs = new MutationObserver(changed);
@@ -74,6 +82,10 @@ function dispose(): void {
 
 export const codeBlockPlugin: FeaturePlugin = {
   id: 'code-block', name: '代码块美化', init: apply, onRefresh: apply,
-  onAppearance(ctx) { const next = ctx.getConfig(); if ((next.phycatCustomId && next.codeTheme === 'auto') || watchKeys.some((k) => next[k] !== config[k])) apply(ctx); },
+  onAppearance(ctx) {
+    const next = ctx.getConfig();
+    if ((next.phycatCustomId && next.codeTheme === 'auto') || watchKeys.some(k => next[k] !== config[k])) apply(ctx);
+    else syncTone(ctx.isDark());
+  },
   dispose,
 };

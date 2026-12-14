@@ -12,6 +12,7 @@ import { ALL_CONFIG_KEYS, DEFAULTS, MAX_CUSTOM_CSS, sanitizeConfigPatch } from '
 import { BG_PRESETS, FONT_PRESETS, MONO_PRESETS, PHYCAT_THEMES } from '../src/config/presets';
 import { BUILT_IN_THEMES, loadThemeBackups, resolveThemePatch, THEME_KEYS } from '../src/config/theme-bundles';
 import { exportConfigToJson, parseImportedConfig } from '../src/core/config-io';
+import { loadCustomPhycatPalettes, saveCustomPhycatPalettes } from '../src/config/phycat-palettes';
 import {
   decodeThemeShareCode,
   encodeThemeShareCode,
@@ -610,6 +611,32 @@ describe('parseConfigInput auto-detection', () => {
 });
 
 describe('settings-v2 import flow', () => {
+  it('reports overflow after ID deduplication and leaves config, palettes and backups intact', async () => {
+    localStorage.clear(); document.body.replaceChildren();
+    const rows = Array.from({ length: 21 }, (_, i) => ({ id: `p${i}`, label: `配色 ${i}`, createdAt: '2026-12-14', light: { primary: '#abc' } }));
+    const local = rows.slice(0, 18), target = makeConfig({ msgRadius: 23 });
+    expect(saveCustomPhycatPalettes(local)).toBe(true);
+    const ui = mountSettingsV2('test', target)!;
+    ui.open('general');
+    const apply = async (phycatPalettes: typeof rows) => {
+      document.querySelector<HTMLTextAreaElement>('#mcb-v2-import-text')!.value = JSON.stringify({ schema: 'muse-chat-beautify-config', config: { msgRadius: 12 }, phycatPalettes });
+      const btn = document.querySelector<HTMLButtonElement>('#mcb-v2-import-apply')!;
+      await btn.onclick!.call(btn, new PointerEvent('click'));
+    };
+    await apply(rows);
+    expect(document.querySelector('#mcb-v2-io-msg')!.textContent).toContain('超过 20 套');
+    await apply(rows.slice(18));
+    expect(document.querySelector('#mcb-v2-io-msg')!.textContent).toMatch(/20 套.*超出 1 套/);
+    expect(target.msgRadius).toBe(23);
+    expect(loadCustomPhycatPalettes()).toEqual(local);
+    expect(loadThemeBackups()).toHaveLength(0);
+    await apply([{ ...rows[17], label: '更新同 ID' }, rows[18], rows[19]]);
+    expect(target.msgRadius).toBe(12);
+    expect(loadCustomPhycatPalettes()).toHaveLength(20);
+    expect(loadCustomPhycatPalettes().find(p => p.id === 'p17')!.label).toBe('更新同 ID');
+    ui.close();
+  });
+
   it('imports a CSS-bearing share code without reloading and tells the user CSS stays off', async () => {
     localStorage.clear();
     document.head.replaceChildren();

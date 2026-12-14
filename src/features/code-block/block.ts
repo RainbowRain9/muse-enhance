@@ -12,9 +12,8 @@ function syncTheme(el: HTMLElement | null, id?: CodeThemeId, linked = false) {
     else if (el.getAttribute(name) !== value) el.setAttribute(name, value);
   };
   set('data-mcb-code-theme', id);
-  set('data-mcb-code-auto-light', id === 'auto' ? AUTO_LIGHT : undefined);
-  set('data-mcb-code-auto-dark', id === 'auto' ? AUTO_DARK : undefined);
-  set('data-mcb-code-linked', id === 'auto' && linked ? 'true' : undefined);
+  for (const tone of [AUTO_LIGHT, AUTO_DARK]) set(`data-mcb-code-${tone}`, id === 'auto' ? tone : undefined);
+  set('data-mcb-code-linked', linked ? 'true' : undefined);
 }
 
 const IC = {

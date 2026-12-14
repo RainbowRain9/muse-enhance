@@ -27,11 +27,8 @@ function decodeBase64Url(text: string): Uint8Array | null {
   const clean = text.replace(/=+$/, '');
   if (!clean || clean.length % 4 === 1 || /[^A-Za-z0-9+/_-]/.test(clean)) return null;
   try {
-    const b64 = clean.replace(/-/g, '+').replace(/_/g, '/');
-    const bin = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
-    const out = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-    return out;
+    const bin = atob(clean.replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(bin, c => c.charCodeAt(0));
   } catch { return null; }
 }
 
@@ -51,12 +48,11 @@ export async function encodeThemeShareCode(cfg: MuseConfig, opts: ShareCodeOptio
   for (const key of SHARE_KEYS) if (cfg[key] !== DEFAULTS[key]) delta[key] = cfg[key];
   if (opts.includeCss && cfg.customCss) delta.customCss = cfg.customCss;
   if (delta.bgMode === 'image' && cfg.bgHasLocal && !String(cfg.bgImageUrl || '').trim()) delta.bgMode = 'off';
-  const payload: Record<string, unknown> = delta;
   if (opts.includePhycat && cfg.phycatCustomId) {
     const rec = getCustomPhycatPalette(cfg.phycatCustomId);
-    if (rec) { payload.phycatCustomId = rec.id; payload.phycatPalettes = [rec]; }
+    if (rec) Object.assign(delta, { phycatCustomId: rec.id, phycatPalettes: [rec] });
   }
-  const bytes = new TextEncoder().encode(JSON.stringify(payload));
+  const bytes = new TextEncoder().encode(JSON.stringify(delta));
   let deflated: string | null = null;
   try { deflated = PREFIX_DEFLATE + encodeBase64Url(await pipeRaw(bytes, 'CompressionStream')); } catch {}
   if (deflated && deflated.length <= MAX_SHARE_CODE_LENGTH) return deflated;

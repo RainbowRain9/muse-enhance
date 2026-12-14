@@ -26,7 +26,9 @@ import { shouldSuppressScrollAnchor } from '../src/core/dom';
 import { findBlockingOverlay, isBlockingOverlayOpen } from '../src/core/overlay';
 import { saveConfig } from '../src/core/storage';
 import { hexToRgb, mixRgb, wcagContrast } from '../src/core/utils';
+import { codeBlockPlugin } from '../src/features/code-block';
 import { CodeBlock } from '../src/features/code-block/block';
+import { loadCustomPhycatPalettes, saveCustomPhycatPalettes } from '../src/config/phycat-palettes';
 import { classifyTokenColor } from '../src/features/code-block/theme';
 import { lineCount, readSource } from '../src/features/code-block/source';
 import {
@@ -201,6 +203,35 @@ describe('Historical Bugs -> Property-Based Tests', () => {
       },
       { runs: 150, seed: 202 },
     );
+  });
+
+  it('[phycat] linked Shiki tokens always reflect the current tone; fixed themes ignore it', () => {
+    const root = document.documentElement;
+    forAll(arb.tuple(arb.hexColor(), arb.hexColor(), arb.bool(), arb.constantFrom<MuseConfig['codeTheme']>('auto', 'github-light', 'one-dark')),
+      ([light, dark, initial, codeTheme]) => {
+        root.classList.toggle('mcb-dark', initial);
+        document.body.innerHTML = `<article data-message-item><pre><code><span style="--shiki-light:${light};--shiki-dark:${dark}">x</span></code></pre></article>`;
+        const span = document.querySelector('code span')!, ctx = { getConfig: () => ({ ...DEFAULTS, codeTheme }), isDark: () => root.classList.contains('mcb-dark') };
+        try {
+          codeBlockPlugin.init!(ctx);
+          for (const tone of [initial, !initial, !initial, initial]) {
+            root.classList.toggle('mcb-dark', tone);
+            codeBlockPlugin.onAppearance!(ctx);
+            const useDark = codeTheme === 'auto' ? tone : codeTheme === 'one-dark';
+            expect(span.getAttribute('data-mcb-tok')).toBe(classifyTokenColor(useDark ? dark : light));
+          }
+        } finally { codeBlockPlugin.dispose!(); }
+        expect(span.hasAttribute('data-mcb-tok')).toBe(false);
+      }, { runs: 32, seed: 191 });
+  });
+
+  it('[phycat] over-capacity palette writes never drop existing records', () => {
+    forAll(arb.tuple(arb.int(1, 20), arb.int(1, 20)), ([local, incoming]) => {
+      const rows = Array.from({ length: local + incoming }, (_, i) => ({ id: `p${i}`, label: `P${i}`, createdAt: '2026-12-14', light: { h1: '#abc' } }));
+      expect(saveCustomPhycatPalettes(rows.slice(0, local))).toBe(true);
+      expect(saveCustomPhycatPalettes(rows)).toBe(rows.length <= 20);
+      expect(loadCustomPhycatPalettes()).toEqual(rows.length <= 20 ? rows : rows.slice(0, local));
+    }, { runs: 36, seed: 18203 });
   });
 
   it('[phycat] six colored markers are bounded and lossless, including inline formatting', () => {

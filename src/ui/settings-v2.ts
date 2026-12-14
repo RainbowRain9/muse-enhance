@@ -2,7 +2,7 @@ import { OWN, ROW, mountStyle, queryIn } from '../core/dom';
 import { icon as ico } from '../core/icons';
 import { version as APP_VERSION } from '../../package.json';
 import { DEFAULTS, MAX_CUSTOM_CSS, WIDTH_PRESETS } from '../config/defaults';
-import { loadCustomPhycatPalettes, saveCustomPhycatPalettes } from '../config/phycat-palettes';
+import { loadCustomPhycatPalettes, MAX_PHY_PALETTES, saveCustomPhycatPalettes } from '../config/phycat-palettes';
 import { BG_COLOR_SWATCHES, BG_PRESETS, getBgPreset, FONT_PRESETS, MONO_PRESETS, MSG_AI_SWATCHES, MSG_USER_SWATCHES } from '../config/presets';
 import { SURFACE_MATERIALS, THEME_GROUPS, applyMaterialOverlay, applyThemeEntry, clearStaleActiveTheme, getThemeBundleOrCustom, resolveEffectiveTone, resolveThemePatch, themeIsBound, type MaterialId } from '../config/theme-bundles';
 import { exportConfigToJson } from '../core/config-io';
@@ -409,11 +409,13 @@ export function mountSettingsV2(
     if (!res.ok) { showIo(res.error, 'err'); return; }
     const count = Object.keys(res.patch).length + (res.palettes?.length ?? 0), src = res.via === 'share' ? '分享码' : '配置 JSON';
     if (res.includesCss) res.patch.customCssEnabled = res.patch.customCssLive = false;
-    themes.backup(`导入${src}前`, res.includesCss);
     if (res.palettes?.length) {
-      const incoming = new Set(res.palettes.map(p => p.id));
-      if (!saveCustomPhycatPalettes([...res.palettes, ...loadCustomPhycatPalettes().filter(p => !incoming.has(p.id))])) return showIo('配色库已满或无法写入', 'err');
+      const merged = new Map(res.palettes.map(p => [p.id, p]));
+      for (const p of loadCustomPhycatPalettes()) if (!merged.has(p.id)) merged.set(p.id, p);
+      if (merged.size > MAX_PHY_PALETTES) return showIo(`配色库上限 ${MAX_PHY_PALETTES} 套，超出 ${merged.size - MAX_PHY_PALETTES} 套，请精简后重试`, 'err');
+      if (!saveCustomPhycatPalettes([...merged.values()])) return showIo('无法写入配色库', 'err');
     }
+    themes.backup(`导入${src}前`, res.includesCss);
     // 分享码只编码与 DEFAULTS 的差量，未附带调色盘时清除本机自定义绑定，避免旧配置残留。
     if (res.via === 'share') {
       const dst = cfg as unknown as Record<keyof MuseConfig, unknown>;

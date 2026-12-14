@@ -10,6 +10,7 @@ import { CODE_BLOCK_DEFAULTS, DEFAULTS } from '../src/config/defaults';
 import { BUILT_IN_THEMES, resolveThemePatch } from '../src/config/theme-bundles';
 import { isPhycatColor, resolvePhycatPalette, upsertCustomPhycatPalette } from '../src/config/phycat-palettes';
 import { hexToRgb, wcagContrast } from '../src/core/utils';
+import { codeBlockPlugin } from '../src/features/code-block';
 import { CodeBlock } from '../src/features/code-block/block';
 import {
   applyShikiTokens,
@@ -215,6 +216,32 @@ describe('auto code theme', () => {
 });
 
 describe('Shiki inline token mapping', () => {
+  it('reclassifies mounted tokens on root-only tone changes without touching toolbar state', async () => {
+    const root = document.documentElement;
+    document.body.innerHTML = '<article data-message-item><pre class="shiki"><code><span style="--shiki-light:#c678dd;--shiki-dark:#98c379">x</span></code></pre></article>';
+    const span = document.querySelector('code span')!;
+    const ctx = { getConfig: () => ({ ...DEFAULTS }), isDark: () => root.classList.contains('mcb-dark') };
+    const changes: MutationRecord[] = [];
+    const writes = new MutationObserver(batch => changes.push(...batch));
+    try {
+      codeBlockPlugin.init!(ctx);
+      await tick();
+      expect(span.getAttribute('data-mcb-tok')).toBe('kw');
+      const bar = document.querySelector('.mcb-code-bar')!;
+      writes.observe(bar, { subtree: true, childList: true, attributes: true });
+      root.classList.add('mcb-dark');
+      await tick();
+      expect(span.getAttribute('data-mcb-tok')).toBe('str');
+      root.classList.remove('mcb-dark');
+      await tick();
+      expect(span.getAttribute('data-mcb-tok')).toBe('kw');
+      expect(document.querySelector('.mcb-code-bar')).toBe(bar);
+      expect([...changes, ...writes.takeRecords()]).toEqual([]);
+    } finally {
+      writes.disconnect(); codeBlockPlugin.dispose!(); root.classList.remove('mcb-dark');
+    }
+  });
+
   it('only adds data-mcb-tok while preserving node count, text and parent structure', () => {
     document.body.innerHTML =
       '<article data-message-item><pre><code>' +

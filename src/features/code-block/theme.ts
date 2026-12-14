@@ -79,9 +79,7 @@ const themeOwners = new Set<object>();
 export function retainCodeThemeStyle(owner: object, light: CodePalette, dark: CodePalette): void {
   themeOwners.add(owner);
   if (themeStyle?.isConnected && light === lastLight && dark === lastDark) return;
-  if (!themeStyle?.isConnected) {
-    themeStyle = mountStyle('mcb-code-theme');
-  }
+  if (!themeStyle?.isConnected) themeStyle = mountStyle('mcb-code-theme');
   const css = buildCodeThemeCss(light, dark);
   if (css !== themeStyle.textContent) themeStyle.textContent = css;
   lastLight = light; lastDark = dark;
@@ -116,13 +114,13 @@ const seenTokens = new WeakMap<HTMLElement, boolean>();
 export function applyShikiTokens(pre: HTMLElement, themeId: CodeThemeId, linked = false): number {
   if (themeId === 'auto' && !linked) { clearShikiTokens(pre); return 0; }
   const dark = linked ? document.documentElement.classList.contains('mcb-dark') : !!CODE_THEMES.find(t => t.id === themeId)?.dark;
+  const primary = dark ? '--shiki-dark' : '--shiki-light', fallback = dark ? '--shiki-light' : '--shiki-dark';
   let written = 0;
   for (const span of pre.querySelectorAll<HTMLElement>('span')) {
     // 固定主题互切时必须按新主题重新读取 --shiki-light/--shiki-dark，不能永久跳过。
     if (seenTokens.get(span) === dark) continue;
     const style = span.style;
-    const raw = style.getPropertyValue(dark ? '--shiki-dark' : '--shiki-light') || style.color ||
-      style.getPropertyValue(dark ? '--shiki-light' : '--shiki-dark');
+    const raw = style.getPropertyValue(primary) || style.color || style.getPropertyValue(fallback);
     if (raw) seenTokens.set(span, dark);
     const token = raw && classifyTokenColor(raw);
     if (token) {

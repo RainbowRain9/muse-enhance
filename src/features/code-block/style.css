@@ -49,15 +49,13 @@
 pre[data-mcb-code][data-mcb-folded="true"] { display: none !important; }
 pre[data-mcb-code] { position: relative; margin: 0 0 12px !important; padding: 13px 16px !important; border: 1px solid var(--mcb-code-edge) !important; border-top: 0 !important; border-radius: 0 0 12px 12px !important; overflow: auto !important; overscroll-behavior-x: contain; line-height: 1.65 !important; text-align: left; direction: ltr; tab-size: 4; scrollbar-width: thin; scrollbar-color: var(--mcb-code-muted) #0000; }
 pre[data-mcb-code="native"] { margin: 0 !important; }
-pre[data-mcb-code][data-mcb-code-linked], pre[data-mcb-code]:not([data-mcb-code-theme="auto"]),
-pre[data-mcb-code][data-mcb-code-theme="auto"]:not(.shiki,.hljs,[class*="bg-"],[style*="background"]) { background-color: var(--mcb-code-bg) !important; color: var(--mcb-code-ink) !important; }
+pre[data-mcb-code]:is([data-mcb-code-linked],:not([data-mcb-code-theme="auto"]),:not(.shiki,.hljs,[class*="bg-"],[style*="background"])) { background-color: var(--mcb-code-bg) !important; color: var(--mcb-code-ink) !important; }
 pre[data-mcb-code]::-webkit-scrollbar { width: 10px; height: 10px; }
 pre[data-mcb-code]::-webkit-scrollbar-thumb { background: var(--mcb-code-muted); background-clip: content-box; border: 2px solid #0000; border-radius: 999px; }
 pre[data-mcb-code]::-webkit-scrollbar-track { background: #0000; }
 pre[data-mcb-code]::selection, pre[data-mcb-code] ::selection { background: var(--mcb-code-selection); color: var(--mcb-code-ink); }
-pre[data-mcb-code] > code { display: block; box-sizing: border-box; margin: 0 !important; padding: 0 !important; overflow: visible !important; line-height: inherit !important; font-size: inherit; background: var(--mcb-code-bg); }
-pre[data-mcb-code][data-mcb-code-theme="auto"]:is(.shiki,.hljs,[class*="bg-"],[style*="background"]) > code { background: #0000; }
-pre[data-mcb-code][data-mcb-code-linked] > code { background: #0000 !important; color: inherit !important; }
+pre[data-mcb-code] > code { display: block; box-sizing: border-box; margin: 0 !important; padding: 0 !important; overflow: visible !important; line-height: inherit !important; font-size: inherit; background: transparent; }
+pre[data-mcb-code-linked] > code { background: transparent !important; color: inherit !important; }
 pre[data-mcb-code][data-mcb-wrap="false"] { white-space: pre !important; overflow-wrap: normal !important; }
 pre[data-mcb-code][data-mcb-wrap="true"] { white-space: pre-wrap !important; overflow-wrap: anywhere !important; word-break: normal !important; }
 pre[data-mcb-code][data-mcb-wrap="true"] > code { width: auto !important; min-width: 0 !important; max-width: 100% !important; }
