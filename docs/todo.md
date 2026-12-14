@@ -90,6 +90,20 @@
 
 ---
 
+## 阶段五：Chrome 扩展版（MV3，四批硬化之后，下一阶段计划）
+
+> 目标：与油猴版共用同一套源码与入口，扩展版作为第二分发形态；本节只列计划，不在 v0.20 四批内实现。验收口径与四批相同：属性测试 + 最小反例、CHANGELOG、门禁全绿、本地提交不 push（发布动作另行确认）。
+
+- [ ] **EXT1 ext 构建模式** — 新增 `ext` 构建模式，复用 web 构建的 GM shim 与 `src/main.ts` 单一入口（不复制生命周期编排），生成 `manifest.json`（MV3；`content_scripts.matches` 仅 `https://muse.ai/*` 与 `https://museai.com/*`、`run_at: document_start`、`all_frames: false`）与扩展图标；构建产物目录与油猴 / web 产物互不覆盖。验收：构建冒烟（manifest 字段精确断言 + 产物可被 Chrome 未打包加载）。
+- [ ] **EXT2 MAIN world 桥与路由零闪烁验证** — 隔离世界 content script 无法 hook 页面 `history`：二选一并写明结论——(a) MAIN world 小桥脚本 hook `history.pushState/replaceState` 并以 `CustomEvent` 通知隔离世界；或 (b) 先实测仅 MutationObserver + `popstate/hashchange` 兜底是否足够。验收：真机切对话零闪烁（无原生样式闪回）、与油猴版同口径对照记录落档。
+- [ ] **EXT3 油猴菜单替代入口** — 无 `GM_registerMenuCommand`：用 action popup 或 `contextMenus` 发消息打开设置面板；`Alt+,` 快捷键与 Muse 原生设置「美化设置」入口保留不变。验收：真机点击扩展图标 / 右键菜单均可打开设置，键盘与原生入口回归无退化。
+- [ ] **EXT4 CSP 真机验证** — 在 muse.ai 真机验证注入 `<style>`、外部字体样式表、背景图与自定义 CSS 是否被站点 CSP 拦截；核心样式被拦时改走 `scripting.insertCSS`（评估所需权限与 document_start 时序），外部资源被拦时明示降级而非静默失效。验收：真机记录（各注入面放行 / 拦截结论）+ 对应降级路径回归测试。
+- [ ] **EXT5 chrome.storage.sync 可选镜像** — 可选以 `chrome.storage.sync` 镜像配置解决双域名 / 跨设备不互通；仅作异步镜像，启动首帧仍走同步 localStorage 保零闪烁，镜像冲突以本地信封版本与时间戳裁决且不回环写。验收：双域名与跨设备同步真机验证 + 首帧时序无退化（性能门禁）。
+- [ ] **EXT6 发布路径二选一** — GitHub zip 自用分发 vs Chrome 应用商店：上架需开发者账号、隐私政策、图标与截图、host 权限说明，并预备自定义 CSS / 任意字体 URL 触及远程代码政策的问询预案（功能默认关、导入需逐项确认的现有安全门作为答辩材料）。验收：决策与理由落档本条；选商店时材料清单逐项勾选。
+- [ ] **EXT7 扩展版整体验收** — 未打包扩展在 Chrome 加载成功；首帧零闪烁、切对话零闪烁、设置六栏全功能、主题 / 背景 / 字体 / Timeline / 代码块与油猴版一致；与油猴版同装不冲突（双注入守卫），或明确互斥并给出提示文案。验收：真机验收清单逐项记录 + 双装回归测试。
+
+---
+
 ## 暂缓项（注明理由，不进 v0.20 四批）
 
 - **GM 存储迁移**（`GM_getValue` / `GM_setValue`）：存储保持 localStorage 为既定产品决策（见批次 1 U6）；迁移涉及 grant 扩大、沙箱与 document-start 同步读取语义变化，收益主要是跨域名共享，待有明确需求再评估。
