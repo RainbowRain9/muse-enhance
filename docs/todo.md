@@ -92,17 +92,19 @@
 
 ## 阶段五：Chrome 扩展版（MV3，下下阶段，先设计后实现）
 
-> 定性（Rain 2026-12-15）：扩展版是四批硬化与下一阶段之后的事，**先做设计、后实现**，不在本轮实现。设计输入：竞品 / 实现方案 / 教程调研报告 `~/workspace/your_files/muse-enhance-Chrome扩展调研-2026-12-15.md`（并行调研中，落盘后作为本节设计稿的依据）。目标：与油猴版共用同一套源码与入口，扩展版作为第二分发形态。验收口径与四批相同：属性测试 + 最小反例、CHANGELOG、门禁全绿、本地提交不 push（发布动作另行确认）。
+> 定性（Rain 2026-12-15）：扩展版是四批硬化与下一阶段之后的事，**先做设计、后实现**，不在本轮实现。设计输入：调研报告 `~/workspace/your_files/muse-enhance-Chrome扩展调研-2026-12-15.md`（竞品 / MV3 官方方案 / linux.do 与 X 社区 / 设置弹窗设计，已完成）。调研结论摘要：推荐方案 A（popup 快捷层 + 页面内面板完整设置，sidePanel 二期、options 只放低频）；商店版命名避开 Muse 商标主词（Voyager 下架前车之鉴）；商店版可做功能子集（自定义 CSS / 任意字体 URL 或只留油猴 / zip 版）；框架先原生 Vite ext 模式手写 manifest，CRXJS / WXT 条件引入；MAIN world 桥 + CSP 三验真机；storage 镜像 sync 只放核心子集；Edge 先行 + GitHub zip 兜底。验收口径与四批相同：属性测试 + 最小反例、CHANGELOG、门禁全绿、本地提交不 push（发布动作另行确认）。
 
-- [ ] **EXT0 设计稿先行** — 动工前先出设计稿并经 Rain 确认：设置载体四选一（action popup / options 页 / sidePanel / 页面内面板，含与现有六栏设置面板的复用方式）、与油猴版的功能对等表（逐项标注等价 / 降级 / 扩展独有，如菜单、存储、快捷键）、权限清单（host 权限、scripting、storage、contextMenus 等逐项最小化论证）、插件适配与设置弹窗的交互稿。验收：设计稿落档（引用上行调研报告）且四选一、对等表、权限清单均有明确结论，未确认前不进入 EXT1。
+- [ ] **EXT0 设计稿先行（待 Rain 拍板项见本节末）** — 动工前先出设计稿并经 Rain 确认：设置形态按调研方案 A 定稿（popup 只做当前页高频开关、页面内面板完整六栏、options 低频页、sidePanel 二期评估点；popup 信息架构 / 视觉稿 / badge 状态 / 欢迎页）、与油猴版功能对等表（油猴 vs 商店 vs zip 三列，自定义 CSS / 任意字体 URL 是否只留油猴 / zip）、权限清单（host / scripting / storage / contextMenus 逐项最小化论证）、命名与商标（商店版名称 / 图标 / 文案避开 Muse 商标主词 + 非官方声明）、i18n 决策、配置迁移通道（分享码 / JSON）。验收：设计稿落档并引用调研报告，上述各项有明确结论，未确认前不进入 EXT1。
+- [ ] **EXT1 ext 构建模式** — 原生 Vite `ext` 模式手写 `manifest.json` 模板 + zip 打包，复用 web 构建的 GM shim 与 `src/main.ts` 单一入口（不复制生命周期编排）；`content_scripts.matches` 仅 `https://muse.ai/*` 与 `https://museai.com/*`、`run_at: document_start`、`all_frames: false`，含扩展图标，产物目录与油猴 / web 互不覆盖。CRXJS / WXT 仅在手写模式出现明确痛点（HMR / 多入口维护成本）时条件引入并记录理由。验收：构建冒烟（manifest 字段精确断言 + 未打包加载成功）。
+- [ ] **EXT2 MAIN world 桥与零闪烁真机验证** — 隔离世界无法 hook 页面 `history`：MAIN world 小桥 hook `pushState/replaceState` 并以 `CustomEvent` 通知隔离世界（或先实测仅 MutationObserver 兜底足够，二选一写明结论）。验收：真机切对话零闪烁、与油猴版同口径对照记录落档。
+- [ ] **EXT3 入口与 popup 快捷层** — action popup 快捷层（当前页主题 / 明暗 / 高频开关、打开完整设置；定宽约 320–360px、失焦即关故输入即持久化、滑杆不放 popup）+ badge 状态（非 Muse 页置灰、Muse 页主题 / 明暗标记、安全模式警告色）；`Alt+,` 与原生设置「美化设置」入口保留；contextMenus 按需。验收：真机 popup / badge / 键盘 / 原生入口回归无退化。
+- [ ] **EXT4 CSP 三验真机** — 真机验证 ISOLATED 世界注入 `<style>`、jsDelivr 外部字体样式表、背景图（及自定义 CSS，若商店版保留）是否被 muse.ai CSP 拦截；核心样式被拦时改走 `scripting.insertCSS`（评估权限与 document_start 时序），外部资源被拦明示降级。验收：三验记录落档 + 降级路径回归测试。
+- [ ] **EXT5 storage 镜像（sync 只放核心子集）** — `chrome.storage.sync` 仅镜像核心子集字段（字段清单 / 分片与剔除规则 / 写入节流 / 冲突对账在设计稿定），大字段与仅本机项 UI 明示；仅异步镜像，启动首帧仍走同步 localStorage 保零闪烁，不回环写。验收：双域名 / 跨设备同步真机验证 + 首帧时序无退化。
+- [ ] **EXT6 发布路径（Edge 先行 + zip 兜底）** — 顺序：GitHub zip 自用分发兜底、Edge 商店先行、Chrome 商店随后评估；上架材料含开发者账号、隐私政策、数据使用声明、单一用途与 host 权限说明、128 图标与 5 张 1280×800 截图、440×280 宣传图；自定义 CSS / 任意字体 URL 远程代码政策问询预案（默认关 + 导入逐项确认的安全门作答辩材料，或商店版直接做功能子集）。验收：决策落档、材料清单逐项勾选。
+- [ ] **EXT7 扩展版整体验收** — 未打包加载、首帧与切对话零闪烁、设置六栏全功能、主题 / 背景 / 字体 / Timeline / 代码块与油猴版对等（按对等表）；与油猴版同装冲突检测 / 互斥提示；配置经分享码 / JSON 迁移。验收：真机清单逐项记录 + 双装回归测试。
+- [ ] **EXT8 审批助手单独决策（明确不做自动批准器）** — 不做自动批准器：不自动点击审批卡、不自动永久放行域名、不登录轮询。可选「审批助手」单独决策：新审批提醒、逐项解释域名用途与风险、用户手动维护可信清单并核对给建议、审批历史审计，最后点击归用户；不与扩展首发绑定，商店审核态度单独评估。验收：决策（做 / 不做 / 何时做）落档；若做，另立条目与验收，禁止写成自动审批功能。
 
-- [ ] **EXT1 ext 构建模式** — 新增 `ext` 构建模式，复用 web 构建的 GM shim 与 `src/main.ts` 单一入口（不复制生命周期编排），生成 `manifest.json`（MV3；`content_scripts.matches` 仅 `https://muse.ai/*` 与 `https://museai.com/*`、`run_at: document_start`、`all_frames: false`）与扩展图标；构建产物目录与油猴 / web 产物互不覆盖。验收：构建冒烟（manifest 字段精确断言 + 产物可被 Chrome 未打包加载）。
-- [ ] **EXT2 MAIN world 桥与路由零闪烁验证** — 隔离世界 content script 无法 hook 页面 `history`：二选一并写明结论——(a) MAIN world 小桥脚本 hook `history.pushState/replaceState` 并以 `CustomEvent` 通知隔离世界；或 (b) 先实测仅 MutationObserver + `popstate/hashchange` 兜底是否足够。验收：真机切对话零闪烁（无原生样式闪回）、与油猴版同口径对照记录落档。
-- [ ] **EXT3 油猴菜单替代入口** — 无 `GM_registerMenuCommand`：用 action popup 或 `contextMenus` 发消息打开设置面板；`Alt+,` 快捷键与 Muse 原生设置「美化设置」入口保留不变。验收：真机点击扩展图标 / 右键菜单均可打开设置，键盘与原生入口回归无退化。
-- [ ] **EXT4 CSP 真机验证** — 在 muse.ai 真机验证注入 `<style>`、外部字体样式表、背景图与自定义 CSS 是否被站点 CSP 拦截；核心样式被拦时改走 `scripting.insertCSS`（评估所需权限与 document_start 时序），外部资源被拦时明示降级而非静默失效。验收：真机记录（各注入面放行 / 拦截结论）+ 对应降级路径回归测试。
-- [ ] **EXT5 chrome.storage.sync 可选镜像** — 可选以 `chrome.storage.sync` 镜像配置解决双域名 / 跨设备不互通；仅作异步镜像，启动首帧仍走同步 localStorage 保零闪烁，镜像冲突以本地信封版本与时间戳裁决且不回环写。验收：双域名与跨设备同步真机验证 + 首帧时序无退化（性能门禁）。
-- [ ] **EXT6 发布路径二选一** — GitHub zip 自用分发 vs Chrome 应用商店：上架需开发者账号、隐私政策、图标与截图、host 权限说明，并预备自定义 CSS / 任意字体 URL 触及远程代码政策的问询预案（功能默认关、导入需逐项确认的现有安全门作为答辩材料）。验收：决策与理由落档本条；选商店时材料清单逐项勾选。
-- [ ] **EXT7 扩展版整体验收** — 未打包扩展在 Chrome 加载成功；首帧零闪烁、切对话零闪烁、设置六栏全功能、主题 / 背景 / 字体 / Timeline / 代码块与油猴版一致；与油猴版同装不冲突（双注入守卫），或明确互斥并给出提示文案。验收：真机验收清单逐项记录 + 双装回归测试。
+> **待 Rain 拍板**（调研报告末尾四项，设计稿 EXT0 前确认）：设置形态方案 A 还是直接 sidePanel（B）；商店版是否做功能子集；分发先 Edge + GitHub zip 还是直接 Chrome 商店；审批助手进阶段五还是彻底不碰。
 
 ---
 
