@@ -9,17 +9,17 @@
 
 ## 批次 1：安全与数据
 
-- [ ] **S1 导入剥离 / 确认外部 URL** — 分享码与配置导入时对 `customFontUrl`、`bgImageUrl` 与 `customCss` 同待遇：默认剥离或禁用并在 UI 明示域名逐项确认后才启用，至少仅允许 https。验收：属性测试（任意导入载荷未经确认不产生外部 stylesheet / 图片请求）+ 最小反例回归。
-- [ ] **S3 解压与导入大小上限** — 分享码解压改为流式读取并设解压后上限（如 128KB）超限 abort，JSON 文件导入设文件大小上限。验收：回归测试（高压缩比载荷与超大 JSON 均被拒绝且不挂页）+ 门禁。
-- [ ] **U1 Alt+ 快捷键编辑器放行** — 焦点在 textarea / contenteditable / input 内时除 `Alt+,` 外放行全部 Alt+ 快捷键，并统一守卫 `!shiftKey && !repeat && !isComposing`，不再劫持 macOS Option 字符输入。验收：回归测试（编辑器内 Option 字符、长按 repeat、Shift 组合、输入法 composing 均不触发）。
-- [ ] **U2 配置持久化可靠化** — 保存失败（配额满 / 隐私模式等）在设置面板以 `role=status` 明示；存储改 `{v:2,cfg}` 信封、未知键透传写回防降级抹除，解析损坏时原文隔离到 `:corrupt:<ts>` 再用默认值。验收：属性测试（信封往返、未知键透传、损坏隔离不覆盖原文）+ 保存失败提示回归。
-- [ ] **S2 诊断函数生产移除或开关控制** — `unsafeWindow` 上挂载的全量诊断函数在生产构建移除或由显式开关控制，保留时输出脱敏（不含完整 cfg / URL / 计数聚合）。验收：回归测试（生产产物无诊断入口或默认关闭、开启时输出已脱敏）+ 门禁。
-- [ ] **L-导出脱敏提醒** — 分享码 / 配置 / 诊断导出前提醒内容可能含带签名参数的 URL、自定义 CSS 与含会话 ID 的页面 URL。验收：回归测试（三类导出均出现提醒且可取消）+ 文档核对。
-- [ ] **L-match 收窄** — `@match` 由 http 与全部子域名收窄为 https 双域名（muse.ai 与 museai.com）。验收：回归测试（元数据断言见批次 2）+ 门禁 `check:meta`。
-- [ ] **L-字体 referrerpolicy** — 在线字体 `<link rel=stylesheet>` 加 `referrerpolicy`，减少向字体 CDN 泄露页面 URL。验收：回归测试（字体 link 带预期 referrerpolicy 属性）。
-- [ ] **U6（前半）多标签 storage 同步** — 监听 `storage` 事件热同步其他标签页的配置改动，避免全量互覆；双域名配置不互通在 README 注明，存储保持 localStorage 不迁 GM 为既定产品决策并在 README / 本文件注明（GM 迁移与双域名共享见「暂缓项」）。验收：回归测试（模拟 storage 事件后配置热同步且不回环写）+ 文档核对。
-- [ ] **L-el 模板助手注释约束** — 给 `el()` 模板助手加注释约束：插值仅限内部常量 / 预设，用户文本必须走 `textContent`，禁止把用户输入拼进 HTML 字符串。验收：文档核对（注释就位）+ 现有 innerHTML 插值逐处核对无用户文本。
-- [ ] **L-SVG 上传上限** — 本地上传 SVG（及同路径本地图片入口）设文件大小上限，超限拒绝并提示，避免超大文件撑爆 IndexedDB / 内存。验收：回归测试（超限文件被拒、限内正常保存）。
+- [x] **S1 导入剥离 / 确认外部 URL** — 分享码与配置导入时对 `customFontUrl`、`bgImageUrl` 与 `customCss` 同待遇：默认剥离或禁用并在 UI 明示域名逐项确认后才启用，至少仅允许 https。验收：属性测试（任意导入载荷未经确认不产生外部 stylesheet / 图片请求）+ 最小反例回归。
+- [x] **S3 解压与导入大小上限** — 分享码解压改为流式读取并设解压后上限（如 128KB）超限 abort，JSON 文件导入设文件大小上限。验收：回归测试（高压缩比载荷与超大 JSON 均被拒绝且不挂页）+ 门禁。
+- [x] **U1 Alt+ 快捷键编辑器放行** — 焦点在 textarea / contenteditable / input 内时除 `Alt+,` 外放行全部 Alt+ 快捷键，并统一守卫 `!shiftKey && !repeat && !isComposing`，不再劫持 macOS Option 字符输入。验收：回归测试（编辑器内 Option 字符、长按 repeat、Shift 组合、输入法 composing 均不触发）。
+- [x] **U2 配置持久化可靠化** — 保存失败（配额满 / 隐私模式等）在设置面板以 `role=status` 明示；存储改 `{v:2,cfg}` 信封、未知键透传写回防降级抹除，解析损坏时原文隔离到 `:corrupt:<ts>` 再用默认值。验收：属性测试（信封往返、未知键透传、损坏隔离不覆盖原文）+ 保存失败提示回归。
+- [x] **S2 诊断函数生产移除或开关控制** — `unsafeWindow` 上挂载的全量诊断函数在生产构建移除或由显式开关控制，保留时输出脱敏（不含完整 cfg / URL / 计数聚合）。验收：回归测试（生产产物无诊断入口或默认关闭、开启时输出已脱敏）+ 门禁。
+- [x] **L-导出脱敏提醒** — 分享码 / 配置 / 诊断导出前提醒内容可能含带签名参数的 URL、自定义 CSS 与含会话 ID 的页面 URL。验收：回归测试（三类导出均出现提醒且可取消）+ 文档核对。
+- [x] **L-match 收窄** — `@match` 由 http 与全部子域名收窄为 https 双域名（muse.ai 与 museai.com）。验收：回归测试（元数据断言见批次 2）+ 门禁 `check:meta`。
+- [x] **L-字体 referrerpolicy** — 在线字体 `<link rel=stylesheet>` 加 `referrerpolicy`，减少向字体 CDN 泄露页面 URL。验收：回归测试（字体 link 带预期 referrerpolicy 属性）。
+- [x] **U6（前半）多标签 storage 同步** — 监听 `storage` 事件热同步其他标签页的配置改动，避免全量互覆；双域名配置不互通在 README 注明，存储保持 localStorage 不迁 GM 为既定产品决策并在 README / 本文件注明（GM 迁移与双域名共享见「暂缓项」）。验收：回归测试（模拟 storage 事件后配置热同步且不回环写）+ 文档核对。
+- [x] **L-el 模板助手注释约束** — 给 `el()` 模板助手加注释约束：插值仅限内部常量 / 预设，用户文本必须走 `textContent`，禁止把用户输入拼进 HTML 字符串。验收：文档核对（注释就位）+ 现有 innerHTML 插值逐处核对无用户文本。
+- [x] **L-SVG 上传上限** — 本地上传 SVG（及同路径本地图片入口）设文件大小上限，超限拒绝并提示，避免超大文件撑爆 IndexedDB / 内存。验收：回归测试（超限文件被拒、限内正常保存）。
 
 > **批次 1 验收**：新增 / 更新属性测试并保留最小反例；`CHANGELOG.md` 记入 `[未发布]`；本节条目逐项勾选；全部门禁（`pnpm verify && pnpm check:budget && pnpm build:web && pnpm check:web`）全绿；本地提交不 push。
 

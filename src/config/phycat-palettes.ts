@@ -1,4 +1,4 @@
-import { readJson, writeJson } from '../core/storage';
+import { notifySave, readJson, writeJson } from '../core/storage';
 import type { CustomPhycatPalette, MuseConfig, PhycatFullPalette, PhycatPalettePatch, PhycatTone } from '../types/config';
 import { getPhycatTheme, phycatGradient } from './presets';
 import { THEME_ID_RE } from './defaults';
@@ -28,6 +28,7 @@ export function isPhycatColor(value: unknown): value is string {
 
 type Slots = Partial<Record<PhycatTone, PhycatPalettePatch>>;
 export function parsePhycatJson(raw: unknown): ({ ok: true; count: number; ignored: number; invalid: number; modes: PhycatTone[] } & Slots) | { ok: false; error: string } {
+  if (typeof raw === 'string' && raw.length > MAX_PHYCAT_JSON_CHARS) return { ok: false, error: `配色 JSON 过大，上限 ${MAX_PHYCAT_JSON_CHARS / 1024}KB` };
   if (typeof raw === 'string') try { raw = JSON.parse(raw.trim()); } catch { return { ok: false, error: 'JSON 格式无效' }; }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, error: '配色应为 JSON 对象' };
   const slots: Slots = {};
@@ -51,6 +52,7 @@ export function exportPhycatJson(palette: PhycatPalettePatch | Slots, mode: Phyc
   return out;
 }
 export const MAX_PHY_PALETTES = 20;
+export const MAX_PHYCAT_JSON_CHARS = 128 * 1024;
 export function sanitizeCustomPhycatPalettes(raw: unknown, limit = MAX_PHY_PALETTES): CustomPhycatPalette[] {
   const out: CustomPhycatPalette[] = [];
   if (Array.isArray(raw)) for (const r of raw) {
@@ -73,7 +75,7 @@ export const loadCustomPhycatPalettes = () => sanitizeCustomPhycatPalettes(readJ
 export const getCustomPhycatPalette = (id: string) => loadCustomPhycatPalettes().find(p => p.id === id);
 export function saveCustomPhycatPalettes(list: CustomPhycatPalette[]) {
   const clean = sanitizeCustomPhycatPalettes(list);
-  return clean.length === list.length && writeJson(PHYCAT_PALETTE_KEY, clean);
+  return notifySave('Phycat 配色库', clean.length === list.length && writeJson(PHYCAT_PALETTE_KEY, clean));
 }
 export function upsertCustomPhycatPalette(input: Partial<CustomPhycatPalette> & { label: string }) {
   const list = loadCustomPhycatPalettes(), old = list.find(p => p.id === input.id);

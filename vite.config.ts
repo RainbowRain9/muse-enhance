@@ -57,7 +57,7 @@ export default defineConfig(({ mode }) => {
           supportURL: 'https://github.com/RainbowRain9/muse-enhance/issues',
           downloadURL: 'https://github.com/RainbowRain9/muse-enhance/releases/latest/download/muse-enhance.user.js',
           updateURL: 'https://github.com/RainbowRain9/muse-enhance/releases/latest/download/muse-enhance.user.js',
-          match: ['*://muse.ai/*', '*://*.muse.ai/*', '*://museai.com/*', '*://*.museai.com/*'],
+          match: ['https://muse.ai/*', 'https://museai.com/*'],
           'run-at': 'document-start',
           noframes: true,
           grant: ['GM_registerMenuCommand', 'unsafeWindow', 'window.onurlchange'],

@@ -94,8 +94,8 @@ export function createThemeBundleControls(cfg: MuseConfig, commit: () => void, g
     if (pendingDel?.id === t.id) {
       // 删掉的正是当前外观的来源：改指向它继承的内置预设，另存时不必无故掉回「原版增强」。
       if (cfg.themeOriginId === t.id) cfg.themeOriginId = t.fallbackThemeId || 'default';
-      resetDel(); removeCustomTheme(t.id); custom = loadCustomThemes(); render(); commit();
-      status(`已删除 ${t.label}`); return;
+      resetDel(); const removed = removeCustomTheme(t.id); custom = loadCustomThemes(); render(); commit();
+      status(removed ? `已删除 ${t.label}` : '删除失败，存储可能已满', !removed); return;
     }
     resetDel(); pendingDel = { id: t.id, btn }; btn.classList.add('is-confirm'); btn.title = '再点确认删除';
     delTimer = setTimeout(resetDel, 2600);
@@ -181,7 +181,7 @@ export function createThemeBundleControls(cfg: MuseConfig, commit: () => void, g
     if (!saveTarget && !label) { status('请输入主题名称', true); nameInput.focus({ preventScroll: true }); return; }
     const theme = saveTarget ? updateCustomThemeSlot(saveTarget, cfg, tone) : addCustomTheme(label, cfg, tone);
     custom = loadCustomThemes();
-    if (!theme) { status('主题已不存在，请重新选择', true); render(); return; }
+    if (!theme || !custom.some(t => t.id === theme.id)) { status('保存失败（存储空间不足或主题已不存在），请重试', true); render(); return; }
     status(saveTarget ? `已更新「${theme.label}」的${toneLabel(tone)}槽位` : `已保存「${label}」`);
     applyThemeEntry(cfg, theme, tone); hideForm(); commit(); render();
   };

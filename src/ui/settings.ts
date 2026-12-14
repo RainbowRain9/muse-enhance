@@ -1,13 +1,13 @@
-import { OWN, ROW, afterExit, mountStyle, queryIn } from '../core/dom';
+import { EDITOR, OWN, ROW, afterExit, mountStyle, queryIn } from '../core/dom';
 import { icon as ico } from '../core/icons';
 import { version as APP_VERSION } from '../../package.json';
 import { DEFAULTS, MAX_CUSTOM_CSS, WIDTH_PRESETS } from '../config/defaults';
 import { loadCustomPhycatPalettes, MAX_PHY_PALETTES, saveCustomPhycatPalettes } from '../config/phycat-palettes';
 import { BG_COLOR_SWATCHES, BG_PRESETS, getBgPreset, FONT_PRESETS, MONO_PRESETS, MSG_AI_SWATCHES, MSG_USER_SWATCHES } from '../config/presets';
 import { SURFACE_MATERIALS, THEME_GROUPS, adoptThemeOrigin, applyMaterialOverlay, applyThemeEntry, clearStaleActiveTheme, getThemeBundleOrCustom, resolveEffectiveTone, resolveThemePatch, themeIsBound, type MaterialId } from '../config/theme-bundles';
-import { exportConfigToJson } from '../core/config-io';
+import { exportConfigToJson, exportWarnings } from '../core/config-io';
 import { encodeThemeShareCode, parseConfigInput, SHARE_KEYS } from '../core/share-code';
-import { deleteLocalBgRecord, loadConfig, saveConfig } from '../core/storage';
+import { deleteLocalBgRecord, loadConfig, onSaveError, saveConfig, watchConfigSync } from '../core/storage';
 import { debounce, normalizeHex } from '../core/utils';
 import { createCodeBlockControls } from '../features/code-block/settings';
 import { createMdPreviewControls } from '../features/md-preview/settings';
@@ -18,7 +18,7 @@ import { resolveBgView, resolveScrimColor } from '../runtime/tokens';
 import { settingsCss } from '../styles';
 import type { MuseConfig, SettingsTabId } from '../types/config';
 import { EntryTriggerController, INPUTS } from './entry-trigger';
-import { fields, el, group, note, trapTab, button, selectButton } from './controls';
+import { fields, el, group, note, pendingExternalRow, trapTab, button, selectButton } from './controls';
 import { NativeSettingsHost } from './native-settings-host';
 import { createPhycatControls } from './phycat-controls';
 import { createThemeBundleControls } from './theme-bundles';
@@ -67,6 +67,7 @@ export function mountSettings(
   settingsEl.innerHTML = `
     <div class="mcb-v2-header">
       <div class="mcb-v2-header-left"><h3>美化设置</h3><span class="mcb-v2-ver">v${version}</span></div>
+      <div class="mcb-v2-io-msg is-err" id="mcb-v2-save-msg" role="status" aria-live="polite"></div>
       <div class="mcb-v2-header-actions">
         <button class="mcb-v2-peek-btn" id="mcb-v2-peek-btn" type="button" title="贴边预览">${ico('<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/>')}<span>贴边预览</span></button>
         <button class="mcb-v2-close-btn" id="mcb-v2-close" type="button" aria-label="关闭设置">${ico('<path d="M18 6 6 18M6 6l12 12"/>', 2)}</button>
@@ -83,6 +84,8 @@ export function mountSettings(
   const tabs = settingsEl.querySelectorAll<HTMLButtonElement>('.mcb-v2-tab-btn'), panels = settingsEl.querySelectorAll<HTMLElement>('.mcb-v2-panel');
   const panelOf = (id: SettingsTabId) => q(`[data-v2-panel="${id}"]`);
   const commit = () => { clearStaleActiveTheme(cfg, resolveEffectiveTone(cfg.themeMode, isDark())); saveConfig(cfg); (applyAppearance ?? onAppearance)?.(); syncAll(); };
+  const saveMsg = q('#mcb-v2-save-msg');
+  onSaveError(label => { const text = label ? `⚠ ${label}保存失败（存储空间不足或隐私模式），改动可能未保存` : ''; if (saveMsg.textContent !== text) saveMsg.textContent = text; });
   const markCustom = () => { cfg.msgPreset = 'custom'; commit(); };
   const { check: mkChk, range: mkRng, seg: mkSeg, reset: mkReset, choices, syncers, sync } = fields(cfg, commit);
   const clearImage = runtime?.clearLocalBg ?? deleteLocalBgRecord;
@@ -260,7 +263,7 @@ export function mountSettings(
       el('<div class="mcb-row"><label for="mcb-v2-share-phycat">分享码附带当前自定义 Phycat 配色</label><input id="mcb-v2-share-phycat" type="checkbox"></div>'),
       el(`<div class="mcb-v2-btn-row">${button('v2-import-toggle', '导入配置或分享码')}</div>`),
       el(`<div class="mcb-v2-io-box" id="mcb-v2-import-box" hidden><textarea id="mcb-v2-import-text" placeholder="粘贴分享码（MUSE1:...）或配置 JSON"></textarea>${button('v2-import-apply', '应用导入')}</div>`),
-      el(status('io')),
+      el('<div id="mcb-v2-pending-ext"></div>'), el(status('io')),
     ]),
     group('高级自定义', [
       mkChk('mcb-v2-css-enable', 'customCssEnabled', '启用自定义 CSS', cssSave),
@@ -395,7 +398,8 @@ export function mountSettings(
     catch (err) { setMsg(target, err instanceof Error ? err.message : '导出失败', 'err'); return; }
     try {
       await navigator.clipboard.writeText(text);
-      setMsg(target, share ? `分享码已复制（${includeCss ? '含' : '不含'}自定义 CSS，${includePhycat ? '含自定义 Phycat 配色' : '不含完整配色'}）` : '配置 JSON 已复制 ✓', 'ok');
+      const warn = exportWarnings(cfg, share ? includeCss : true);
+      setMsg(target, `${share ? `分享码已复制（${includeCss ? '含' : '不含'}自定义 CSS，${includePhycat ? '含自定义 Phycat 配色' : '不含完整配色'}）` : '配置 JSON 已复制 ✓'}${warn.length ? `；注意：${warn.join('、')}，分享前请确认` : ''}`, 'ok');
     } catch {
       switchTab('general'); importBoxEl.hidden = false; importTextEl.value = text; importTextEl.select();
       showIo('请手动复制上方内容', 'err');
@@ -426,11 +430,15 @@ export function mountSettings(
     }
     Object.assign(cfg, res.patch); adoptThemeOrigin(cfg, res.patch, res.via === 'share');
     refreshConfig();
+    const pendingBox = q('#mcb-v2-pending-ext'); pendingBox.replaceChildren();
+    for (const p of res.pendingExternal ?? [])
+      pendingBox.append(pendingExternalRow(p.label, p.hosts, () => { cfg[p.key] = p.urls.join('\n'); refreshConfig(); showIo(`已启用导入的${p.label}（${p.hosts.join('、')}）`, 'ok'); }));
     const summary = count ? `已从${src}导入 ${count} 项配置` : '已从分享码还原默认外观';
-    showIo(`${summary}${res.includesCss ? '；自定义 CSS 默认关闭，请检查后在高级自定义开启' : ''}`, 'ok');
+    showIo(`${summary}${res.includesCss ? '；自定义 CSS 默认关闭，请检查后在高级自定义开启' : ''}${res.pendingExternal?.length ? '；外部链接待逐项确认，未确认前不会加载' : ''}${res.droppedExternal?.length ? `；已丢弃非 https 链接：${res.droppedExternal.join('、')}` : ''}`, 'ok');
   };
   q('#mcb-diag').onclick = async (e) => {
-    const btn = e.currentTarget as HTMLButtonElement, txt = JSON.stringify(runtime?.getDiagnostics() ?? { version, cfg }, null, 2);
+    const btn = e.currentTarget as HTMLButtonElement, txt = JSON.stringify(runtime?.getDiagnostics() ?? { version }, null, 2);
+    showIo('诊断信息已脱敏：不含完整配置、链接参数与自定义 CSS 原文', 'ok');
     console.log('[Muse 美化] 诊断信息\n', txt);
     try { await navigator.clipboard.writeText(txt); btn.textContent = '已复制 ✓'; } catch { btn.textContent = '见控制台'; }
     setTimeout(() => { btn.textContent = '复制诊断信息'; }, 1600);
@@ -446,8 +454,11 @@ export function mountSettings(
     if (e.key === 'Tab' && settingsEl.hasAttribute('aria-modal')) return trapTab(e, settingsEl);
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     if (e.key === 'Escape' && !embedded && shown) { stop(); close(); return; }
-    if (!e.altKey || e.metaKey || e.ctrlKey) return;
-    if ((e.code === 'Comma' || e.key === ',') && !e.shiftKey && !e.isComposing) { stop(); if (!e.repeat) toggle(); }
+    if (!e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.isComposing) return;
+    // Alt+, stays global (closes the panel from its own inputs); every other Alt+ chord is left to
+    // editors, where Option+key types characters on macOS. Repeat never re-fires a shortcut.
+    if (e.code === 'Comma' || e.key === ',') { stop(); if (!e.repeat) toggle(); return; }
+    if (e.repeat || (e.target instanceof Element && e.target.closest(`${EDITOR},input,select`))) return;
     else if (e.code === 'KeyW') { e.preventDefault(); if (runtime) runtime.cycleWidth(); else { cfg.width = WIDTH_PRESETS.find((w) => w > cfg.width + 10) ?? WIDTH_PRESETS[0]; commit(); } syncAll(); }
     else if (e.code === 'KeyT') { e.preventDefault(); cfg.timeline = !cfg.timeline; applyPlugin(); syncAll(); }
     else if (e.code === 'KeyB' || e.code === 'KeyM') { stop(); toggle(e.code === 'KeyB' ? 'appearance' : 'bubbles'); }
@@ -477,6 +488,7 @@ export function mountSettings(
   }).observe(doc, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'aria-hidden', 'data-state', 'open', 'style'] });
   window.addEventListener('resize', onViewportChange, { passive: true });
   document.addEventListener('fullscreenchange', onViewportChange);
+  watchConfigSync(next => { Object.assign(cfg, next); (applyAppearance ?? onAppearance)?.(); syncAll(); triggerCtrl.update(); });
   syncHost(); syncAll();
   return {
     open, close, toggle, switchTab, setPeek, sync: syncAll,

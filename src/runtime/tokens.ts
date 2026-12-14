@@ -45,7 +45,7 @@ export function resolveBgPaintCss(cfg: MuseConfig, ambientRgb: RgbTuple | null, 
   return pageDark ? '#12141c' : '#f8fafc';
 }
 
-const IMAGE_URL_RE = /^(https?:\/\/|data:image\/|blob:)/i;
+const IMAGE_URL_RE = /^(https:\/\/|data:image\/|blob:)/i;
 const imageCss = (src: string, pos: string, fit: 'cover' | 'contain' | 'tile') =>
   `url("${src.replace(/["\\]/g, '\\$&')}") ${pos} / ${fit === 'tile' ? 'auto' : fit} ${fit === 'tile' ? 'repeat' : 'no-repeat'}`;
 

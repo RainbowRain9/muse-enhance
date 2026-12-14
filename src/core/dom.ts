@@ -6,7 +6,7 @@ export function mountStyle(id: string, css = ''): HTMLStyleElement {
 export const bounds = (el: Element) => el.getBoundingClientRect();
 export const OWN = '#mcb-root,#mcb-bg-layer,#mcb-native-embed';
 export const ROW = '[data-message-item],[data-message-role]';
-export const EDITOR = 'textarea,[contenteditable="true"],[role="textbox"]';
+export const EDITOR = 'textarea,[contenteditable]:not([contenteditable="false"]),[role="textbox"]';
 
 export function syncAttrSet(prev: Set<Element>, next: Set<Element>, attr: string, value = '1'): void {
   for (const el of prev) if (!next.has(el)) el.removeAttribute(attr);

@@ -11,6 +11,42 @@ export interface ExportedConfigBundle {
 }
 
 const schema = 'muse-chat-beautify-config';
+export const MAX_IMPORT_CHARS = 512 * 1024;
+
+/** External URLs held back from an import until the user confirms each host in the UI. */
+export interface PendingExternal { key: 'customFontUrl' | 'bgImageUrl'; label: string; urls: string[]; hosts: string[] }
+const EXT_KEYS = [['customFontUrl', '在线字体 CSS'], ['bgImageUrl', '背景图片']] as const;
+/**
+ * Imported external URLs get the customCss treatment: nothing is applied (or requested) until the
+ * user confirms it per item. Only https URLs are confirmable; anything else is dropped for good.
+ * Mutates the patch in place; returns the held-back items plus what was dropped.
+ */
+export function guardImportedPatch(patch: Partial<MuseConfig>): { pendingExternal: PendingExternal[]; droppedExternal: string[] } {
+  const pendingExternal: PendingExternal[] = [], droppedExternal: string[] = [];
+  for (const [key, label] of EXT_KEYS) {
+    const raw = patch[key];
+    if (typeof raw !== 'string' || !raw.trim()) continue;
+    delete patch[key];
+    const urls: string[] = [], hosts: string[] = [];
+    for (const part of raw.split(key === 'customFontUrl' ? /[\n,]+/ : /\n+/)) {
+      const u = part.trim(); if (!u) continue;
+      let url: URL | null = null;
+      try { url = new URL(u); } catch {}
+      if (url?.protocol === 'https:') { urls.push(u); if (!hosts.includes(url.host)) hosts.push(url.host); }
+      else droppedExternal.push(url ? `${label}（${url.protocol}//${url.host}）` : `${label}（无效链接）`);
+    }
+    if (urls.length) pendingExternal.push({ key, label, urls, hosts });
+  }
+  return { pendingExternal, droppedExternal };
+}
+
+/** What an export would leak: signed/query URLs and custom CSS deserve a heads-up before sharing. */
+export function exportWarnings(cfg: MuseConfig, includeCss: boolean): string[] {
+  const out: string[] = [];
+  if ([cfg.bgImageUrl, cfg.customFontUrl].some(u => /[?#]/.test(u || ''))) out.push('含带参数的外部链接（可能带签名）');
+  if (includeCss && cfg.customCss.trim()) out.push('含自定义 CSS');
+  return out;
+}
 const TRANSIENT_KEYS = new Set(['bgHasLocal', 'bgLocalMeta']);
 const fail = (error: string) => ({ ok: false as const, error });
 
@@ -21,7 +57,8 @@ export function exportConfigToJson(cfg: MuseConfig): string {
   return JSON.stringify({ schema, version: 1, exportedAt: new Date().toISOString(), config: clean, ...(phycatPalettes.length ? { phycatPalettes } : {}) } satisfies ExportedConfigBundle, null, 2);
 }
 
-export function parseImportedConfig(rawText: string): { ok: true; patch: Partial<MuseConfig>; palettes?: CustomPhycatPalette[] } | { ok: false; error: string } {
+export function parseImportedConfig(rawText: string): { ok: true; patch: Partial<MuseConfig>; palettes?: CustomPhycatPalette[]; pendingExternal?: PendingExternal[]; droppedExternal?: string[] } | { ok: false; error: string } {
+  if (String(rawText || '').length > MAX_IMPORT_CHARS) return fail(`导入内容过大，上限 ${MAX_IMPORT_CHARS / 1024}KB`);
   const trimmed = String(rawText || '').trim();
   if (!trimmed) return fail('请先粘贴导出的配置 JSON');
   let parsed: unknown;
@@ -34,5 +71,6 @@ export function parseImportedConfig(rawText: string): { ok: true; patch: Partial
   if (isBundle && patch.customCss === '') { delete patch.customCss; delete patch.customCssEnabled; delete patch.customCssLive; }
   const palettes = isBundle ? sanitizeCustomPhycatPalettes(obj.phycatPalettes, MAX_PHY_PALETTES + 1) : [];
   if (palettes.length > MAX_PHY_PALETTES) return fail(`备份内配色超过 ${MAX_PHY_PALETTES} 套，请精简后重试`);
-  return { ok: true, patch, ...(palettes.length ? { palettes } : {}) };
+  const { pendingExternal, droppedExternal } = guardImportedPatch(patch);
+  return { ok: true, patch, ...(palettes.length ? { palettes } : {}), ...(pendingExternal.length ? { pendingExternal } : {}), ...(droppedExternal.length ? { droppedExternal } : {}) };
 }

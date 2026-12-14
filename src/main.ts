@@ -54,7 +54,7 @@ if (window.top === window.self) {
     onRefresh: refresh,
     onAppearance: applyPlugins,
     onThemeToneChange: handleToneChange,
-    onBgStateChange: () => settings?.sync(),
+    onBgStateChange: () => settings?.sync(), onConfigSync: () => settings?.refreshHost(),
   });
 
   ctx.getChat = runtime.getChat;

@@ -2,6 +2,8 @@ import { DEFAULTS, RANGES, sanitizeConfigNumber } from '../config/defaults';
 import type { MuseConfig } from '../types/config';
 
 type Keys<T, V> = Extract<{ [K in keyof T]: T[K] extends V ? K : never }[keyof T], keyof MuseConfig>;
+/** Template helper for internal constants/presets ONLY: never interpolate user data (config values,
+ * imported labels, URLs, file names) into the HTML string — assign those via textContent instead. */
 export const el = <T extends HTMLElement = HTMLElement>(html: string): T => {
   const t = document.createElement('template');
   t.innerHTML = html.trim();
@@ -81,4 +83,14 @@ export function trapTab(event: KeyboardEvent, panel: HTMLElement): void {
   const first = stops[0], last = stops.at(-1);
   if (!first || (panel.contains(event.target as Node) && document.activeElement !== (event.shiftKey ? first : last))) return;
   event.preventDefault(); (event.shiftKey ? last! : first).focus({ preventScroll: true });
+}
+
+/** One held-back imported external URL awaiting per-item confirmation; hosts render via textContent. */
+export function pendingExternalRow(label: string, hosts: string[], onEnable: () => void): HTMLElement {
+  const row = el('<div class="mcb-row mcb-v2-pending-ext"><span></span><span><button type="button" class="mcb-btn">启用</button><button type="button" class="mcb-btn">忽略</button></span></div>');
+  row.firstElementChild!.textContent = `导入含${label}（${hosts.join('、')}），未启用`;
+  const [enable, ignore] = row.querySelectorAll('button');
+  enable.onclick = () => { onEnable(); row.remove(); };
+  ignore.onclick = () => row.remove();
+  return row;
 }

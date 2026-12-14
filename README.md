@@ -9,6 +9,7 @@ Muse Chat（`muse.ai` / `museai.com`）对话美化与效率增强油猴脚本�
 - **发布前检查**：`pnpm verify && pnpm check:budget`；后一步检查实际油猴产物的字节数、gzip 大小和源码行数，超限会阻止发布。
 - **纯 Web 调试构建**：`pnpm build:web && pnpm check:web`（输出 `dist/muse-enhance.web.js`，不覆盖油猴产物）
 - **开源协议**：[MIT License](./LICENSE)
+- **数据存储**：配置与本地背景图按域名存于浏览器 localStorage / IndexedDB，`muse.ai` 与 `museai.com` 各存一份、互不相通（同域名多标签页会自动同步）；这是既定产品决策，不使用 GM 存储跨域名共享。
 
 ## 功能特性（v0.17.0）
 

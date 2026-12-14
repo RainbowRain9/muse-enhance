@@ -224,7 +224,11 @@ describe('share code round-trip', () => {
       expect(decoded.ok).toBe(true);
       if (!decoded.ok) continue;
       expect(decoded.includesCss).toBe(false);
-      expect(decoded.patch).toEqual(expected);
+      // External URLs round-trip through the pending-confirmation list, never straight into the patch.
+      const { customFontUrl, bgImageUrl, ...expectedPatch } = expected;
+      expect(decoded.patch).toEqual(expectedPatch);
+      const pendingUrls = (decoded.pendingExternal ?? []).flatMap(p => p.urls);
+      for (const u of [customFontUrl, bgImageUrl]) if (u?.startsWith('https://')) expect(pendingUrls).toContain(u);
       expect(decoded.patch).not.toHaveProperty('bgHasLocal');
       expect(decoded.patch).not.toHaveProperty('bgLocalMeta');
       for (const key of NON_VISUAL_KEYS) expect(decoded.patch).not.toHaveProperty(key);

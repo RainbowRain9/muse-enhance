@@ -63,7 +63,8 @@ win.document.body.innerHTML = chatSkeleton;
 // 模拟非安全上下文 / 无剪贴板权限，强制走 main 内置的“回填导入框”回退分支。
 Object.defineProperty(win.navigator, 'clipboard', { value: undefined, configurable: true });
 
-const debug = () => win.__MUSE_BEAUTIFY_DEBUG__?.();
+// S2: no diagnostics global on window; read persisted config (v2 envelope) instead.
+const storedCfg = () => { const raw = JSON.parse(win.localStorage.getItem('muse-chat-beautify:v1') || '{}'); return raw.cfg ?? raw; };
 const settings = () => win.document.getElementById('mcb-settings');
 const importText = () => win.document.getElementById('mcb-v2-import-text');
 
@@ -88,14 +89,11 @@ await check('document-start 同步完成样式、Token 与设置面板挂载', (
   assert.ok((style.textContent || '').length > 1000, '运行时样式内容为空');
   assert.match(win.document.documentElement.className, /\bmcb-[a-z-]+/, '根节点未应用运行时开关类');
   assert.match(win.document.documentElement.style.getPropertyValue('--mcb-width'), /^\d+px$/, '未写入聊天宽度 Token');
-  assert.equal(typeof win.__MUSE_BEAUTIFY_DEBUG__, 'function', '未暴露运行时诊断入口');
+  assert.equal(typeof win.__MUSE_BEAUTIFY_DEBUG__, 'undefined', '不应暴露运行时诊断入口');
   const root = win.document.getElementById('mcb-root');
   assert.ok(root?.classList.contains('mcb-v2'), '设置面板未挂载到 #mcb-root');
   assert.ok(win.document.getElementById('mcb-settings'), '缺少设置容器');
-  const diag = debug();
-  assert.ok(Number.isFinite(diag.cfg.width) && diag.cfg.width > 0, '配置宽度未加载');
-  assert.equal(diag.lastErrors.length, 0, `运行时记录错误：${JSON.stringify(diag.lastErrors)}`);
-  assert.ok(diag.mounted.style, '运行时报告样式未连接');
+  assert.match(win.document.documentElement.style.getPropertyValue('--mcb-width'), /^[1-9]\d*px$/, '配置宽度未加载');
 });
 
 await check('设置入口可打开 / 关闭，快捷键可再次呼出', async () => {
@@ -125,14 +123,14 @@ await check('已有 body 时，面板诊断和本地壁纸上传使用真实运�
     const file = d.getElementById('mcb-bg-file');
     Object.defineProperty(file, 'files', { configurable: true, value: [new win.File(['text'], 'notes.txt', { type: 'text/plain' })] });
     file.dispatchEvent(new win.Event('change'));
-    await waitFor('上传触发运行时校验', () => debug().background.loadError?.includes('图片'));
+    await waitFor('上传触发运行时校验', () => d.getElementById('mcb-bg-status')?.textContent.includes('图片'));
     const image = new win.File(['<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>'], 'wall.svg', { type: 'image/svg+xml' });
     Object.defineProperty(file, 'files', { configurable: true, value: [image] });
     file.dispatchEvent(new win.Event('change'));
-    await waitFor('本地壁纸应用', () => debug().cfg.bgHasLocal && debug().cfg.bgMode === 'image');
+    await waitFor('本地壁纸应用', () => storedCfg().bgHasLocal && storedCfg().bgMode === 'image');
     assert.match(d.getElementById('mcb-bg-img').src, /^blob:/);
     d.getElementById('mcb-bg-clear-local').click();
-    await waitFor('本地壁纸清除', () => !debug().cfg.bgHasLocal);
+    await waitFor('本地壁纸清除', () => !storedCfg().bgHasLocal);
   } finally { Object.defineProperty(win.navigator, 'clipboard', { configurable: true, value: undefined }); }
 });
 
@@ -228,7 +226,7 @@ await check('分享码导出 / 导入可往返恢复配置', async () => {
   };
 
   click('[data-bg-mode="color"]');
-  assert.equal(debug().cfg.bgMode, 'color', '切换背景模式未写入内存配置');
+  assert.equal(storedCfg().bgMode, 'color', '切换背景模式未写入内存配置');
   assert.match(win.localStorage.getItem('muse-chat-beautify:v1') || '', /"bgMode":"color"/);
 
   click('#mcb-v2-share-btn');
@@ -237,11 +235,11 @@ await check('分享码导出 / 导入可往返恢复配置', async () => {
   assert.ok(shareCode.startsWith('MUSE1:') || shareCode.startsWith('MUSE1R:'), '分享码前缀不正确');
 
   click('[data-bg-mode="off"]');
-  assert.equal(debug().cfg.bgMode, 'off');
+  assert.equal(storedCfg().bgMode, 'off');
 
   importText().value = shareCode;
   click('#mcb-v2-import-apply');
-  await waitFor('导入分享码后恢复背景模式', () => debug().cfg.bgMode === 'color');
+  await waitFor('导入分享码后恢复背景模式', () => storedCfg().bgMode === 'color');
   assert.match(win.localStorage.getItem('muse-chat-beautify:v1') || '', /"bgMode":"color"/);
   assert.equal(importText().value.trim(), shareCode, '导入后不应改写原始分享码');
 });

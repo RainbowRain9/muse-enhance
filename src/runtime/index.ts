@@ -2,7 +2,7 @@ import { mountStyle, OWN, ROW, setVars, watchScrollAnchor, watchViewport } from 
 import { version as APP_VERSION } from '../../package.json';
 import { WIDTH_PRESETS } from '../config/defaults';
 import { FONT_PRESETS, MONO_PRESETS } from '../config/presets';
-import { deleteLocalBgRecord, loadConfig, loadLocalBgRecord, loadRuntimeHints, saveConfig, saveLocalBgRecord, saveRuntimeHints } from '../core/storage';
+import { deleteLocalBgRecord, loadConfig, loadLocalBgRecord, loadRuntimeHints, saveConfig, saveLocalBgRecord, saveRuntimeHints, watchConfigSync } from '../core/storage';
 import { clamp, colorLuminance, formatBytes, type RgbTuple } from '../core/utils';
 import type { ChatSnapshot, MuseConfig } from '../types/config';
 import { applyCustomCss, CUSTOM_CSS_STYLE_ID, isSafeMode, removeCustomCss } from './custom-css';
@@ -13,7 +13,7 @@ import { getActiveOverlay, resolveAccentTokens, resolveBgView, resolveBodyFont, 
 
 export interface RuntimeHooks {
   config?: MuseConfig; onRefresh?: (getChat: () => ChatSnapshot) => void;
-  onAppearance?: () => void; onThemeToneChange?: (dark: boolean) => void; onBgStateChange?: () => void;
+  onAppearance?: () => void; onThemeToneChange?: (dark: boolean) => void; onBgStateChange?: () => void; onConfigSync?: () => void;
 }
 export interface RuntimeHandle {
   applyAppearance: () => void; refreshNow: () => void; cycleWidth: () => void; getChat: () => ChatSnapshot;
@@ -23,6 +23,7 @@ export interface RuntimeHandle {
 }
 
 const HISTORY_HOOKED = Symbol.for('muse-enhance:history-hooked');
+export const MAX_LOCAL_BG_BYTES = 12 * 1024 * 1024;
 const ROUTE_EVENT = 'mcb:route-change';
 
 function hookHistory(win: Window): void {
@@ -183,12 +184,12 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
       for (const p of [FONT_PRESETS.find((p) => p.id === cfg.fontPreset), MONO_PRESETS.find((p) => p.id === cfg.monoPreset)])
         for (const u of (p?.url ?? '').split(/\s+/)) if (u) urls.add(u);
       if (!isSafeMode()) {
-        for (const raw of String(cfg.customFontUrl || '').split(/[\n,]+/)) { const u = raw.trim(); if (/^https?:\/\/\S+$/i.test(u)) urls.add(u); }
+        for (const raw of String(cfg.customFontUrl || '').split(/[\n,]+/)) { const u = raw.trim(); if (/^https:\/\/\S+$/i.test(u)) urls.add(u); }
       }
     }
     const ex = new Map([...document.head.querySelectorAll<HTMLLinkElement>('link[data-mcb-font-link]')].map((el) => [el.dataset.mcbFontLink!, el]));
     for (const [u, el] of ex) if (!urls.has(u)) el.remove();
-    for (const u of urls) if (!ex.has(u)) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = u; l.dataset.mcbFontLink = u; document.head.appendChild(l); }
+    for (const u of urls) { const l = ex.get(u) ?? document.createElement('link'); l.rel = 'stylesheet'; l.referrerPolicy = 'no-referrer'; if (!ex.has(u)) { l.href = u; l.dataset.mcbFontLink = u; document.head.appendChild(l); } }
   };
 
   // Accent follows the same tone signal as the Phycat variables, so light/dark and theme switches stay in step.
@@ -354,23 +355,27 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
 
   // Synchronous document-start boot (0ms before first paint)
   safe('themeInit', () => syncTheme(true)); safe('rootTokens', applyRootTokens); safe('webFonts', syncWebFonts);
-  if (cfg.bgHasLocal) {
-    loadLocalBgRecord().then((rec) => {
-      if (rec?.blob) {
-        setLocalBgBlob(rec.blob);
-        if (!cfg.bgLocalMeta && rec.name) cfg.bgLocalMeta = `${rec.name} · ${formatBytes(rec.size || rec.blob.size)}`;
-        safe('bg', () => applyBackground(true)); hooks.onBgStateChange?.();
-      } else { cfg.bgHasLocal = false; cfg.bgLocalMeta = ''; saveConfig(cfg); hooks.onBgStateChange?.(); }
-    }).catch(() => {});
-  }
+  const reloadLocalBg = () => loadLocalBgRecord().then((rec) => {
+    if (rec?.blob) {
+      setLocalBgBlob(rec.blob);
+      if (!cfg.bgLocalMeta && rec.name) cfg.bgLocalMeta = `${rec.name} · ${formatBytes(rec.size || rec.blob.size)}`;
+      safe('bg', () => applyBackground(true)); hooks.onBgStateChange?.();
+    } else if (cfg.bgHasLocal) { cfg.bgHasLocal = false; cfg.bgLocalMeta = ''; saveConfig(cfg); hooks.onBgStateChange?.(); }
+  }).catch(() => {});
+  if (cfg.bgHasLocal) reloadLocalBg();
+  // Another tab saved: adopt its config wholesale and repaint; never save back (no ping-pong).
+  watchConfigSync((next) => {
+    Object.assign(cfg, next); applyAppearance(); hooks.onConfigSync?.();
+    if (cfg.bgHasLocal && !localBgUrl) reloadLocalBg();
+    if (!cfg.bgHasLocal && localBgUrl) { setLocalBgBlob(null); applyAppearance(); }
+  }, signal);
 
   domObs.observe(doc, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['data-message-role', 'data-message-item'] });
   themeObs.observe(doc, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] });
   darkMedia?.addEventListener?.('change', refreshTheme, { signal });
-  const connect = (win: Window & { __MUSE_BEAUTIFY_DEBUG__?: typeof getDiagnostics }) => {
-    hookHistory(win);
-    win.__MUSE_BEAUTIFY_DEBUG__ = getDiagnostics;
-  };
+  // No diagnostics global on window/unsafeWindow: page scripts must not fingerprint the script
+  // or read config through it. Diagnostics stay behind the settings panel copy button (redacted).
+  const connect = (win: Window) => hookHistory(win);
   connect(window);
   try { const uw = (globalThis as { unsafeWindow?: Window }).unsafeWindow; if (uw && uw !== window) connect(uw); } catch {}
 
@@ -401,8 +406,12 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
   function getDiagnostics(): Record<string, unknown> {
     const { scroll, questions, via } = engine.getChat(), log = findMessageLog();
     const count = (selector: string) => document.querySelectorAll(selector).length;
+    // Redacted for sharing: no query strings (session ids / signatures), no customCss text, URL hosts only.
+    const host = (u: string) => { try { const x = new URL(u); return x.protocol === 'https:' || x.protocol === 'http:' ? x.host : x.protocol; } catch { return u ? '(invalid)' : ''; } };
+    const { customCss, customFontUrl, bgImageUrl, bgLocalMeta, ...rest } = cfg;
     return {
-      version: APP_VERSION, url: location.href, viewport: { w: innerWidth, h: innerHeight }, cfg: { ...cfg },
+      version: APP_VERSION, url: `${location.origin}${location.pathname}`, viewport: { w: innerWidth, h: innerHeight },
+      cfg: { ...rest, customCss: customCss ? `(${customCss.length} chars)` : '', customFontUrl: customFontUrl.split(/[\n,]+/).map(s => host(s.trim())).filter(Boolean).join(','), bgImageUrl: host(bgImageUrl), bgLocalMeta: bgLocalMeta ? '(local file)' : '' },
       mounted: { style: style.isConnected, bgLayer: bgLayer.isConnected }, lastErrors: [...lastErrors],
       resolvedFonts: { body: resolveBodyFont(cfg) || '(default)', mono: resolveMonoFont(cfg) || '(default)' },
       background: { mode: cfg.bgMode, scope: cfg.bgScope, activeOverlay: `${getActiveOverlay(cfg)}% (${cfg.bgOverlayTone})`, paneRect: findChatPane(scroll).rect, loadError: bgLoadError || undefined },
@@ -417,6 +426,7 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
     getLocalBgUrl: () => localBgUrl, getBgLoadError: () => bgLoadError, getSampledBgRgb: () => sampledBgRgb,
     async uploadLocalBg(file) {
       if (!/^image\//i.test(file.type)) { bgLoadError = '请选择图片文件'; return { ok: false, error: bgLoadError }; }
+      if (file.size > MAX_LOCAL_BG_BYTES) { bgLoadError = `图片超过 ${MAX_LOCAL_BG_BYTES / 1024 / 1024}MB 上限，请压缩后重试`; return { ok: false, error: bgLoadError }; }
       try {
         const processed = await prepareImageBlob(file);
         try { await saveLocalBgRecord({ blob: processed, name: file.name, size: processed.size }); cfg.bgLocalMeta = `${file.name} · ${formatBytes(processed.size)}`; }

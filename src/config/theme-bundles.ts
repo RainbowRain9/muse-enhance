@@ -1,4 +1,4 @@
-import { readJson, writeJson } from '../core/storage';
+import { notifySave, readJson, writeJson } from '../core/storage';
 import { clamp, colorLuminance, formatFontFamily, hexToRgb, normalizeHex } from '../core/utils';
 import type { CodeThemeId, MsgBorderStyle, MsgShadowStyle, MuseConfig, ThemeMode } from '../types/config';
 import { DEFAULTS, MAX_CUSTOM_CSS, THEME_ID_RE, sanitizeConfigPatch } from './defaults';
@@ -261,7 +261,7 @@ export function loadCustomThemes(): CustomTheme[] {
 export function getThemeBundleOrCustom(id: string, custom?: readonly CustomTheme[]): ThemeEntry | undefined {
   return getBuiltInTheme(id) ?? (custom ?? loadCustomThemes()).find((t) => t.id === id);
 }
-export const saveCustomThemes = (list: CustomTheme[]): void => { writeJson(CUSTOM_KEY, list.slice(0, MAX_CUSTOM)); };
+export const saveCustomThemes = (list: CustomTheme[]): boolean => notifySave('自定义主题', writeJson(CUSTOM_KEY, list.slice(0, MAX_CUSTOM)));
 /**
  * 当前外观的派生来源。调色或换字体会让 activeThemeId 解绑清空，但另存时仍要沿用所选预设的另一侧明暗，
  * 所以来源单独记在 themeOriginId：套用主题时写入，解绑不动，备份、恢复与导入跟外观一起走。
@@ -282,7 +282,7 @@ export function addCustomTheme(label: string, cfg: MuseConfig, tone?: ThemeTone)
     id: uid('custom'), label: label.trim().slice(0, 24), createdAt: timestamp(), fallbackThemeId,
     [slot]: patch, ...(custom?.[other] ? { [other]: custom[other] } : {}),
   };
-  saveCustomThemes([theme, ...list.filter((i) => i.id !== theme.id)]);
+  saveCustomThemes([theme, ...list.filter((i) => i.id !== theme.id)]); // failure surfaces via onSaveError + caller re-read
   return theme;
 }
 export function updateCustomThemeSlot(id: string, cfg: MuseConfig, tone: ThemeTone): CustomTheme | undefined {
@@ -290,10 +290,9 @@ export function updateCustomThemeSlot(id: string, cfg: MuseConfig, tone: ThemeTo
   if (idx < 0) return undefined;
   const patch = themePatch(cfg), theme: CustomTheme = { ...list[idx], [tone]: patch };
   list[idx] = theme;
-  saveCustomThemes(list);
-  return theme;
+  return saveCustomThemes(list) ? theme : undefined;
 }
-export const removeCustomTheme = (id: string): void => saveCustomThemes(loadCustomThemes().filter((i) => i.id !== id));
+export const removeCustomTheme = (id: string): boolean => saveCustomThemes(loadCustomThemes().filter((i) => i.id !== id));
 
 export function loadThemeBackups(): ThemeBackup[] {
   return loadList(BACKUP_KEY, MAX_BACKUPS, (rec) => {
@@ -308,7 +307,7 @@ export function loadThemeBackups(): ThemeBackup[] {
     };
   });
 }
-export const saveThemeBackups = (list: ThemeBackup[]): void => { writeJson(BACKUP_KEY, list.slice(0, MAX_BACKUPS)); };
+export const saveThemeBackups = (list: ThemeBackup[]): boolean => notifySave('主题备份', writeJson(BACKUP_KEY, list.slice(0, MAX_BACKUPS)));
 export function pushThemeBackup(cfg: MuseConfig, label = '切换前外观', opts: ThemeBackupOptions = {}): ThemeBackup {
   const patch = themePatch(cfg), list = loadThemeBackups();
   const includeCss = !!opts.includeCss;

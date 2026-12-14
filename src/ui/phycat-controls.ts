@@ -1,6 +1,6 @@
 import { queryIn } from '../core/dom';
 import { PHYCAT_THEMES } from '../config/presets';
-import { exportPhycatJson, getCustomPhycatPalette, loadCustomPhycatPalettes, parsePhycatJson, saveCustomPhycatPalettes, upsertCustomPhycatPalette } from '../config/phycat-palettes';
+import { exportPhycatJson, getCustomPhycatPalette, loadCustomPhycatPalettes, MAX_PHYCAT_JSON_CHARS, parsePhycatJson, saveCustomPhycatPalettes, upsertCustomPhycatPalette } from '../config/phycat-palettes';
 import { THEME_GROUPS } from '../config/theme-bundles';
 import type { MuseConfig } from '../types/config';
 import { button, el, fields, group, option, selectButton } from './controls';
@@ -44,6 +44,7 @@ export function createPhycatControls(cfg: MuseConfig, commit: () => void) {
   file.onchange = async () => {
     const f = file.files?.[0]; if (!f) return;
     file.value = '';
+    if (f.size > MAX_PHYCAT_JSON_CHARS) return say(`文件过大，上限 ${MAX_PHYCAT_JSON_CHARS / 1024}KB`);
     try { text.value = await f.text(); say('已读取文件，请选择新建或补入'); }
     catch { say('文件读取失败'); }
   };
