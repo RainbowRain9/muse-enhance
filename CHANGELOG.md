@@ -6,6 +6,27 @@
 
 ---
 
+## [0.18.0] - 2026-12-14
+
+### 新增
+
+- 文件预览 Markdown 美化：自动识别右侧文件预览面板与独立 TipTap Markdown 预览区，同步套用字体排版、阅读增强、Phycat 标题/高亮/Callout 与代码块样式，并在「排版阅读 → 文件预览 Markdown」提供开关、Phycat 风格与预览正文栏宽度调节（`contenteditable="true"` 编辑态下保持 ProseMirror 节点安全）。
+- 对话建议按钮美化：为回复末端的快捷建议按钮新增主题适配卡片样式与触屏 44px 命中高度，在「气泡主题 → 对话建议」支持开关及「导引条 / 胶囊 / 极简」三种风格切换。
+
+### 修复
+
+- 修复提问气泡偶发未生效或右对齐失效的问题：补充 `.hatch-chat-groupable-bubble` 与嵌套角色节点匹配、支持气泡预设 `auto` 下的显式纯色/渐变模式、兼容延迟渲染与宿主改写 `html.style` 的自愈，并将图文/视频媒体卡片排除在文字气泡内边距与 `fit-content` 缩窄之外。
+- 修复 Phycat Callout 与引用块渲染异常：支持内联 `<span>` 拆分、多层包装与流式分片追加 `[!type]-` 标题的无损解析与折叠；清除 `.prose` 对 Callout 与普通引用块的斜体与弯引号继承，并为普通 `✨`/`💡` 引用卡片补齐可开关的右下角淡水印。
+- 修复 `.hatch-md-code`（如 `json`）代码块顶部出现双顶栏与多余留白的问题：向上合并多层包裹内的原生工具栏、保留原生下载/复制等图标动作并去除重复复制按钮与外层灰底内边距，当代码区缺少 `language-*` 属性时自动从原生工具栏标签识别并格式化语言名（如 `JSON`）。
+- 修复打开侧边「空间」或「文件预览」分屏时左侧主聊天界面糊上一层白罩的问题：收紧分屏 `findChatPane` 的面板宽度判定，自动清除盖在聊天列上的无内容白罩与模糊遮罩，并在分屏存在时还原被淡化容器的正常不透明度。
+
+### 工程与维护
+
+- 抽取共享 DOM / 属性集合收敛（`OWN`、`syncAttrSet`）与存储、浮层探测工具，同步更新 [docs/ENGINEERING_SPEC.md](./docs/ENGINEERING_SPEC.md) 与 `scripts/check-budget.mjs` 体积基线（`350 kB` / `100 kB` gzip / `6,000` 行）。
+- 新增 `tests/md-preview-and-suggestions.test.ts`、补充 `tests/code-block.test.ts` 与 `tests/bugs-property.test.ts` 回归及 PBT 用例，自动化测试增至 263 项。
+
+---
+
 ## [0.17.0] - 2026-12-14
 
 ### 新增
