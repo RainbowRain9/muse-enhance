@@ -90,9 +90,11 @@
 
 ---
 
-## 阶段五：Chrome 扩展版（MV3，四批硬化之后，下一阶段计划）
+## 阶段五：Chrome 扩展版（MV3，下下阶段，先设计后实现）
 
-> 目标：与油猴版共用同一套源码与入口，扩展版作为第二分发形态；本节只列计划，不在 v0.20 四批内实现。验收口径与四批相同：属性测试 + 最小反例、CHANGELOG、门禁全绿、本地提交不 push（发布动作另行确认）。
+> 定性（Rain 2026-12-15）：扩展版是四批硬化与下一阶段之后的事，**先做设计、后实现**，不在本轮实现。设计输入：竞品 / 实现方案 / 教程调研报告 `~/workspace/your_files/muse-enhance-Chrome扩展调研-2026-12-15.md`（并行调研中，落盘后作为本节设计稿的依据）。目标：与油猴版共用同一套源码与入口，扩展版作为第二分发形态。验收口径与四批相同：属性测试 + 最小反例、CHANGELOG、门禁全绿、本地提交不 push（发布动作另行确认）。
+
+- [ ] **EXT0 设计稿先行** — 动工前先出设计稿并经 Rain 确认：设置载体四选一（action popup / options 页 / sidePanel / 页面内面板，含与现有六栏设置面板的复用方式）、与油猴版的功能对等表（逐项标注等价 / 降级 / 扩展独有，如菜单、存储、快捷键）、权限清单（host 权限、scripting、storage、contextMenus 等逐项最小化论证）、插件适配与设置弹窗的交互稿。验收：设计稿落档（引用上行调研报告）且四选一、对等表、权限清单均有明确结论，未确认前不进入 EXT1。
 
 - [ ] **EXT1 ext 构建模式** — 新增 `ext` 构建模式，复用 web 构建的 GM shim 与 `src/main.ts` 单一入口（不复制生命周期编排），生成 `manifest.json`（MV3；`content_scripts.matches` 仅 `https://muse.ai/*` 与 `https://museai.com/*`、`run_at: document_start`、`all_frames: false`）与扩展图标；构建产物目录与油猴 / web 产物互不覆盖。验收：构建冒烟（manifest 字段精确断言 + 产物可被 Chrome 未打包加载）。
 - [ ] **EXT2 MAIN world 桥与路由零闪烁验证** — 隔离世界 content script 无法 hook 页面 `history`：二选一并写明结论——(a) MAIN world 小桥脚本 hook `history.pushState/replaceState` 并以 `CustomEvent` 通知隔离世界；或 (b) 先实测仅 MutationObserver + `popstate/hashchange` 兜底是否足够。验收：真机切对话零闪烁（无原生样式闪回）、与油猴版同口径对照记录落档。
