@@ -621,6 +621,9 @@ describe('Stage 3: six-column workspace', () => {
       /#mcb-native-nav-btn:focus-visible[^{]*\{ outline: 2px solid var\(--v2-active-ring\)/,
       /\.mcb-link-btn \{[^}]*color: var\(--mcb-accent\)/,
       /:is\(select,input\[type="text"\],textarea\):focus \{ border-color: var\(--v2-active-ring\); \}/,
+      // The selection ring is state-gated: resting theme cards and code theme tiles keep the neutral border and only tint it on hover.
+      /#mcb-settings :is\(\.mcb-theme-card,\.mcb-code-theme-tile,\.mcb-btn\)\.is-active \{ color: var\(--mcb-fg\); border-color: var\(--v2-active-ring\); box-shadow: 0 0 0 1\.5px var\(--v2-active-ring\); \}/,
+      /#mcb-settings :is\(\.mcb-theme-card,\.mcb-code-theme-tile\):not\(\.is-active\):hover \{ border-color: color-mix\(in srgb, var\(--v2-active-ring\) 34%, var\(--mcb-border\)\); \}/,
     ]) expect(css).toMatch(re);
 
     // One radius, one 1px border and one secondary-text scale for cards and inputs.

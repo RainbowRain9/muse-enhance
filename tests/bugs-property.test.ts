@@ -14,15 +14,17 @@ import {
   loadThemeBackups,
   popThemeBackup,
   pushThemeBackup,
+  resolveEffectiveTone,
   sameThemePatch,
   SURFACE_MATERIALS,
+  syncActiveThemeForTone,
   THEME_KEYS,
   themePatch,
   themeTone,
   type MaterialId,
   type ThemeTone,
 } from '../src/config/theme-bundles';
-import { shouldSuppressScrollAnchor } from '../src/core/dom';
+import { mountStyle, setVars, shouldSuppressScrollAnchor } from '../src/core/dom';
 import { findBlockingOverlay, isBlockingOverlayOpen } from '../src/core/overlay';
 import { saveConfig } from '../src/core/storage';
 import { hexToRgb, mixRgb, wcagContrast } from '../src/core/utils';
@@ -40,8 +42,9 @@ import timelineCss from '../src/features/timeline/style.css?inline';
 import { bootRuntime, type RuntimeHandle } from '../src/runtime';
 import { DomEngine, isVisible } from '../src/runtime/dom-engine';
 import { enhancePhycat, findHighlightSpans, HL_EMOJI, revertCallouts, revertHighlights } from '../src/runtime/phycat';
-import { computeReadableFg, resolveMessageStyleTokens } from '../src/runtime/tokens';
+import { computeReadableFg, resolveAccentTokens, resolveMessageStyleTokens } from '../src/runtime/tokens';
 import runtimeCss from '../src/runtime/style.css?inline';
+import { codeCss } from '../src/styles';
 import type { MuseConfig } from '../src/types/config';
 import { EntryTriggerController } from '../src/ui/entry-trigger';
 import { mountSettings } from '../src/ui/settings';
@@ -1888,5 +1891,73 @@ describe('Historical Bugs -> Property-Based Tests', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  // -------------------------------------------------------------------------
+  // Selection ring (2026-12, after v0.19.2): merging the theme card and the code theme tile into
+  // one shared accent ring dropped the .is-active gate, so every preset looked selected at once.
+  // -------------------------------------------------------------------------
+  it('[selection-ring] only the selected theme card and code theme tile wear the accent ring, in both tones and after any click sequence', () => {
+    mountStyle('mcb-code-style', codeCss); // Features mount their sheets before the settings sheet, as in the app.
+    const TILES = '.mcb-theme-card, .mcb-code-theme-tile';
+    let pageDark = false;
+    const cfg: MuseConfig = { ...DEFAULTS };
+    const handle = mountSettings('test', cfg)!;
+    const settings = document.getElementById('mcb-settings')!;
+    const tile = <T extends HTMLElement = HTMLElement>(selector: string) => settings.querySelector<T>(selector)!;
+    const all = (selector: string) => [...settings.querySelectorAll<HTMLButtonElement>(selector)];
+    /** Two inert probes resolve the tokens exactly as the cascade paints them, so no assertion hard-codes a color format. */
+    const probe = (decl: string) => { const p = document.createElement('i'); p.style.borderColor = decl; settings.append(p); return p; };
+    const ringProbe = probe('var(--v2-active-ring)'), neutralProbe = probe('var(--mcb-border)');
+    /** Same order as the app: the runtime re-resolves the accent tokens, then the panel syncs. */
+    const syncPage = () => { setVars(document.documentElement, resolveAccentTokens(cfg, pageDark), '--'); handle.sync(); };
+    const flipDark = () => {
+      const before = resolveEffectiveTone(cfg.themeMode, pageDark);
+      pageDark = !pageDark; document.documentElement.classList.toggle('mcb-dark', pageDark);
+      syncActiveThemeForTone(cfg, pageDark, undefined, before); syncPage();
+    };
+    /** Selection stays exclusive, and the class never disagrees with aria-pressed. */
+    const expectSelection = () => {
+      expect(all('.mcb-theme-card.is-active').length).toBeLessThanOrEqual(1);
+      expect(all('.mcb-code-theme-tile.is-active').map((el) => el.dataset.codeTheme)).toEqual([cfg.codeTheme]);
+      for (const el of all(TILES)) expect(el.getAttribute('aria-pressed') === 'true').toBe(el.classList.contains('is-active'));
+    };
+    /** The ring is a function of the selected state alone: the selected tile wears it, every resting tile keeps the neutral hairline. */
+    const expectExclusiveRing = () => {
+      const ring = getComputedStyle(ringProbe).borderColor, neutral = getComputedStyle(neutralProbe).borderColor;
+      expect(neutral).not.toBe(ring);
+      for (const el of all(TILES)) {
+        const on = el.classList.contains('is-active'), style = getComputedStyle(el);
+        expect(style.borderColor).toBe(on ? ring : neutral);
+        expect(style.boxShadow.includes(ring)).toBe(on);
+      }
+      expectSelection();
+    };
+
+    // Minimal counterexample from the report, in both tones: Claude is the chosen preset, so it alone wears the ring.
+    syncPage(); expectExclusiveRing();
+    tile('.mcb-theme-card[data-theme-id="claude"]').click();
+    expect(all('.mcb-theme-card.is-active').map((c) => c.dataset.themeId)).toEqual(['claude']);
+    expectExclusiveRing(); flipDark(); expectExclusiveRing(); flipDark();
+
+    const steps: Record<string, (n: number) => void> = {
+      pick: (n) => all('.mcb-theme-card')[n % all('.mcb-theme-card').length].click(), // 一键选择预设主题
+      code: (n) => all('[data-code-theme]')[n % 9].click(),
+      mode: (n) => all('[data-theme-mode]')[n % 3].click(), // 跟随系统 / 始终浅色 / 始终深色
+      dark: flipDark, // 系统明暗热切
+      tweak: () => { cfg.bgColor = '#102030'; handle.sync(); }, // 手动调色板会解绑当前主题
+      save: () => { // 保存为自定义主题会重建卡片网格；旧主题经二次确认删除，至多留一张，网格不随序列数膨胀
+        const stale = all('.mcb-theme-del')[1];
+        if (stale) { stale.click(); stale.click(); }
+        tile('#mcb-theme-save').click(); tile<HTMLInputElement>('#mcb-theme-name').value = '自定义搭配'; tile('#mcb-theme-save-ok').click();
+      },
+      restore: () => tile('#mcb-theme-restore').click(),
+    };
+    // A cold style read costs ~2ms in happy-dom, so every step gets the cheap DOM check and each sequence one full cascade sweep.
+    forAll(arb.array(arb.tuple(arb.constantFrom(...Object.keys(steps)), arb.int(0, 11)), { minLength: 1, maxLength: 6 }),
+      (seq) => {
+        for (const [name, n] of seq) { steps[name](n); expectSelection(); }
+        setVars(document.documentElement, resolveAccentTokens(cfg, pageDark), '--'); expectExclusiveRing();
+      }, { runs: 8, seed: 1912 });
   });
 });

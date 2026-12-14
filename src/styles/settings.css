@@ -167,8 +167,9 @@ html.mcb-msg-user-on #mcb-msg-pv-user { background: var(--mcb-user-bg,var(--mcb-
 .mcb-preview h2 { font-size: 13px; }
 .mcb-phy-pv-co { border-radius: 8px; padding: 5px 9px; background: var(--phycat-callout-tip-background); border-left: 3px solid var(--phycat-callout-tip-title-color); }
 #mcb-phy-themes { display: grid; grid-template-columns: repeat(auto-fill,minmax(108px,1fr)); gap: 8px; }
-#mcb-settings :is(.mcb-theme-card,.mcb-code-theme-tile,.mcb-btn.is-active) { color: var(--mcb-fg); border-color: var(--v2-active-ring); box-shadow: 0 0 0 1.5px var(--v2-active-ring); }
-#mcb-settings :is(.mcb-theme-card,.mcb-code-theme-tile):hover { border-color: color-mix(in srgb, var(--v2-active-ring) 34%, var(--mcb-border)); }
+/* One selection ring, worn only by the selected theme card, code theme tile or mcb-btn; resting tiles keep the neutral border and only tint it on hover. */
+#mcb-settings :is(.mcb-theme-card,.mcb-code-theme-tile,.mcb-btn).is-active { color: var(--mcb-fg); border-color: var(--v2-active-ring); box-shadow: 0 0 0 1.5px var(--v2-active-ring); }
+#mcb-settings :is(.mcb-theme-card,.mcb-code-theme-tile):not(.is-active):hover { border-color: color-mix(in srgb, var(--v2-active-ring) 34%, var(--mcb-border)); }
 #mcb-phy-themes span { display: inline-block; vertical-align: middle; width: 14px; height: 14px; margin-right: 6px; border-radius: 50%; background: var(--l); }
 .mcb-dark #mcb-phy-themes span { background: var(--d); }
 
