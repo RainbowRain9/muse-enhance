@@ -215,7 +215,7 @@ describe('legacy runtime transient chat UI markers', () => {
       const css = document.getElementById('mcb-style')?.textContent || '';
       expect(css).toContain('[data-hatch-chat-scroll-affordance="true"] .pointer-events-none');
       expect(css).toContain('[data-pel-click="chat_scroll_to_bottom"]');
-      expect(css).toContain('var(--mcb-composer-bg, rgba(255, 255, 255, .58))');
+      expect(css).toContain('var(--mcb-composer-bg, #ffffff94)');
     } finally {
       config.bgMode = prevBgMode;
       config.bgScope = prevBgScope;

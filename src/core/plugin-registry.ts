@@ -12,35 +12,15 @@ export class FeatureRegistry {
     return [...this.plugins.values()];
   }
 
-  runInit(ctx: FeatureContext): void {
-    for (const plugin of this.plugins.values()) {
-      this.safeCall(plugin.id, 'init', () => plugin.init?.(ctx));
-    }
-  }
+  runInit(ctx: FeatureContext) { this.run('init', ctx); }
+  runRefresh(ctx: FeatureContext) { this.run('onRefresh', ctx); }
+  runAppearance(ctx: FeatureContext) { this.run('onAppearance', ctx); }
+  disposeAll() { this.run('dispose'); }
 
-  runRefresh(ctx: FeatureContext): void {
+  private run(phase: 'init' | 'onRefresh' | 'onAppearance' | 'dispose', ctx?: FeatureContext) {
     for (const plugin of this.plugins.values()) {
-      this.safeCall(plugin.id, 'onRefresh', () => plugin.onRefresh?.(ctx));
-    }
-  }
-
-  runAppearance(ctx: FeatureContext): void {
-    for (const plugin of this.plugins.values()) {
-      this.safeCall(plugin.id, 'onAppearance', () => plugin.onAppearance?.(ctx));
-    }
-  }
-
-  disposeAll(): void {
-    for (const plugin of this.plugins.values()) {
-      this.safeCall(plugin.id, 'dispose', () => plugin.dispose?.());
-    }
-  }
-
-  private safeCall(id: string, phase: string, fn: () => void): void {
-    try {
-      fn();
-    } catch (err) {
-      console.error(`[Muse 美化][plugin:${id}:${phase}]`, err);
+      try { if (phase === 'dispose') plugin.dispose?.(); else plugin[phase]?.(ctx!); }
+      catch (err) { console.error(`[Muse 美化][plugin:${plugin.id}:${phase}]`, err); }
     }
   }
 }

@@ -647,6 +647,21 @@ describe('settings-v2 import flow', () => {
     expect(loadConfig()).toMatchObject({ customCss: css, customCssEnabled: false, customCssLive: false });
   });
 
+  it.each(['share', 'json'])('[review] restores the first %s import immediately through the live button', async via => {
+    localStorage.clear(); document.body.replaceChildren();
+    const cfg = makeConfig({ msgRadius: 23 }), ui = mountSettingsV2('test', cfg)!;
+    const restore = document.querySelector<HTMLButtonElement>('#mcb-theme-restore')!;
+    expect(restore.disabled).toBe(true);
+    ui.open('general');
+    const text = document.querySelector<HTMLTextAreaElement>('#mcb-v2-import-text')!;
+    text.value = via === 'json' ? '{"msgRadius":12}' : await encodeThemeShareCode(makeConfig({ msgRadius: 12 }));
+    document.getElementById('mcb-v2-import-apply')!.click();
+    await vi.waitFor(() => expect(cfg.msgRadius).toBe(12));
+    expect(loadThemeBackups()).toHaveLength(1); ui.switchTab('appearance');
+    expect(restore.disabled).toBe(false); expect(restore.title).toContain('导入'); restore.click();
+    expect(cfg.msgRadius).toBe(23); expect(restore.disabled).toBe(true); ui.close();
+  });
+
   it('backs up the local custom CSS before a CSS-bearing import overwrites it', async () => {
     localStorage.clear();
     document.head.replaceChildren();

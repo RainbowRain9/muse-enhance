@@ -1,10 +1,20 @@
+import { icon as svgIcon } from '../../core/icons';
 import type { CodeBlockConfig, CodeThemeId } from '../../types/config';
 import { findNativeToolbar } from './native-toolbar';
 import { languageLabel, lineCount, numberGutter, readSource } from './source';
 import { applyShikiTokens, AUTO_DARK, AUTO_LIGHT, clearShikiTokens, codeThemeState, releaseCodeThemeStyle, retainCodeThemeStyle, type CodeThemeState } from './theme';
 
 type BlockConfig = Omit<CodeBlockConfig, 'codeTheme'> & { codeTheme?: CodeThemeId };
-const THEME_ATTRS = ['data-mcb-code-theme', 'data-mcb-code-auto-light', 'data-mcb-code-auto-dark'] as const;
+function syncTheme(el: HTMLElement | null, id?: CodeThemeId) {
+  if (!el) return;
+  const set = (name: string, value?: string) => {
+    if (!value) el.removeAttribute(name);
+    else if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+  };
+  set('data-mcb-code-theme', id);
+  set('data-mcb-code-auto-light', id === 'auto' ? AUTO_LIGHT : undefined);
+  set('data-mcb-code-auto-dark', id === 'auto' ? AUTO_DARK : undefined);
+}
 
 const IC = {
   wrap: '<path d="M3 5h18M3 12h13a4 4 0 0 1 0 8h-5m3-3-3 3 3 3M3 19h3"/>',
@@ -15,7 +25,7 @@ const IC = {
 function ctrl(icon: keyof typeof IC, title: string, label = ''): HTMLButtonElement {
   const b = document.createElement('button');
   b.type = 'button'; b.className = `mcb-code-${icon}`; b.title = title; b.setAttribute('aria-label', title);
-  b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" aria-hidden="true">${IC[icon]}</svg>${label ? `<span>${label}</span>` : ''}`;
+  b.innerHTML = svgIcon(IC[icon], 1.75) + (label ? `<span>${label}</span>` : '');
   return b;
 }
 
@@ -31,7 +41,6 @@ export class CodeBlock {
   private folded?: boolean; private wrapped?: boolean;
   private feedbackTimer?: ReturnType<typeof setTimeout>;
   private lines = 0;
-  private theme?: CodeThemeState;
 
   constructor(private readonly pre: HTMLPreElement, private config: BlockConfig) {
     this.bar.className = 'mcb-code-bar'; this.bar.dataset.mcbGen = '1'; this.bar.setAttribute('role', 'group'); this.bar.setAttribute('aria-label', '代码块操作');
@@ -39,17 +48,17 @@ export class CodeBlock {
     this.language.className = 'mcb-code-language'; this.count.className = 'mcb-code-count';
     this.copy.lastElementChild!.setAttribute('aria-live', 'polite');
     this.bar.append(this.dots, this.language, this.count, this.wrap, this.copy, this.fold);
-    this.bar.addEventListener('click', (e) => e.stopPropagation());
-    this.wrap.addEventListener('click', () => { this.wrapped = !(this.wrapped ?? this.config.codeWrap); this.render(); });
-    this.fold.addEventListener('click', () => { this.folded = this.pre.dataset.mcbFolded !== 'true'; this.render(); });
-    this.copy.addEventListener('click', () => void this.copySource());
+    this.bar.onclick = (e) => e.stopPropagation();
+    this.wrap.onclick = () => { this.wrapped = !(this.wrapped ?? this.config.codeWrap); this.render(); };
+    this.fold.onclick = () => { this.folded = this.pre.dataset.mcbFolded !== 'true'; this.render(); };
+    this.copy.onclick = () => void this.copySource();
   }
 
   private get source(): HTMLElement { return this.pre.querySelector('code') ?? this.pre; }
 
   private mountToolbar(): void {
     const tb = findNativeToolbar(this.pre, this.bar);
-    if (tb !== this.toolbar) { this.clearThemeAttrs(this.toolbar); this.toolbar?.removeAttribute('data-mcb-code-toolbar'); this.toolbar = tb; }
+    if (tb !== this.toolbar) { syncTheme(this.toolbar); this.toolbar?.removeAttribute('data-mcb-code-toolbar'); this.toolbar = tb; }
     if (tb) {
       if (!tb.hasAttribute('data-mcb-code-toolbar')) tb.dataset.mcbCodeToolbar = '1';
       if (this.copy.parentElement) this.copy.remove();
@@ -63,30 +72,14 @@ export class CodeBlock {
   update(config: BlockConfig, theme?: CodeThemeState): void {
     if (config.codeWrap !== this.config.codeWrap) this.wrapped = undefined;
     if (config.codeFoldAfter !== this.config.codeFoldAfter) this.folded = undefined;
-    this.config = config; this.theme = theme ?? codeThemeState(config); this.mountToolbar();
+    this.config = config; this.mountToolbar();
     const lang = languageLabel(this.pre); if (this.language.textContent !== lang) this.language.textContent = lang;
     this.dots.hidden = !config.codeMacDots;
     const lines = lineCount(readSource(this.source));
     if (this.lines !== lines || !this.count.textContent) this.count.textContent = `${lines} 行`;
-    this.lines = lines; this.render(); this.applyTheme();
-  }
-
-  private setThemeAttr(el: HTMLElement | null, name: string, value: string | null): void {
-    if (!el) return;
-    if (value === null) { if (el.hasAttribute(name)) el.removeAttribute(name); }
-    else if (el.getAttribute(name) !== value) el.setAttribute(name, value);
-  }
-  private clearThemeAttrs(el: HTMLElement | null): void { if (el) for (const name of THEME_ATTRS) el.removeAttribute(name); }
-
-  private applyTheme(): void {
-    const state = this.theme;
-    if (!state) return;
-    const auto = state.id === 'auto';
-    for (const el of [this.pre, this.bar, this.toolbar]) {
-      this.setThemeAttr(el, 'data-mcb-code-theme', state.id);
-      this.setThemeAttr(el, 'data-mcb-code-auto-light', auto ? AUTO_LIGHT : null);
-      this.setThemeAttr(el, 'data-mcb-code-auto-dark', auto ? AUTO_DARK : null);
-    }
+    this.lines = lines; this.render();
+    const state = theme ?? codeThemeState(config);
+    for (const el of [this.pre, this.bar, this.toolbar]) syncTheme(el, state.id);
     retainCodeThemeStyle(this, state.light, state.dark);
     applyShikiTokens(this.pre, state.id);
   }
@@ -128,7 +121,7 @@ export class CodeBlock {
   dispose(): void {
     clearTimeout(this.feedbackTimer); this.toolbar?.removeAttribute('data-mcb-code-toolbar'); this.bar.remove();
     clearShikiTokens(this.pre);
-    this.clearThemeAttrs(this.pre); this.clearThemeAttrs(this.bar); this.clearThemeAttrs(this.toolbar);
+    for (const el of [this.pre, this.bar, this.toolbar]) syncTheme(el);
     releaseCodeThemeStyle(this);
     for (const k of ['mcbCode', 'mcbFolded', 'mcbWrap', 'mcbNumbers', 'mcbWideNumbers'] as const) delete this.pre.dataset[k];
   }

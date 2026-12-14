@@ -92,14 +92,16 @@ export function colorLuminance(colorStr: string | null | undefined): number {
     const val = parseFloat(oklch[1]);
     return oklch[2] === '%' ? val / 100 : val;
   }
-  const rgb = raw.match(/^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:[\s,/]+([\d.]+%?))?/i);
-  if (rgb) {
-    if (rgb[4] !== undefined) {
-      const a = rgb[4].endsWith('%') ? parseFloat(rgb[4]) / 100 : parseFloat(rgb[4]);
-      if (Number.isFinite(a) && a <= 0.01) return NaN;
-    }
-    return rgbLuminance([parseFloat(rgb[1]), parseFloat(rgb[2]), parseFloat(rgb[3])]);
-  }
+  const rgb = parseRgb(raw);
+  return rgb ? rgbLuminance(rgb) : NaN;
+}
+
+/** CSS functional colors and hex share the same transparent-color threshold. */
+export function parseRgb(raw: string): RgbTuple | null {
   const hex = normalizeHex(raw, '');
-  return hex ? rgbLuminance(hexToRgb(hex)) : NaN;
+  if (hex) return hexToRgb(hex);
+  const m = raw.match(/^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:[\s,/]+([\d.]+%?))?/i);
+  if (!m) return null;
+  const alpha = parseFloat(m[4] || '1') / (m[4]?.endsWith('%') ? 100 : 1);
+  return alpha <= 0.01 ? null : [parseFloat(m[1]), parseFloat(m[2]), parseFloat(m[3])];
 }

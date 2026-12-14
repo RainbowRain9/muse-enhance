@@ -1,19 +1,20 @@
+import { readJson, writeJson } from '../core/storage';
 import { clamp, colorLuminance, formatFontFamily, hexToRgb, normalizeHex } from '../core/utils';
 import type { CodeThemeId, MsgBorderStyle, MsgShadowStyle, MuseConfig, ThemeMode } from '../types/config';
 import { DEFAULTS, MAX_CUSTOM_CSS, sanitizeConfigPatch } from './defaults';
-import { BG_PRESETS, FONT_PRESETS, PHYCAT_THEMES } from './presets';
+import { BG_PRESETS, FONT_PRESETS, getPhycatTheme } from './presets';
 
-export const THEME_KEYS = [
-  'bubbles', 'polish', 'bgMode', 'bgPreset', 'bgColor', 'bgImageUrl', 'bgHasLocal', 'bgLocalMeta', 'bgScope',
-  'bgOverlay', 'bgToneOverlay', 'bgOverlayTone', 'bgBlur', 'bgFit', 'bgPos', 'bgGlass',
-  'msgPreset', 'msgAiMode', 'msgAiColor', 'msgAiColor2', 'msgAiOpacity',
-  'msgUserMode', 'msgUserColor', 'msgUserColor2', 'msgUserOpacity',
-  'msgBlur', 'msgSaturate', 'msgRadius', 'msgBorder', 'msgShadow', 'msgSyncComposer',
-  'phycat', 'phycatTheme', 'phycatCallout', 'phycatMark', 'phycatHeading', 'phycatWatermark',
-  'fontPreset', 'customFont', 'monoPreset', 'customMono', 'fontScope',
-  'fontSize', 'lineHeight', 'letterSpacing', 'loadWebFont', 'customFontUrl',
-] as const;
-
+export const THEME_GROUPS = {
+  bg: ['bgMode', 'bgPreset', 'bgColor', 'bgImageUrl', 'bgHasLocal', 'bgLocalMeta', 'bgScope',
+    'bgOverlay', 'bgToneOverlay', 'bgOverlayTone', 'bgBlur', 'bgFit', 'bgPos', 'bgGlass'],
+  msg: ['msgPreset', 'msgAiMode', 'msgAiColor', 'msgAiColor2', 'msgAiOpacity',
+    'msgUserMode', 'msgUserColor', 'msgUserColor2', 'msgUserOpacity',
+    'msgBlur', 'msgSaturate', 'msgRadius', 'msgBorder', 'msgShadow', 'msgSyncComposer'],
+  phy: ['phycat', 'phycatTheme', 'phycatCallout', 'phycatMark', 'phycatHeading', 'phycatWatermark'],
+  font: ['fontPreset', 'customFont', 'monoPreset', 'customMono', 'fontScope',
+    'fontSize', 'lineHeight', 'letterSpacing', 'loadWebFont', 'customFontUrl'],
+} as const satisfies Record<string, readonly (keyof MuseConfig)[]>;
+export const THEME_KEYS = ['bubbles', 'polish', ...Object.values(THEME_GROUPS).flat()] as const;
 export type ThemeKey = (typeof THEME_KEYS)[number];
 export type ThemePatch = Partial<Pick<MuseConfig, ThemeKey>>;
 export type ThemeTone = 'light' | 'dark';
@@ -24,11 +25,14 @@ export interface SurfaceMaterial {
   aiFrameless: boolean; aiOpacity: number; blur: number; saturate: number;
   border: MsgBorderStyle; shadow: MsgShadowStyle;
 }
+const material = (id: MaterialId, label: string, desc: string, aiOpacity: number, blur: number, saturate: number,
+  border: MsgBorderStyle = 'subtle', shadow: MsgShadowStyle = 'soft'): SurfaceMaterial =>
+  ({ id, label, desc, aiFrameless: id === 'minimal', aiOpacity, blur, saturate, border, shadow });
 export const SURFACE_MATERIALS: readonly SurfaceMaterial[] = [
-  { id: 'minimal', label: '无框排版', desc: 'AI 去底融于背景，保留提问胶囊', aiFrameless: true, aiOpacity: 0, blur: 0, saturate: 100, border: 'subtle', shadow: 'none' },
-  { id: 'paper', label: '温润实卡', desc: '高可读柔光卡片，保留当前配色', aiFrameless: false, aiOpacity: 88, blur: 8, saturate: 112, border: 'subtle', shadow: 'soft' },
-  { id: 'frosted', label: '冰透磨砂', desc: '均衡半透毛玻璃，保留当前配色', aiFrameless: false, aiOpacity: 64, blur: 16, saturate: 140, border: 'subtle', shadow: 'soft' },
-  { id: 'crystal', label: '液态晶透', desc: '强模糊镜面高光，保留当前配色', aiFrameless: false, aiOpacity: 42, blur: 24, saturate: 168, border: 'luminous', shadow: 'float' },
+  material('minimal', '无框排版', 'AI 无底，提问保留胶囊', 0, 0, 100, 'subtle', 'none'),
+  material('paper', '温润实卡', '柔光实色卡片', 88, 8, 112),
+  material('frosted', '冰透磨砂', '半透毛玻璃', 64, 16, 140),
+  material('crystal', '液态晶透', '强模糊与镜面高光', 42, 24, 168, 'luminous', 'float'),
 ];
 
 export interface ThemeBundle { id: string; label: string; description: string; light: ThemePatch; dark: ThemePatch }
@@ -51,15 +55,16 @@ const MATERIAL_KEYS = ['msgPreset', 'msgAiMode', 'msgAiOpacity', 'msgBlur', 'msg
 const PALETTE_KEYS: readonly ThemeKey[] = ['bgMode', 'bgPreset', 'bgColor', 'bgImageUrl', 'bgHasLocal', 'phycatTheme', 'fontPreset', 'monoPreset', 'msgAiColor', 'msgUserMode', 'msgUserColor'];
 
 export const resolveEffectiveTone = (mode: ThemeMode, pageDark: boolean): ThemeTone => mode === 'light' ? 'light' : mode === 'dark' ? 'dark' : (pageDark ? 'dark' : 'light');
-export const resolveThemePatch = (theme: ThemeBundle, tone: ThemeTone): ThemePatch => (tone === 'dark' ? theme.dark : theme.light);
+export const resolveThemePatch = (theme: ThemeBundle, tone: ThemeTone): ThemePatch => theme[tone];
 export const getBuiltInTheme = (id: string): ThemeBundle | undefined => BUILT_IN_THEMES.find((t) => t.id === id);
 
 export function applyMaterialOverlay(cfg: MuseConfig, materialId: MaterialId): void {
   const mat = SURFACE_MATERIALS.find((m) => m.id === materialId);
   if (!mat) return;
   cfg.msgPreset = mat.id;
-  if (mat.aiFrameless) { cfg.msgAiMode = 'transparent'; cfg.msgAiOpacity = 0; }
-  else { if (cfg.msgAiMode === 'transparent') cfg.msgAiMode = cfg.bgMode === 'off' ? 'auto' : 'color'; cfg.msgAiOpacity = mat.aiOpacity; }
+  cfg.msgAiOpacity = mat.aiOpacity;
+  if (mat.aiFrameless) cfg.msgAiMode = 'transparent';
+  else if (cfg.msgAiMode === 'transparent') cfg.msgAiMode = cfg.bgMode === 'off' ? 'auto' : 'color';
   cfg.msgBlur = mat.blur; cfg.msgSaturate = mat.saturate; cfg.msgBorder = mat.border; cfg.msgShadow = mat.shadow;
 }
 
@@ -74,13 +79,15 @@ export function applyThemePatch(cfg: MuseConfig, patch: ThemePatch): void {
 }
 export function applyBuiltInTheme(cfg: MuseConfig, theme: ThemeBundle, tone: ThemeTone, preserveMaterial = false): void {
   const other = resolveThemePatch(theme, tone === 'dark' ? 'light' : 'dark');
-  const prevMat = preserveMaterial && MATERIAL_IDS.has(cfg.msgPreset) && !MATERIAL_KEYS.every((k) => !(k in other) || cfg[k] === other[k]) ? (cfg.msgPreset as MaterialId) : null;
+  const prevMat = preserveMaterial && MATERIAL_IDS.has(cfg.msgPreset) && !matchesTheme(cfg, other, MATERIAL_KEYS) ? (cfg.msgPreset as MaterialId) : null;
   applyThemePatch(cfg, resolveThemePatch(theme, tone));
   cfg.activeThemeId = theme.id;
   if (prevMat) applyMaterialOverlay(cfg, prevMat);
 }
-export const matchesTheme = (cfg: MuseConfig, patch: ThemePatch): boolean => THEME_KEYS.every((k) => !(k in patch) || cfg[k] === patch[k]);
-export const themePaletteMatches = (cfg: MuseConfig, patch: ThemePatch): boolean => PALETTE_KEYS.every((k) => !(k in patch) || cfg[k] === patch[k]);
+export const matchesTheme = (cfg: MuseConfig, patch: ThemePatch, keys: readonly ThemeKey[] = THEME_KEYS): boolean => keys.every((k) => !(k in patch) || cfg[k] === patch[k]);
+export const themePaletteMatches = (cfg: MuseConfig, patch: ThemePatch): boolean => matchesTheme(cfg, patch, PALETTE_KEYS);
+export const themeIsBound = (cfg: MuseConfig, theme: ThemeBundle): boolean =>
+  themePaletteMatches(cfg, theme.light) || (theme.id !== 'default' && themePaletteMatches(cfg, theme.dark));
 export const sameThemePatch = (a: ThemePatch, b: ThemePatch): boolean => THEME_KEYS.every((k) => a[k] === b[k]);
 
 export function themeTone(patch: ThemePatch, fallback: ThemeTone = 'light'): ThemeTone {
@@ -100,8 +107,7 @@ export function themePreview(patch: ThemePatch, fallbackTone: ThemeTone = 'light
     : patch.bgMode === 'color' ? normalizeHex(patch.bgColor, tone === 'dark' ? '#14161a' : '#f6f3ec')
     : patch.bgMode === 'image' ? (tone === 'dark' ? 'linear-gradient(135deg,#1b2130,#2b2440 55%,#152235)' : 'linear-gradient(135deg,#dce6ff,#f2e6ff 55%,#dff4ff)')
     : fallbackBg(tone);
-  const phy = PHYCAT_THEMES.find((t) => t.id === patch.phycatTheme) ?? PHYCAT_THEMES[0];
-  const pal = tone === 'dark' ? phy.dark : phy.light;
+  const pal = getPhycatTheme(patch.phycatTheme)[tone];
   const ai = patch.bgMode === 'off' && patch.msgAiMode === 'auto' ? (tone === 'dark' ? '#262b38' : '#ffffff') : normalizeHex(patch.msgAiColor, tone === 'dark' ? '#24283b' : '#ffffff');
   const aiFrameless = patch.msgAiMode === 'transparent' || (patch.msgAiOpacity ?? 64) <= 0;
   const u1 = normalizeHex(patch.msgUserColor, '#4d6bfe'), u2 = normalizeHex(patch.msgUserColor2, '#8b5cf6'), uOp = (patch.msgUserOpacity ?? 22) / 100;
@@ -120,101 +126,100 @@ export function themeFontFamily(patch: ThemePatch): string {
 
 const BASE = themePatch(DEFAULTS);
 const FRAMELESS: ThemePatch = {
-  bgMode: 'color', bgScope: 'global', bgToneOverlay: 0, bgBlur: 0, bgGlass: true,
-  msgPreset: 'minimal', msgAiMode: 'transparent', msgAiOpacity: 0, msgUserMode: 'color',
-  msgUserOpacity: 100, msgBlur: 0, msgSaturate: 100, msgBorder: 'none', msgShadow: 'none', msgSyncComposer: true,
+  bgMode: 'color', bgScope: 'global', msgPreset: 'minimal', msgAiMode: 'transparent', msgAiOpacity: 0,
+  msgUserMode: 'color', msgUserOpacity: 100, msgBlur: 0, msgSaturate: 100, msgBorder: 'none', msgShadow: 'none',
 };
+const SANS: ThemePatch = { fontPreset: 'noto-sans', fontSize: 15, lineHeight: 1.72, phycatTheme: 'sky' };
+const EDITOR: ThemePatch = { ...SANS, monoPreset: 'jetbrains', msgAiMode: 'color', msgUserMode: 'color' };
+const FROST: ThemePatch = { msgPreset: 'frosted', msgSaturate: 130, msgBorder: 'subtle' };
+const CRYSTAL: ThemePatch = { msgPreset: 'crystal', msgShadow: 'float' };
+const solid = (bgColor: string): ThemePatch => ({ bgMode: 'color', bgScope: 'global', bgColor });
+const gradient = (bgPreset: string, bgOverlay: number, bgBlur = 0): ThemePatch => ({ bgMode: 'preset', bgPreset, bgOverlay, bgBlur });
+const colors = (msgAiColor: string, msgAiColor2: string, msgUserColor: string, msgUserColor2: string) =>
+  ({ msgAiColor, msgAiColor2, msgUserColor, msgUserColor2 });
+const glass = (msgAiOpacity: number, msgUserOpacity: number, msgBlur: number, msgSaturate: number) =>
+  ({ msgAiOpacity, msgUserOpacity, msgBlur, msgSaturate });
 const dual = (id: string, label: string, description: string, shared: ThemePatch, light: ThemePatch = {}, dark: ThemePatch = {}): ThemeBundle => ({
   id, label, description, light: { ...BASE, ...shared, ...light }, dark: { ...BASE, ...shared, ...dark },
 });
 
 export const BUILT_IN_THEMES: readonly ThemeBundle[] = [
-  dual('default', '原版增强', '不覆盖背景与字体，随站点原生明暗自动适配气泡与毛玻璃增强。', {}),
-  dual('claude', 'Claude', '日间奶油暖纸 / 夜间暖炭暗黑，陶土橙强调、无框正文与思源宋体。',
+  dual('default', '原版增强', '原生背景与字体，气泡随明暗切换', {}),
+  dual('claude', 'Claude', '暖纸与炭色 · 无框宋体',
     { ...FRAMELESS, msgRadius: 14, phycatTheme: 'terracotta', fontPreset: 'noto-serif', fontSize: 15.5, lineHeight: 1.78, letterSpacing: 0.005 },
-    { bgColor: '#faf9f5', msgAiColor: '#fffdf9', msgAiColor2: '#f4f0e8', msgUserColor: '#ece7dc', msgUserColor2: '#e4ded0', msgUserOpacity: 96 },
-    { bgColor: '#262624', msgAiColor: '#2d2c29', msgAiColor2: '#353430', msgUserColor: '#30302e', msgUserColor2: '#3a3936', msgBorder: 'subtle' }),
-  dual('gemini', 'Gemini', '日间柔白 / 夜间深炭画布，大圆角浅灰胶囊、Google 蓝强调与无框排版。',
-    { ...FRAMELESS, msgRadius: 22, phycatTheme: 'sky', fontPreset: 'noto-sans', fontSize: 15, lineHeight: 1.72 },
-    { bgColor: '#faf9f9', msgAiColor: '#ffffff', msgAiColor2: '#f4f6fa', msgUserColor: '#f2f0f0', msgUserColor2: '#e9eef6' },
-    { bgColor: '#131314', msgAiColor: '#1e1f20', msgAiColor2: '#252729', msgUserColor: '#282a2c', msgUserColor2: '#303336' }),
-  dual('codex', 'Codex / ChatGPT', '日间纯白极简 / 夜间中性炭灰，单色墨灰强调与等宽代码排版。',
+    { bgColor: '#faf9f5', ...colors('#fffdf9', '#f4f0e8', '#ece7dc', '#e4ded0'), msgUserOpacity: 96 },
+    { bgColor: '#262624', ...colors('#2d2c29', '#353430', '#30302e', '#3a3936'), msgBorder: 'subtle' }),
+  dual('gemini', 'Gemini', '蓝白与深炭 · 圆角胶囊', { ...FRAMELESS, ...SANS, msgRadius: 22 },
+    { bgColor: '#faf9f9', ...colors('#ffffff', '#f4f6fa', '#f2f0f0', '#e9eef6') },
+    { bgColor: '#131314', ...colors('#1e1f20', '#252729', '#282a2c', '#303336') }),
+  dual('codex', 'Codex / ChatGPT', '黑白灰 · 等宽代码',
     { ...FRAMELESS, msgBorder: 'subtle', phycatTheme: 'mono', fontPreset: 'pingfang', monoPreset: 'jetbrains', fontSize: 14.5, lineHeight: 1.68 },
-    { bgColor: '#ffffff', msgAiColor: '#ffffff', msgAiColor2: '#f9f9f9', msgUserColor: '#f1f1f1', msgUserColor2: '#eaeaea', msgRadius: 14 },
-    { bgColor: '#212121', msgAiColor: '#2a2a2a', msgAiColor2: '#303030', msgUserColor: '#2f2f2f', msgUserColor2: '#383838', msgRadius: 16 }),
-  dual('aurora-glass', '极光液态玻璃', '极光晨雾 / 极夜星云双模渐变，搭配高模糊通透液态玻璃气泡。',
-    { bgMode: 'preset', bgBlur: 10, bgGlass: true, msgPreset: 'crystal', msgAiMode: 'color', msgUserMode: 'gradient', msgBlur: 24, msgRadius: 20, msgBorder: 'luminous', msgShadow: 'float', phycatTheme: 'sky', fontPreset: 'pingfang', fontSize: 15, lineHeight: 1.75, letterSpacing: 0.005 },
-    { bgPreset: 'aurora-mist', bgOverlay: 32, msgAiColor: '#ffffff', msgAiColor2: '#eaf3ff', msgAiOpacity: 54, msgUserColor: '#5b8cff', msgUserColor2: '#b47cff', msgUserOpacity: 30, msgSaturate: 165 },
-    { bgPreset: 'midnight-nebula', bgOverlay: 42, msgAiColor: '#1b1d30', msgAiColor2: '#242742', msgAiOpacity: 58, msgUserColor: '#60a5fa', msgUserColor2: '#c084fc', msgUserOpacity: 32, msgSaturate: 155 }),
-  dual('warm-paper', '书卷暖纸', '日间暖纸护眼 / 夜间暖墨夜读，配霞鹜文楷长文阅读排版。',
-    { bgBlur: 0, bgGlass: true, msgPreset: 'paper', msgAiMode: 'color', msgUserMode: 'color', msgUserColor: '#c98a4b', msgUserColor2: '#b9783f', msgBlur: 8, msgSaturate: 108, msgRadius: 14, msgBorder: 'subtle', msgShadow: 'soft', phycatTheme: 'amber', fontPreset: 'lxgw-wenkai', fontSize: 16, lineHeight: 1.85, letterSpacing: 0.01 },
-    { bgMode: 'preset', bgPreset: 'warm-paper', bgOverlay: 48, msgAiColor: '#fffaf0', msgAiColor2: '#f7ecd8', msgAiOpacity: 82, msgUserOpacity: 22 },
-    { bgMode: 'color', bgColor: '#1c1916', bgScope: 'global', bgToneOverlay: 0, msgAiColor: '#26221d', msgAiColor2: '#2e2923', msgAiOpacity: 88, msgUserOpacity: 24 }),
-  dual('catppuccin', 'Catppuccin', '日间 Latte 薰衣草浅色 / 夜间 Mocha 柔和深紫，自动随明暗切换。',
-    { bgGlass: true, msgPreset: 'frosted', msgAiMode: 'color', msgUserMode: 'color', msgSaturate: 130, msgRadius: 16, msgBorder: 'subtle', msgShadow: 'soft', phycatTheme: 'prune', fontPreset: 'noto-sans', monoPreset: 'jetbrains', fontSize: 15, lineHeight: 1.72 },
-    { bgMode: 'color', bgColor: '#eff1f5', bgScope: 'global', bgToneOverlay: 0, bgBlur: 0, msgAiColor: '#ffffff', msgAiColor2: '#e6e9ef', msgAiOpacity: 82, msgUserColor: '#7287fd', msgUserColor2: '#8839ef', msgUserOpacity: 18, msgBlur: 16 },
-    { bgMode: 'preset', bgPreset: 'midnight-nebula', bgOverlay: 56, bgBlur: 6, msgAiColor: '#313244', msgAiColor2: '#45475a', msgAiOpacity: 78, msgUserColor: '#cba6f7', msgUserColor2: '#b4befe', msgUserOpacity: 26, msgBlur: 18 }),
-  dual('tokyo-night', 'Tokyo Night', '日间冷灰蓝 Day / 夜间深海蓝紫 Night，代码与长文都清晰耐看。',
-    { bgGlass: true, msgAiMode: 'color', msgUserMode: 'color', msgRadius: 16, phycatTheme: 'sky', fontPreset: 'noto-sans', monoPreset: 'jetbrains', fontSize: 15, lineHeight: 1.72 },
-    { bgMode: 'color', bgColor: '#e1e2e7', bgScope: 'global', bgToneOverlay: 0, bgBlur: 0, msgPreset: 'frosted', msgAiColor: '#f5f6f9', msgAiColor2: '#ebedf2', msgAiOpacity: 86, msgUserColor: '#2e7de9', msgUserColor2: '#7847bd', msgUserOpacity: 18, msgBlur: 16, msgSaturate: 130, msgBorder: 'subtle', msgShadow: 'soft' },
-    { bgMode: 'preset', bgPreset: 'deep-ocean', bgOverlay: 54, bgBlur: 8, msgPreset: 'crystal', msgAiColor: '#24283b', msgAiColor2: '#1f2335', msgAiOpacity: 78, msgUserColor: '#7aa2f7', msgUserColor2: '#bb9af7', msgUserOpacity: 26, msgBlur: 20, msgSaturate: 140, msgBorder: 'luminous', msgShadow: 'float' }),
-  dual('forest-minimal', '森语极简', '日间青瓷薄雾 / 夜间森林墨绿，克制安静的自然绿调。',
-    { bgMode: 'preset', bgBlur: 0, bgGlass: true, msgPreset: 'paper', msgAiMode: 'color', msgUserMode: 'color', msgBlur: 12, msgSaturate: 120, msgRadius: 12, msgShadow: 'none', phycatTheme: 'forest' },
-    { bgPreset: 'celadon-breeze', bgOverlay: 50, msgAiColor: '#ffffff', msgAiColor2: '#f3faf7', msgAiOpacity: 68, msgUserColor: '#10b981', msgUserColor2: '#14b8a6', msgUserOpacity: 18, msgBorder: 'none' },
-    { bgPreset: 'forest-ink', bgOverlay: 48, msgAiColor: '#132620', msgAiColor2: '#19322a', msgAiOpacity: 72, msgUserColor: '#34d399', msgUserColor2: '#2dd4bf', msgUserOpacity: 22, msgBorder: 'subtle' }),
+    { bgColor: '#ffffff', ...colors('#ffffff', '#f9f9f9', '#f1f1f1', '#eaeaea'), msgRadius: 14 },
+    { bgColor: '#212121', ...colors('#2a2a2a', '#303030', '#2f2f2f', '#383838') }),
+  dual('aurora-glass', '极光液态玻璃', '晨雾与星云 · 玻璃气泡',
+    { ...CRYSTAL, msgAiMode: 'color', msgUserMode: 'gradient', msgRadius: 20, phycatTheme: 'sky', fontPreset: 'pingfang', fontSize: 15, lineHeight: 1.75, letterSpacing: 0.005 },
+    { ...gradient('aurora-mist', 32, 10), ...colors('#ffffff', '#eaf3ff', '#5b8cff', '#b47cff'), ...glass(54, 30, 24, 165) },
+    { ...gradient('midnight-nebula', 42, 10), ...colors('#1b1d30', '#242742', '#60a5fa', '#c084fc'), ...glass(58, 32, 24, 155) }),
+  dual('warm-paper', '书卷暖纸', '纸墨色 · 霞鹜文楷',
+    { msgPreset: 'paper', msgAiMode: 'color', msgUserMode: 'color', msgUserColor: '#c98a4b', msgUserColor2: '#b9783f', msgBlur: 8, msgSaturate: 108, msgRadius: 14, msgBorder: 'subtle', phycatTheme: 'amber', fontPreset: 'lxgw-wenkai', fontSize: 16, lineHeight: 1.85, letterSpacing: 0.01 },
+    { ...gradient('warm-paper', 48), msgAiColor: '#fffaf0', msgAiColor2: '#f7ecd8', msgAiOpacity: 82 },
+    { ...solid('#1c1916'), msgAiColor: '#26221d', msgAiColor2: '#2e2923', msgAiOpacity: 88, msgUserOpacity: 24 }),
+  dual('catppuccin', 'Catppuccin', '浅紫 Latte · 深紫 Mocha', { ...EDITOR, ...FROST, phycatTheme: 'prune' },
+    { ...solid('#eff1f5'), ...colors('#ffffff', '#e6e9ef', '#7287fd', '#8839ef'), msgAiOpacity: 82, msgUserOpacity: 18 },
+    { ...gradient('midnight-nebula', 56, 6), ...colors('#313244', '#45475a', '#cba6f7', '#b4befe'), msgAiOpacity: 78, msgUserOpacity: 26, msgBlur: 18 }),
+  dual('tokyo-night', 'Tokyo Night', '灰蓝与蓝紫 · 代码与长文', EDITOR,
+    { ...solid('#e1e2e7'), ...FROST, ...colors('#f5f6f9', '#ebedf2', '#2e7de9', '#7847bd'), msgAiOpacity: 86, msgUserOpacity: 18 },
+    { ...gradient('deep-ocean', 54, 8), ...CRYSTAL, ...colors('#24283b', '#1f2335', '#7aa2f7', '#bb9af7'), ...glass(78, 26, 20, 140) }),
+  dual('forest-minimal', '森语极简', '青瓷与墨绿',
+    { msgPreset: 'paper', msgAiMode: 'color', msgUserMode: 'color', msgBlur: 12, msgSaturate: 120, msgRadius: 12, msgShadow: 'none', phycatTheme: 'forest' },
+    { ...gradient('celadon-breeze', 50), ...colors('#ffffff', '#f3faf7', '#10b981', '#14b8a6'), msgAiOpacity: 68, msgUserOpacity: 18, msgBorder: 'none' },
+    { ...gradient('forest-ink', 48), ...colors('#132620', '#19322a', '#34d399', '#2dd4bf'), msgAiOpacity: 72, msgBorder: 'subtle' }),
 ];
 
 const uid = (p: string) => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-const readJson = (k: string): unknown => { try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : null; } catch { return null; } };
-const writeJson = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
 export const sanitizeThemePatch = (raw: unknown): ThemePatch | null => { const r = sanitizeConfigPatch(raw, THEME_KEYS); return r.matched ? r.patch : null; };
 
-export function loadCustomThemes(): CustomTheme[] {
-  const parsed = readJson(CUSTOM_KEY);
-  if (!Array.isArray(parsed)) return [];
-  const seen = new Set<string>(), list: CustomTheme[] = [];
-  for (const item of parsed) {
-    if (!item || typeof item !== 'object') continue;
-    const rec = item as Record<string, unknown>, patch = sanitizeThemePatch(rec.patch);
-    const label = typeof rec.label === 'string' ? rec.label.trim().slice(0, 24) : '';
-    if (!patch || !label) continue;
-    const id = typeof rec.id === 'string' && rec.id && !seen.has(rec.id) ? rec.id : uid('custom');
-    seen.add(id);
-    list.push({ id, label, createdAt: typeof rec.createdAt === 'string' ? rec.createdAt : new Date().toISOString(), tone: themeTone(patch), patch });
-    if (list.length >= MAX_CUSTOM) break;
+function loadThemes<T>(key: string, limit: number, read: (rec: Record<string, unknown>, patch: ThemePatch) => T | null): T[] {
+  const raw = readJson(key), list: T[] = [];
+  if (Array.isArray(raw)) for (const item of raw) {
+    const patch = sanitizeThemePatch(item?.patch);
+    if (!patch) continue;
+    const theme = read(item, patch);
+    if (theme) list.push(theme);
+    if (list.length >= limit) break;
   }
   return list;
 }
+const timestamp = (v?: unknown) => typeof v === 'string' ? v : new Date().toISOString();
+export function loadCustomThemes(): CustomTheme[] {
+  const seen = new Set<string>();
+  return loadThemes(CUSTOM_KEY, MAX_CUSTOM, (rec, patch) => {
+    const label = typeof rec.label === 'string' && rec.label.trim().slice(0, 24);
+    if (!label) return null;
+    const id = typeof rec.id === 'string' && rec.id && !seen.has(rec.id) ? rec.id : uid('custom');
+    seen.add(id);
+    return { id, label, createdAt: timestamp(rec.createdAt), tone: themeTone(patch), patch };
+  });
+}
 export const saveCustomThemes = (list: CustomTheme[]): void => writeJson(CUSTOM_KEY, list.slice(0, MAX_CUSTOM));
 export function addCustomTheme(label: string, cfg: MuseConfig): CustomTheme {
-  const patch = themePatch(cfg), theme: CustomTheme = { id: uid('custom'), label: label.trim().slice(0, 24), createdAt: new Date().toISOString(), tone: themeTone(patch), patch };
+  const patch = themePatch(cfg), theme: CustomTheme = { id: uid('custom'), label: label.trim().slice(0, 24), createdAt: timestamp(), tone: themeTone(patch), patch };
   saveCustomThemes([theme, ...loadCustomThemes().filter((i) => i.id !== theme.id)]);
   return theme;
 }
 export const removeCustomTheme = (id: string): void => saveCustomThemes(loadCustomThemes().filter((i) => i.id !== id));
 
 export function loadThemeBackups(): ThemeBackup[] {
-  const parsed = readJson(BACKUP_KEY);
-  if (!Array.isArray(parsed)) return [];
-  const list: ThemeBackup[] = [];
-  for (const item of parsed) {
-    if (!item || typeof item !== 'object') continue;
-    const rec = item as Record<string, unknown>, patch = sanitizeThemePatch(rec.patch);
-    if (!patch) continue;
+  return loadThemes(BACKUP_KEY, MAX_BACKUPS, (rec, patch) => {
     const extra = sanitizeConfigPatch(rec, ['codeTheme', 'customCss']).patch;
-    const hasCss = typeof rec.customCss === 'string';
-    list.push({
-      id: typeof rec.id === 'string' && rec.id ? rec.id : uid('backup'),
-      at: typeof rec.at === 'string' ? rec.at : new Date().toISOString(),
-      label: typeof rec.label === 'string' && rec.label ? rec.label.slice(0, 32) : '切换前外观',
+    return {
+      id: typeof rec.id === 'string' && rec.id || uid('backup'), at: timestamp(rec.at), patch,
+      label: typeof rec.label === 'string' && rec.label.slice(0, 32) || '切换前外观',
       activeThemeId: typeof rec.activeThemeId === 'string' ? rec.activeThemeId.slice(0, 64) : undefined,
-      ...(extra.codeTheme ? { codeTheme: extra.codeTheme } : {}), patch,
-      ...(hasCss ? { customCss: extra.customCss ?? '', customCssEnabled: rec.customCssEnabled === true, customCssLive: rec.customCssLive === true } : {}),
-    });
-    if (list.length >= MAX_BACKUPS) break;
-  }
-  return list;
+      ...extra, ...(extra.customCss === undefined ? {} : { customCssEnabled: rec.customCssEnabled === true, customCssLive: rec.customCssLive === true }),
+    };
+  });
 }
 export const saveThemeBackups = (list: ThemeBackup[]): void => writeJson(BACKUP_KEY, list.slice(0, MAX_BACKUPS));
 export function pushThemeBackup(cfg: MuseConfig, label = '切换前外观', opts: ThemeBackupOptions = {}): ThemeBackup {
@@ -226,7 +231,7 @@ export function pushThemeBackup(cfg: MuseConfig, label = '切换前外观', opts
     && list[0]?.customCssLive === !!cfg.customCssLive);
   if (list[0] && sameThemePatch(list[0].patch, patch) && (list[0].codeTheme ?? DEFAULTS.codeTheme) === cfg.codeTheme && sameCss) return list[0];
   const b: ThemeBackup = {
-    id: uid('backup'), at: new Date().toISOString(), label: label.trim().slice(0, 32) || '切换前外观',
+    id: uid('backup'), at: timestamp(), label: label.trim().slice(0, 32) || '切换前外观',
     activeThemeId: cfg.activeThemeId || undefined, codeTheme: cfg.codeTheme, patch,
     ...(includeCss ? { customCss: css ?? '', customCssEnabled: !!cfg.customCssEnabled, customCssLive: !!cfg.customCssLive } : {}),
   };
@@ -242,7 +247,7 @@ export function popThemeBackup(): ThemeBackup | undefined {
 export function syncActiveThemeForTone(cfg: MuseConfig, pageDark: boolean): boolean {
   if (!cfg.activeThemeId) return false;
   const theme = getBuiltInTheme(cfg.activeThemeId);
-  if (!theme || (theme.id === 'default' ? !themePaletteMatches(cfg, theme.light) : (!themePaletteMatches(cfg, theme.light) && !themePaletteMatches(cfg, theme.dark)))) {
+  if (!theme || !themeIsBound(cfg, theme)) {
     cfg.activeThemeId = ''; return false;
   }
   if (theme.id === 'default') return false;
@@ -255,10 +260,10 @@ export function syncActiveThemeForTone(cfg: MuseConfig, pageDark: boolean): bool
 export function findActiveTheme(cfg: MuseConfig, custom: readonly CustomTheme[] = loadCustomThemes(), tone: ThemeTone = 'light'): string | null {
   if (cfg.activeThemeId) {
     const b = getBuiltInTheme(cfg.activeThemeId);
-    if (b && (themePaletteMatches(cfg, b.light) || themePaletteMatches(cfg, b.dark))) return b.id;
+    if (b && themeIsBound(cfg, b)) return b.id;
   }
   for (const t of BUILT_IN_THEMES) {
-    if (matchesTheme(cfg, resolveThemePatch(t, tone)) || matchesTheme(cfg, resolveThemePatch(t, tone === 'dark' ? 'light' : 'dark'))) return t.id;
+    if (matchesTheme(cfg, t[tone]) || matchesTheme(cfg, t[tone === 'dark' ? 'light' : 'dark'])) return t.id;
   }
   return custom.find((t) => matchesTheme(cfg, t.patch))?.id ?? null;
 }

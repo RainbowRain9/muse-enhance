@@ -1,13 +1,14 @@
-import { BG_PRESETS, FONT_PRESETS, MONO_PRESETS, PHYCAT_THEMES } from '../config/presets';
+import { DEFAULTS } from '../config/defaults';
+import { getBgPreset, FONT_PRESETS, MONO_PRESETS, getPhycatTheme } from '../config/presets';
 import { clamp, formatFontFamily, hexToRgb, mixRgb, normalizeHex, rgbaStr, rgbLuminance, srgbRelativeLuminance, type RgbTuple } from '../core/utils';
 import type { MsgBorderStyle, MsgShadowStyle, MuseConfig } from '../types/config';
 
 export interface BgContext { bgRgb: RgbTuple; accentRgb: RgbTuple; bgDark: boolean; pageDark: boolean }
 export interface MessageStyleTokens {
-  aiOn: boolean; userOn: boolean; aiTransparent: boolean; aiSurfaceDark: boolean; syncComposer: boolean;
-  radiusPx: number; backdropVal: string;
-  aiBg: string; aiBackdrop: string; aiBorder: string; aiShadow: string; aiPad: string; aiFg: string;
-  userBg: string; userBackdrop: string; userBorder: string; userShadow: string; userFg: string;
+  bgDark: boolean; aiOn: boolean; userOn: boolean; aiTransparent: boolean; aiSurfaceDark: boolean; syncComposer: boolean;
+  radiusPx: number; backdropVal: string; touchBackdrop: string;
+  aiBg: string; aiBackdrop: string; aiBackdropTouch: string; aiBorder: string; aiShadow: string; aiPad: string; aiFg: string;
+  userBg: string; userBackdrop: string; userBackdropTouch: string; userBorder: string; userShadow: string; userFg: string;
   composerBg: string; composerBorder: string; composerShadow: string; headerBg: string; sideBg: string;
   compFg: string; sideFg: string; headerFg: string; sideBorder: string;
 }
@@ -17,33 +18,66 @@ export const resolveBodyFont = (cfg: MuseConfig): string =>
 export const resolveMonoFont = (cfg: MuseConfig): string =>
   cfg.monoPreset === 'custom' ? formatFontFamily(cfg.customMono, 'monospace') : (MONO_PRESETS.find((p) => p.id === cfg.monoPreset)?.family || '');
 export const getActiveOverlay = (cfg: MuseConfig): number => clamp(Number(cfg.bgMode === 'image' ? cfg.bgOverlay : cfg.bgToneOverlay) || 0, 0, 90);
-export function setActiveOverlay(cfg: MuseConfig, value: number | string): void {
-  const pct = clamp(Number(value) || 0, 0, 90);
-  if (cfg.bgMode === 'image') cfg.bgOverlay = pct; else cfg.bgToneOverlay = pct;
-}
 
 export function resolveScrimColor(cfg: MuseConfig, pageDark: boolean): string {
   const pct = getActiveOverlay(cfg);
   if (pct <= 0) return 'transparent';
   const dark = cfg.bgOverlayTone === 'dark' ? true : cfg.bgOverlayTone === 'light' ? false
-    : cfg.bgMode === 'preset' ? (BG_PRESETS.find((x) => x.id === cfg.bgPreset) || BG_PRESETS[0]).tone === 'dark'
+    : cfg.bgMode === 'preset' ? getBgPreset(cfg.bgPreset).tone === 'dark'
     : cfg.bgMode === 'color' ? rgbLuminance(hexToRgb(cfg.bgColor)) < 0.42 : pageDark;
   return dark ? `rgba(11,14,21,${(pct / 100).toFixed(2)})` : `rgba(255,255,255,${(pct / 100).toFixed(2)})`;
 }
 
+/** Touch scrolling caps live blur so long transcripts keep a compositor-friendly paint cost. */
+export const TOUCH_BLUR_CAP = 10;
+export const TOUCH_SATURATE_CAP = 1.2;
+export function capBackdropForTouch(value: string): string {
+  if (!value || value === 'none') return 'none';
+  return value
+    .replace(/blur\((\d+(?:\.\d+)?)px\)/g, (_, px: string) => `blur(${Math.min(Number(px), TOUCH_BLUR_CAP)}px)`)
+    .replace(/saturate\((\d+(?:\.\d+)?)\)/g, (_, n: string) => `saturate(${Math.min(Number(n), TOUCH_SATURATE_CAP).toFixed(2)})`);
+}
+
 export function resolveBgPaintCss(cfg: MuseConfig, ambientRgb: RgbTuple | null, pageDark: boolean): string {
-  if (cfg.bgMode === 'preset') return (BG_PRESETS.find((x) => x.id === cfg.bgPreset) || BG_PRESETS[0]).css;
+  if (cfg.bgMode === 'preset') return getBgPreset(cfg.bgPreset).css;
   if (cfg.bgMode === 'color') return normalizeHex(cfg.bgColor);
   if (cfg.bgMode === 'image' && ambientRgb) return rgbaStr(ambientRgb, 1);
   return pageDark ? '#12141c' : '#f8fafc';
 }
 
+const IMAGE_URL_RE = /^(https?:\/\/|data:image\/|blob:)/i;
+const imageCss = (src: string, pos: string, fit: 'cover' | 'contain' | 'tile') =>
+  `url("${src.replace(/["\\]/g, '\\$&')}") ${pos} / ${fit === 'tile' ? 'auto' : fit} ${fit === 'tile' ? 'repeat' : 'no-repeat'}`;
+
+export interface BgView {
+  active: boolean; src: string; paint: string; previewCss: string; mediaBackground: string;
+  imgDisplay: 'none' | 'block'; objectFit: 'cover' | 'contain'; objectPosition: string;
+}
+
+/** Runtime background layer and settings preview share this single source of crop/src truth. */
+export function resolveBgView(cfg: MuseConfig, pageDark: boolean, sampled: RgbTuple | null, localUrl = ''): BgView {
+  const active = cfg.bgMode !== 'off';
+  const raw = String(cfg.bgImageUrl || '').trim();
+  const src = active && cfg.bgMode === 'image' ? ((cfg.bgHasLocal && localUrl) || (IMAGE_URL_RE.test(raw) ? raw : '')) : '';
+  const pos = `center ${cfg.bgPos}`;
+  const paint = resolveBgPaintCss(cfg, sampled, pageDark);
+  const image = src ? imageCss(src, pos, cfg.bgFit) : '';
+  const previewCss = cfg.bgMode === 'preset' || cfg.bgMode === 'color' ? paint : image;
+  const mediaBackground = cfg.bgMode !== 'image' ? paint
+    : src ? (cfg.bgFit === 'tile' ? image : '') : (sampled ? paint : '');
+  return {
+    active, src, paint, previewCss, mediaBackground,
+    imgDisplay: cfg.bgMode === 'image' && !!src && cfg.bgFit !== 'tile' ? 'block' : 'none',
+    objectFit: cfg.bgFit === 'contain' ? 'contain' : 'cover', objectPosition: pos,
+  };
+}
+
 export function getEffectiveBgContext(cfg: MuseConfig, pageDark: boolean, sampled: RgbTuple | null): BgContext {
-  const phy = PHYCAT_THEMES.find((t) => t.id === cfg.phycatTheme) || PHYCAT_THEMES[0];
+  const phy = getPhycatTheme(cfg.phycatTheme);
   let bgRgb: RgbTuple = pageDark ? [18, 20, 28] : [248, 250, 252];
   let accentRgb: RgbTuple = hexToRgb((pageDark ? phy.dark : phy.light).primary, '#4d6bfe');
   if (cfg.bgMode === 'preset') {
-    const p = BG_PRESETS.find((x) => x.id === cfg.bgPreset) || BG_PRESETS[0];
+    const p = getBgPreset(cfg.bgPreset);
     bgRgb = p.baseRgb; accentRgb = hexToRgb(p.accent, '#4d6bfe');
   } else if (cfg.bgMode === 'color') {
     bgRgb = hexToRgb(cfg.bgColor, '#f6f3ec');
@@ -82,32 +116,26 @@ export function resolveMessageStyleTokens(cfg: MuseConfig, pageDark: boolean, sa
   const isAuto = cfg.msgPreset === 'auto', bgGlass = cfg.bgMode !== 'off' && !!cfg.bgGlass, isTinted = cfg.msgPreset === 'tinted';
   const blurPx = clamp(Number(cfg.msgBlur) || 0, 0, 32), satPct = clamp(Number(cfg.msgSaturate) || 100, 100, 200), radiusPx = clamp(Number(cfg.msgRadius) || 16, 6, 26);
   const backdropVal = blurPx > 0 ? `blur(${blurPx}px) saturate(${(satPct / 100).toFixed(2)})` : 'none';
+  const touchBackdrop = capBackdropForTouch(backdropVal);
   const aiOn = !isAuto || bgGlass, userOn = !isAuto ? cfg.msgUserMode !== 'native' : bgGlass;
 
   const aiAlpha = clamp(Number(cfg.msgAiOpacity) || 0, 0, 100) / 100, aiTransparent = cfg.msgAiMode === 'transparent';
-  let aiBg = 'transparent', aiFill: RgbTuple = pageDark ? [20, 24, 34] : [255, 255, 255];
-  if (!aiTransparent) {
-    if (cfg.msgAiMode === 'color') { aiFill = hexToRgb(cfg.msgAiColor, '#ffffff'); aiBg = rgbaStr(aiFill, aiAlpha); }
-    else if (cfg.msgAiMode === 'gradient') {
-      const c1 = hexToRgb(cfg.msgAiColor, '#ffffff'), c2 = hexToRgb(cfg.msgAiColor2, '#eef2ff');
-      aiFill = mixRgb(c1, c2, 0.5); aiBg = `linear-gradient(135deg,${rgbaStr(c1, aiAlpha)},${rgbaStr(c2, aiAlpha)})`;
-    } else {
-      const base: RgbTuple = pageDark ? [18, 22, 32] : [255, 255, 255];
-      aiFill = isTinted ? mixRgb(base, ctx.bgRgb, pageDark ? 0.42 : 0.36) : base; aiBg = rgbaStr(aiFill, aiAlpha);
-    }
-  }
+  const fill = (role: 'msgAi' | 'msgUser', alpha: number, base: RgbTuple) => {
+    const mode = cfg[`${role}Mode`], first = `${role}Color` as const, second = `${role}Color2` as const;
+    const rgb = mode === 'color' || mode === 'gradient' ? hexToRgb(cfg[first], DEFAULTS[first]) : base;
+    if (mode !== 'gradient') return { rgb, css: mode === 'transparent' ? 'transparent' : rgbaStr(rgb, alpha) };
+    const end = hexToRgb(cfg[second], DEFAULTS[second]);
+    return { rgb: mixRgb(rgb, end, 0.5), css: `linear-gradient(135deg,${rgbaStr(rgb, alpha)},${rgbaStr(end, alpha)})` };
+  };
+  const base: RgbTuple = pageDark ? [18, 22, 32] : [255, 255, 255];
+  const { rgb: aiFill, css: aiBg } = fill('msgAi', aiAlpha,
+    isTinted ? mixRgb(base, ctx.bgRgb, pageDark ? 0.42 : 0.36) : base);
   const aiEff = aiTransparent ? 0 : aiAlpha, aiSurfaceDark = rgbLuminance(mixRgb(ctx.bgRgb, aiFill, aiEff)) < 0.45;
   const aiD = aiTransparent ? { border: 'transparent', shadow: 'none' } : deco(cfg.msgBorder, cfg.msgShadow, aiSurfaceDark);
 
   const userAlpha = clamp(Number(cfg.msgUserOpacity) || 20, 10, 100) / 100;
-  let userBg = 'transparent', userFill: RgbTuple = ctx.accentRgb;
-  if (cfg.msgUserMode === 'color') { userFill = hexToRgb(cfg.msgUserColor, '#4d6bfe'); userBg = rgbaStr(userFill, userAlpha); }
-  else if (cfg.msgUserMode === 'gradient') {
-    const c1 = hexToRgb(cfg.msgUserColor, '#4d6bfe'), c2 = hexToRgb(cfg.msgUserColor2, '#8b5cf6');
-    userFill = mixRgb(c1, c2, 0.5); userBg = `linear-gradient(135deg,${rgbaStr(c1, userAlpha)},${rgbaStr(c2, userAlpha)})`;
-  } else {
-    userFill = isTinted ? ctx.accentRgb : mixRgb(ctx.accentRgb, pageDark ? [40, 52, 82] : [255, 255, 255], 0.25); userBg = rgbaStr(userFill, userAlpha);
-  }
+  const { rgb: userFill, css: userBg } = fill('msgUser', userAlpha,
+    isTinted ? ctx.accentRgb : mixRgb(ctx.accentRgb, pageDark ? [40, 52, 82] : [255, 255, 255], 0.25));
   const userD = deco(cfg.msgBorder, cfg.msgShadow === 'none' ? 'none' : 'soft', rgbLuminance(mixRgb(ctx.bgRgb, userFill, userAlpha)) < 0.45);
 
   const compAlpha = clamp(aiTransparent ? 0.78 : Math.max(aiAlpha + 0.14, 0.58), 0.45, 0.94);
@@ -117,10 +145,10 @@ export function resolveMessageStyleTokens(cfg: MuseConfig, pageDark: boolean, sa
   const headerAlpha = clamp(compAlpha - 0.18, 0.32, 0.78), sideAlpha = clamp(compAlpha - 0.08, 0.42, 0.82);
 
   return {
-    aiOn, userOn, aiTransparent, aiSurfaceDark, syncComposer: !!cfg.msgSyncComposer && (aiOn || userOn), radiusPx, backdropVal,
-    aiBg, aiBackdrop: aiTransparent ? 'none' : backdropVal, aiBorder: aiD.border, aiShadow: aiD.shadow, aiPad: aiTransparent ? '6px 2px' : '14px 18px',
+    bgDark: ctx.bgDark, aiOn, userOn, aiTransparent, aiSurfaceDark, syncComposer: !!cfg.msgSyncComposer && (aiOn || userOn), radiusPx, backdropVal, touchBackdrop,
+    aiBg, aiBackdrop: aiTransparent ? 'none' : backdropVal, aiBackdropTouch: aiTransparent ? 'none' : touchBackdrop, aiBorder: aiD.border, aiShadow: aiD.shadow, aiPad: aiTransparent ? '6px 2px' : '14px 18px',
     aiFg: aiOn ? computeReadableFg(aiFill, aiEff, ctx.bgRgb, pageDark) : '',
-    userBg, userBackdrop: backdropVal, userBorder: userD.border, userShadow: userD.shadow,
+    userBg, userBackdrop: backdropVal, userBackdropTouch: touchBackdrop, userBorder: userD.border, userShadow: userD.shadow,
     userFg: userOn ? computeReadableFg(userFill, userAlpha, ctx.bgRgb, pageDark) : '',
     composerBg: rgbaStr(compBase, compAlpha), composerBorder: compD.border, composerShadow: compD.shadow,
     headerBg: rgbaStr(compBase, headerAlpha), sideBg: rgbaStr(compBase, sideAlpha),

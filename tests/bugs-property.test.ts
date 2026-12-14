@@ -26,14 +26,22 @@ import { findBlockingOverlay, isBlockingOverlayOpen } from '../src/core/overlay'
 import { saveConfig } from '../src/core/storage';
 import { hexToRgb, mixRgb, wcagContrast } from '../src/core/utils';
 import { CodeBlock } from '../src/features/code-block/block';
+import { classifyTokenColor } from '../src/features/code-block/theme';
 import { lineCount, readSource } from '../src/features/code-block/source';
-import { chatBounds, RAIL_WIDTH, timelineLayout } from '../src/features/timeline/layout';
+import {
+  chatBounds, DRAWER_BREAKPOINT, DRAWER_MAX_RATIO, mobileDock, RAIL_WIDTH, SAFE_EDGE,
+  timelineLayout, TOUCH_INSET, TOUCH_TARGET, usesDrawer,
+} from '../src/features/timeline/layout';
 import { edgeScrollTop, isAtBottom, jumpScrollTop } from '../src/features/timeline/scroll';
+import timelineCss from '../src/features/timeline/style.css?inline';
 import { bootRuntime, type RuntimeHandle } from '../src/runtime';
-import { DomEngine } from '../src/runtime/dom-engine';
+import { DomEngine, isVisible } from '../src/runtime/dom-engine';
 import { enhancePhycat, findHighlightSpans, revertCallouts, revertHighlights } from '../src/runtime/phycat';
 import { computeReadableFg } from '../src/runtime/tokens';
 import type { MuseConfig } from '../src/types/config';
+import { EntryTriggerController } from '../src/ui/entry-trigger';
+import { mountSettingsV2 } from '../src/ui/settings-v2';
+import { createThemeBundleControls } from '../src/ui/theme-bundles';
 import { NativeSettingsHost } from '../src/ui/native-settings-host';
 import { arb, forAll } from './pbt';
 
@@ -767,5 +775,700 @@ describe('Historical Bugs -> Property-Based Tests', () => {
     // 4. Verify sanitizer rejects non-number coercions on hostile JSON
     const { patch } = sanitizeConfigPatch({ width: null, bgBlur: '', fontSize: true, msgAiOpacity: [], bgMode: 'hacked' }, ALL_CONFIG_KEYS);
     expect(patch).toEqual({});
+  });
+
+  // -------------------------------------------------------------------------
+  // Bug 9 — Mobile drawer / narrow Timeline (2026-12):
+  // squeezed rails must become a 44px safe-area dock; overlapping sidebars cannot invert bounds.
+  // -------------------------------------------------------------------------
+  it('[mobile-drawer] uses drawer rules instead of stale panel geometry and keeps dock bounds inside the phone', () => {
+    expect(usesDrawer(false, DRAWER_BREAKPOINT)).toBe(true);
+    expect(usesDrawer(false, DRAWER_BREAKPOINT + 1)).toBe(false);
+    expect(usesDrawer(true, 4096)).toBe(true);
+    expect(mobileDock(0, 844)).toBeNull();
+    expect(mobileDock(390, 0)).toBeNull();
+    expect(mobileDock(390, 60)).toBeNull();
+    expect(mobileDock(390, 844, null, 20)).toBeNull();
+
+    const dock = mobileDock(390, 844, 700, null)!;
+    expect(dock.right).toBe(TOUCH_INSET);
+    expect(dock.bottom).toBe(844 - 700 + TOUCH_INSET);
+    expect(dock.size).toBe(TOUCH_TARGET);
+    expect(dock.top + dock.size).toBe(700 - TOUCH_INSET);
+    expect(dock.maxHeight).toBe(Math.floor(844 * DRAWER_MAX_RATIO));
+
+    // happy-dom has no layout: assert the shipped sheet rules instead of inventing measurements.
+    expect(timelineCss).toContain('max-height: 62dvh');
+    expect(timelineCss).toMatch(/#mcb-timeline\[data-drawer="true"\]\[data-open="true"\][^{]*\{[^}]*left: 0; right: 0; top: auto; bottom: var\(--mcb-vv-bottom, 0px\); width: 100%/);
+    expect(timelineCss).toMatch(/#mcb-timeline\[data-drawer="true"\] #mcb-list-pin \{ display: none; \}/);
+    expect(timelineCss).toMatch(/#mcb-timeline\[data-drawer="true"\] #mcb-list-close \{ display: inline-flex; \}/);
+    expect(timelineCss).toContain('min-height: 44px');
+    expect(timelineCss).toContain('env(safe-area-inset-bottom');
+
+    forAll(
+      arb.record({
+        vw: arb.int(0, 1600), vh: arb.int(0, 1200),
+        composer: arb.int(-200, 1600), peek: arb.int(-200, 1800),
+      }),
+      ({ vw, vh, composer, peek }) => {
+        const c = composer > 0 ? composer : null;
+        const p = peek >= 0 ? peek : null;
+        const d = mobileDock(vw, vh, c, p);
+        if (!d) {
+          const limit = p != null && p < vw ? Math.max(0, p) : vw;
+          const left = vw - (vw - limit + TOUCH_INSET) - TOUCH_TARGET;
+          const top = vh - Math.max(TOUCH_INSET, (c ? vh - c : 0) + TOUCH_INSET) - TOUCH_TARGET;
+          expect(vw <= 0 || vh <= 0 || left < TOUCH_INSET || top < SAFE_EDGE).toBe(true);
+          return;
+        }
+        expect(d.size).toBe(TOUCH_TARGET);
+        expect(d.maxHeight).toBe(Math.floor(vh * DRAWER_MAX_RATIO));
+        expect(d.left).toBeGreaterThanOrEqual(TOUCH_INSET);
+        expect(d.right).toBeGreaterThanOrEqual(TOUCH_INSET);
+        expect(d.top).toBeGreaterThanOrEqual(SAFE_EDGE);
+        expect(d.left + d.size).toBeLessThanOrEqual(vw - TOUCH_INSET);
+        expect(d.right + d.size).toBeLessThanOrEqual(vw);
+        expect(d.top + d.size).toBeLessThanOrEqual(vh - TOUCH_INSET);
+        const lift = c != null && c <= vh ? c : vh;
+        expect(d.top + d.size).toBe(lift - TOUCH_INSET);
+        if (p != null) {
+          const limit = Math.max(0, Math.min(p, vw));
+          expect(d.right).toBe(vw - limit + TOUCH_INSET);
+          expect(d.left + d.size).toBe(limit - TOUCH_INSET);
+        } else {
+          expect(d.right).toBe(TOUCH_INSET);
+        }
+      },
+      { runs: 250, seed: 1717 },
+    );
+
+    forAll(
+      arb.record({
+        vw: arb.constantFrom(360, 390, 430),
+        left: arb.int(0, 96),
+        width: arb.int(160, 420),
+        position: arb.constantFrom<'left' | 'right'>('left', 'right'),
+        offset: arb.int(4, 32),
+      }),
+      ({ vw, left, width, position, offset }) => {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: vw });
+        const box = { left, right: Math.min(vw, left + width), top: 0, bottom: 600 };
+        const layout = timelineLayout(box, { ...DEFAULTS, timelinePosition: position, timelineOffset: offset }, vw);
+        expect(layout).not.toBeNull();
+        // Never infer a phone drawer from panelSide: the drawer's real contract is the dock.
+        expect(usesDrawer(!!layout!.small, vw)).toBe(true);
+        const d = mobileDock(vw, vw === 360 ? 780 : vw === 390 ? 844 : 932)!;
+        expect(d.left).toBeGreaterThanOrEqual(TOUCH_INSET);
+        expect(d.left + d.size).toBeLessThanOrEqual(vw - TOUCH_INSET);
+        expect(d.top).toBeGreaterThanOrEqual(SAFE_EDGE);
+      },
+      { runs: 150, seed: 1718 },
+    );
+
+    // A small desktop chat above the 640px breakpoint must also use the sheet.
+    const small = timelineLayout({ left: 72, right: 372, top: 0, bottom: 678 }, DEFAULTS, 1280)!;
+    expect(small.small).toBe(true);
+    expect(usesDrawer(!!small.small, 1280)).toBe(true);
+    const wide = timelineLayout({ left: 72, right: 972, top: 0, bottom: 678 }, DEFAULTS, 1280)!;
+    expect(wide.small).toBe(false);
+    expect(usesDrawer(!!wide.small, 1280)).toBe(false);
+  });
+
+  it('[mobile-drawer] overlapping sidebars that overflow the viewport always yield ordered bounds', () => {
+    // Old counterexample: left 0..900, right 500..1500 => right < left before the clamp.
+    const scroll = document.createElement('div');
+    const leftSide = document.createElement('aside');
+    const rightSide = document.createElement('aside');
+    document.body.replaceChildren(leftSide, scroll, rightSide);
+    mockRect(scroll, rect(0, 0, 1000, 700));
+    mockRect(leftSide, rect(0, 0, 900, 700));
+    mockRect(rightSide, rect(500, 0, 1000, 700));
+    expect(chatBounds(scroll, null, [leftSide, rightSide])).toEqual({ left: 900, right: 900, top: 0, bottom: 700 });
+
+    forAll(
+      arb.record({
+        vw: arb.int(320, 1400),
+        vh: arb.int(600, 1000),
+        leftStart: arb.int(-300, 700),
+        leftWidth: arb.int(40, 1600),
+        rightStart: arb.int(-100, 1800),
+        rightWidth: arb.int(40, 1600),
+      }),
+      ({ vw, vh, leftStart, leftWidth, rightStart, rightWidth }) => {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: vw });
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: vh });
+        document.body.replaceChildren(leftSide, scroll, rightSide);
+        mockRect(scroll, rect(0, 0, vw, vh));
+        mockRect(leftSide, rect(leftStart, 0, leftWidth, vh));
+        mockRect(rightSide, rect(rightStart, 0, rightWidth, vh));
+        const b = chatBounds(scroll, null, [leftSide, rightSide]);
+        expect(b.left).toBeGreaterThanOrEqual(0);
+        expect(b.right).toBeGreaterThanOrEqual(b.left);
+        expect(b.right).toBeLessThanOrEqual(vw);
+        expect(b.top).toBeGreaterThanOrEqual(0);
+        expect(b.bottom).toBeGreaterThanOrEqual(b.top);
+        expect(b.bottom).toBeLessThanOrEqual(vh);
+      },
+      { runs: 250, seed: 1719 },
+    );
+  });
+
+  // -------------------------------------------------------------------------
+  // Bug 10 — Mobile blocking overlay (2026-12):
+  // 60% is inclusive, zero viewports and own/hidden nodes never block.
+  // -------------------------------------------------------------------------
+  it('[mobile-overlay] applies the 60% threshold at phone sizes and ignores own/hidden/fullscreen decoys', () => {
+    for (const [vw, vh] of [[360, 780], [390, 844], [430, 932]] as const) {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: vw });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: vh });
+      document.body.replaceChildren();
+      const sheet = document.createElement('div');
+      sheet.setAttribute('role', 'dialog');
+      sheet.style.position = 'fixed';
+      mockRect(sheet, rect(0, 0, Math.round(vw * 0.6), vh));
+      document.body.appendChild(sheet);
+      expect(findBlockingOverlay()).toBe(sheet);
+      mockRect(sheet, rect(0, 0, Math.round(vw * 0.6) - 1, vh));
+      expect(findBlockingOverlay()).toBeNull();
+    }
+
+    forAll(
+      arb.record({
+        vw: arb.constantFrom(0, 360, 390, 430),
+        vh: arb.constantFrom(0, 780, 844, 932),
+        ratio: arb.float(0.55, 0.65),
+      }),
+      ({ vw, vh, ratio }) => {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: vw });
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: vh });
+        document.body.replaceChildren();
+        const sheet = document.createElement('div');
+        sheet.setAttribute('role', 'dialog');
+        sheet.style.position = 'fixed';
+        const width = vw * ratio;
+        mockRect(sheet, rect(0, 0, width, vh));
+        document.body.appendChild(sheet);
+        if (vw === 0 || vh === 0) {
+          expect(findBlockingOverlay()).toBeNull();
+          expect(isBlockingOverlayOpen()).toBe(false);
+          return;
+        }
+        const blocks = width * vh >= vw * vh * 0.6;
+        expect(findBlockingOverlay()).toBe(blocks ? sheet : null);
+        expect(isBlockingOverlayOpen()).toBe(blocks);
+      },
+      { runs: 250, seed: 1818 },
+    );
+
+    forAll(
+      arb.record({
+        vw: arb.constantFrom(360, 390, 430),
+        vh: arb.constantFrom(780, 844, 932),
+        mode: arb.constantFrom('own-root', 'own-embed', 'hidden', 'aria-hidden', 'display', 'visibility', 'opacity'),
+      }),
+      ({ vw, vh, mode }) => {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: vw });
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: vh });
+        document.body.replaceChildren();
+        const dialog = document.createElement('div');
+        dialog.setAttribute('role', 'dialog');
+        dialog.style.position = 'fixed';
+        mockRect(dialog, rect(0, 0, vw, vh));
+        if (mode === 'own-root' || mode === 'own-embed') {
+          const own = document.createElement('div');
+          own.id = mode === 'own-root' ? 'mcb-root' : 'mcb-native-embed';
+          own.appendChild(dialog);
+          document.body.appendChild(own);
+        } else if (mode === 'aria-hidden') {
+          const hidden = document.createElement('div');
+          hidden.setAttribute('aria-hidden', 'true');
+          hidden.appendChild(dialog);
+          document.body.appendChild(hidden);
+        } else {
+          document.body.appendChild(dialog);
+          if (mode === 'hidden') dialog.hidden = true;
+          else if (mode === 'display') dialog.style.display = 'none';
+          else if (mode === 'visibility') dialog.style.visibility = 'hidden';
+          else dialog.style.opacity = '0';
+        }
+        expect(findBlockingOverlay()).toBeNull();
+      },
+      { runs: 120, seed: 1819 },
+    );
+
+    // Minimal explicit counterexamples: our own dialog and a hidden full-bleed dialog.
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 844 });
+    const ownRoot = document.createElement('div');
+    ownRoot.id = 'mcb-root';
+    const ownDialog = document.createElement('div');
+    ownDialog.setAttribute('role', 'dialog');
+    ownDialog.style.position = 'fixed';
+    mockRect(ownDialog, rect(0, 0, 390, 844));
+    ownRoot.appendChild(ownDialog);
+    document.body.replaceChildren(ownRoot);
+    expect(findBlockingOverlay()).toBeNull();
+
+    const hiddenWrap = document.createElement('div');
+    hiddenWrap.setAttribute('aria-hidden', 'true');
+    const hiddenDialog = document.createElement('div');
+    hiddenDialog.setAttribute('role', 'dialog');
+    hiddenDialog.style.position = 'fixed';
+    mockRect(hiddenDialog, rect(0, 0, 390, 844));
+    hiddenWrap.appendChild(hiddenDialog);
+    document.body.replaceChildren(hiddenWrap);
+    expect(findBlockingOverlay()).toBeNull();
+
+    for (const [vw, vh] of [[0, 844], [390, 0], [0, 0]] as const) {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: vw });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: vh });
+      document.body.replaceChildren();
+      const dialog = document.createElement('div');
+      dialog.setAttribute('role', 'dialog');
+      dialog.style.position = 'fixed';
+      mockRect(dialog, rect(0, 0, 400, 900));
+      document.body.appendChild(dialog);
+      expect(findBlockingOverlay()).toBeNull();
+    }
+
+    // Fullscreen wins even when its rect is tiny; our own fullscreen node must not hide the UI.
+    const fs = document.createElement('div');
+    document.body.replaceChildren(fs);
+    mockRect(fs, rect(0, 0, 1, 1));
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: fs });
+    try {
+      expect(findBlockingOverlay()).toBe(fs);
+      const own = document.createElement('div');
+      own.id = 'mcb-root';
+      own.appendChild(fs);
+      document.body.appendChild(own);
+      expect(findBlockingOverlay()).toBeNull();
+    } finally {
+      Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: null });
+    }
+  });
+
+  // -------------------------------------------------------------------------
+  // Bug 11 — Touch I10 (2026-12):
+  // empty opacity stays visible; coarse hover bars remain reachable at .72.
+  // -------------------------------------------------------------------------
+  it('[mobile-touch] treats empty opacity as visible and keeps hover-only action bars reachable', () => {
+    const el = document.createElement('div');
+    document.body.replaceChildren(el);
+    mockRect(el, rect(0, 0, 120, 40));
+    el.style.opacity = '';
+    expect(getComputedStyle(el).opacity).toBe('');
+    expect(isVisible(el)).toBe(true);
+    el.style.opacity = '0.0';
+    expect(isVisible(el)).toBe(false);
+    el.style.opacity = '0.72';
+    expect(isVisible(el)).toBe(true);
+
+    activeRuntime = bootRuntime({ config: { ...DEFAULTS } });
+    const css = document.getElementById('mcb-style')?.textContent || '';
+    expect(css).toMatch(/@media \(hover: none\), \(pointer: coarse\)[\s\S]*\[data-mcb-actions-mode="hover"\][^{]*\{[^}]*opacity:\s*\.72[^}]*pointer-events:\s*auto/);
+    expect(css).toMatch(/\[data-mcb-actions\] :is\(button,a\) \{[^}]*touch-action:\s*manipulation/);
+
+    forAll(
+      arb.record({
+        opacity: arb.constantFrom('', '0', '0.0', '00', ' 0 ', '0.5', '1', 'abc', '1e-3'),
+        width: arb.int(0, 120),
+        height: arb.int(0, 80),
+        displayNone: arb.bool(),
+        visibilityHidden: arb.bool(),
+      }),
+      ({ opacity, width, height, displayNone, visibilityHidden }) => {
+        mockRect(el, rect(0, 0, width, height));
+        el.style.opacity = opacity;
+        el.style.display = displayNone ? 'none' : '';
+        el.style.visibility = visibilityHidden ? 'hidden' : '';
+        const cs = getComputedStyle(el);
+        const op = parseFloat(cs.opacity || '1');
+        const expected = width >= 2 && height >= 2 && cs.display !== 'none' && cs.visibility !== 'hidden' &&
+          (!Number.isFinite(op) || op !== 0);
+        expect(isVisible(el)).toBe(expected);
+      },
+      { runs: 200, seed: 1919 },
+    );
+  });
+
+  // -------------------------------------------------------------------------
+  // Bug 12 — Narrow column & background (2026-12):
+  // <=640px must not reserve the timeline rail; background scopes stay exact.
+  // -------------------------------------------------------------------------
+  it('[mobile-column] releases the real column width at 640px and keeps background tokens exact', () => {
+    const cfg: MuseConfig = { ...DEFAULTS };
+    const engine = new DomEngine(() => cfg);
+    const scroll = document.createElement('div');
+    document.body.replaceChildren(scroll);
+
+    const probe = (vw: number, width: number): string => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: vw });
+      Object.defineProperty(scroll, 'clientWidth', { configurable: true, value: width });
+      mockRect(scroll, rect(0, 0, width, 700));
+      engine.updateAvailableWidth(scroll);
+      return document.documentElement.style.getPropertyValue('--mcb-available');
+    };
+    expect(probe(640, 360)).toBe('max(0px, 360px)');
+    expect(probe(641, 360)).toBe('max(0px, calc(360px - var(--mcb-timeline-reserve, 36px)))');
+
+    cfg.bgScope = 'global';
+    engine.updateBgBounds(scroll, { left: 12, top: 0, width: 360, height: 700, right: 372, bottom: 700 });
+    expect(document.documentElement.style.getPropertyValue('--mcb-bg-left')).toBe('0px');
+    expect(document.documentElement.style.getPropertyValue('--mcb-bg-width')).toBe('100vw');
+
+    cfg.bgScope = 'chat';
+    engine.updateBgBounds(scroll, { left: -12, top: 0, width: 360, height: 700, right: 348, bottom: 700 });
+    expect(document.documentElement.style.getPropertyValue('--mcb-bg-left')).toBe('0px');
+    expect(document.documentElement.style.getPropertyValue('--mcb-bg-width')).toBe('360px');
+    engine.dispose();
+  });
+
+  it('[keyboard] visual bottom gap and dock use the same coordinate space', () => {
+    const original = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+    const vv = Object.assign(new EventTarget(), { height: 500, offsetTop: 0 });
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: vv });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 844 });
+    try {
+      activeRuntime = bootRuntime({ config: { ...DEFAULTS } });
+      const probe = (height: number, offset: number) => {
+        vv.offsetTop = offset; vv.height = height; vv.dispatchEvent(new Event('resize'));
+        const style = document.documentElement.style;
+        const gap = parseFloat(style.getPropertyValue('--mcb-vv-bottom'));
+        expect(gap).toBe(844 - height - offset);
+        expect(parseFloat(style.getPropertyValue('--mcb-vv-height'))).toBe(height);
+        const dock = mobileDock(390, height, 700 - offset)!;
+        expect(844 - gap - dock.bottom).toBe(Math.min(700, height + offset) - TOUCH_INSET);
+        expect(dock.top).toBeGreaterThanOrEqual(SAFE_EDGE);
+      };
+      probe(500, 0);
+      forAll(arb.tuple(arb.int(250, 700), arb.int(0, 144)), ([h, top]) => probe(h, top), { runs: 50 });
+    } finally {
+      if (original) Object.defineProperty(window, 'visualViewport', original); else Reflect.deleteProperty(window, 'visualViewport');
+    }
+  });
+
+  it('[mobile-shell] fixed application roots never count as lightboxes, actual dialogs still block', () => {
+    const probe = (tag: string, width: number, height: number) => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
+      document.body.innerHTML = `<${tag}></${tag.split(' ')[0]}>`;
+      const shell = document.body.firstElementChild as HTMLElement;
+      if (tag === 'div') shell.innerHTML = '<div id="hatch-chat-scroll"></div>';
+      shell.style.position = 'fixed'; mockRect(shell, rect(0, 0, width, height));
+      expect(findBlockingOverlay()).toBeNull();
+      const dialog = document.createElement('div'); dialog.setAttribute('role', 'dialog');
+      mockRect(dialog, rect(0, 0, width, height)); shell.appendChild(dialog);
+      expect(findBlockingOverlay()).toBe(dialog);
+      dialog.remove(); shell.setAttribute('data-radix-portal', '');
+      expect(findBlockingOverlay()).toBe(shell);
+    };
+    for (const tag of ['main', 'div id="__next"', 'section data-hatch-full-page-shell', 'div']) probe(tag, 390, 844);
+    forAll(arb.tuple(arb.constantFrom('main', 'div id="app"', 'div id="root"', 'div'), arb.int(320, 1440), arb.int(400, 1080)),
+      ([tag, width, height]) => probe(tag, width, height), { runs: 35 });
+  });
+
+  it('[mobile-entry] checks the final inset-adjusted box against peers and the live Timeline dock', () => {
+    const probe = (width: number, inset: number, right: number, crowded: boolean) => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: 844 });
+      document.documentElement.style.setProperty('--mcb-safe-top', `${inset}px`);
+      document.documentElement.style.setProperty('--mcb-safe-right', `${right}px`);
+      document.body.innerHTML = '<div id="mcb-root"></div><textarea></textarea><nav id="mcb-timeline" data-drawer="true" data-mcb-gen="1"></nav>';
+      const root = document.getElementById('mcb-root')!, timeline = document.querySelector('nav')!;
+      const boxes = crowded ? [rect(width - 42, 10, 32, 32), rect(width - 42, 96, 32, 32), rect(10, 96, 110, 32)]
+        : [132, 90, 48].map(dx => rect(width - dx, inset, 32, 32));
+      for (const box of boxes) { const peer = document.createElement('button'); mockRect(peer, box); document.body.append(peer); }
+      mockRect(document.querySelector('textarea')!, rect(0, 700, width, 100));
+      const dock = rect(width - 60, 638, 44, 46); mockRect(timeline, dock);
+      const ctrl = new EntryTriggerController({ root, getMode: () => 'floating', onToggle: () => {} });
+      const check = (obstacles: DOMRect[]) => {
+        ctrl.update(); const fab = root.querySelector<HTMLElement>('#mcb-trigger-fallback')!;
+        expect(fab.hidden).toBe(false);
+        const x = width - parseFloat(fab.style.right) - 32, y = parseFloat(fab.style.top);
+        expect(y).toBeGreaterThanOrEqual(inset); expect(y + 32).toBeLessThanOrEqual(688);
+        expect(x + 32).toBeLessThanOrEqual(width - right);
+        for (const b of obstacles) expect(x < b.right && x + 32 > b.left && y < b.bottom && y + 32 > b.top).toBe(false);
+        return rect(x, y, 44, 44);
+      };
+      const moved = check([...boxes, dock]); mockRect(timeline, moved); check([...boxes, moved]);
+    };
+    probe(390, 0, 0, true); probe(390, 47, 0, false);
+    forAll(arb.tuple(arb.int(320, 640), arb.int(0, 60), arb.int(0, 32), arb.bool()),
+      ([width, top, right, crowded]) => probe(width, top, right, crowded), { runs: 30 });
+  });
+
+  it('[mobile-sheet] modal focus and scroll lock follow visibility, not the Peek preference', () => {
+    document.body.innerHTML = '<button id="under">page</button>';
+    const opener = document.getElementById('under')!, handle = mountSettingsV2('test', { ...DEFAULTS })!;
+    const panel = document.getElementById('mcb-settings')!, lock = () => document.documentElement.classList.contains('mcb-sheet-lock');
+    const probe = (peek: boolean, tab: string, backwards: boolean) => {
+      opener.focus(); handle.open(tab); expect(panel.contains(document.activeElement)).toBe(true);
+      expect(panel.getAttribute('role')).toBe('dialog'); expect(panel.getAttribute('aria-modal')).toBe('true'); expect(lock()).toBe(true);
+      handle.setPeek(peek); expect(lock()).toBe(!peek); expect(panel.hasAttribute('aria-modal')).toBe(!peek);
+      opener.focus(); const key = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: backwards, bubbles: true, cancelable: true });
+      opener.dispatchEvent(key); expect(key.defaultPrevented).toBe(!peek); expect(panel.contains(document.activeElement)).toBe(!peek);
+      handle.close(); expect(lock()).toBe(false); expect(document.activeElement === opener).toBe(true);
+    };
+    probe(false, 'appearance', false);
+    forAll(arb.tuple(arb.bool(), arb.constantFrom('appearance', 'general', 'layout', 'typography', 'bubbles'), arb.bool()),
+      ([peek, tab, backwards]) => probe(peek, tab, backwards), { runs: 10 });
+  });
+
+  it('[review] action classification precedes bubble styling and disabled refreshes never repeat global clears', () => {
+    const cfg = { ...DEFAULTS }, engine = new DomEngine(() => cfg);
+    document.body.innerHTML = '<section id="hatch-chat-scroll"><div data-message-item><div class="bar"><button aria-label="回复">↩</button></div></div></section>';
+    const row = document.querySelector<HTMLElement>('[data-message-item]')!, bar = row.firstElementChild as HTMLElement;
+    const host = document.createElement('style'); document.head.append(host);
+    activeRuntime = bootRuntime({ config: cfg });
+    const probe = (hidden: boolean) => {
+      cfg.bubbles = false; activeRuntime!.applyAppearance();
+      expect(bar.hasAttribute('data-mcb-actions')).toBe(false);
+      host.textContent = `.bar{display:${hidden ? 'none' : 'flex'};opacity:${hidden ? '0' : '1'};pointer-events:${hidden ? 'none' : 'auto'}}`;
+      cfg.bubbles = true; activeRuntime!.applyAppearance(); engine.markActionBars([row]);
+      expect(bar.dataset.mcbActionsMode).toBe(hidden ? 'hover' : undefined);
+    };
+    probe(true); forAll(arb.bool(), probe, { runs: 6 });
+    cfg.bubbles = false; activeRuntime.applyAppearance();
+    const query = document.querySelectorAll; let clears = 0;
+    document.querySelectorAll = ((s: string) => { if (s.startsWith('[data-mcb-action')) clears++; return query.call(document, s); }) as typeof document.querySelectorAll;
+    try { forAll(arb.bool(), full => full ? activeRuntime!.refreshNow() : activeRuntime!.applyAppearance(), { runs: 5 }); }
+    finally { document.querySelectorAll = query; }
+    expect(clears).toBe(0);
+  });
+
+  it('[review] mounted diagnostics reflect current runtime settings and scroll reuses floating candidates', () => {
+    const cfg = { ...DEFAULTS };
+    document.body.innerHTML = '<main><div id="hatch-chat-scroll"></div><textarea></textarea><button>跳到底部</button></main>';
+    const main = document.querySelector('main')!, editor = main.querySelector('textarea')!;
+    mockRect(editor, rect(0, 680, 360, 60));
+    const button = main.querySelector('button')!, engine = new DomEngine(() => cfg);
+    activeRuntime = bootRuntime({ config: cfg });
+    const ui = mountSettingsV2('test', cfg, undefined, activeRuntime.applyAppearance, activeRuntime)!;
+    const query = main.querySelectorAll, log = console.log;
+    let scans = 0, diagnosis = '';
+    engine.markFloatingChatControls();
+    main.querySelectorAll = ((selector: string) => {
+      if (selector.includes('button')) scans++;
+      return query.call(main, selector);
+    }) as typeof query;
+    console.log = (_, text) => { diagnosis = text; };
+    try {
+      const probe = (width: number, hidden: boolean) => {
+        cfg.width = width;
+        mockRect(button, rect(150, 625, hidden ? 0 : 40, 40)); engine.markFloatingChatControls(false);
+        expect(button.hasAttribute('data-mcb-scroll-bottom')).toBe(!hidden);
+        expect(scans).toBe(0);
+        document.getElementById('mcb-diag')!.click();
+        expect(JSON.parse(diagnosis)).toMatchObject({ mounted: { style: true }, cfg: { width } });
+      };
+      probe(1180, false); forAll(arb.tuple(arb.int(820, 1680), arb.bool()), ([w, h]) => probe(w, h), { runs: 5 });
+    } finally { console.log = log; main.querySelectorAll = query; engine.dispose(); ui.close(); }
+  });
+
+  it('[review] a new import backup immediately replaces the restore target and hint', () => {
+    const cfg = { ...DEFAULTS }, themes = createThemeBundleControls(cfg, () => {});
+    const button = themes.controls.querySelector<HTMLButtonElement>('#mcb-theme-restore')!;
+    const probe = (radius: number) => {
+      cfg.msgRadius = radius; themes.backup(`导入前${radius}`); cfg.msgRadius = 6; themes.sync();
+      expect(button.disabled).toBe(false); expect(button.title).toContain(`导入前${radius}`);
+      button.click(); expect(cfg.msgRadius).toBe(radius);
+    };
+    probe(20); forAll(arb.int(7, 26), probe, { runs: 8 });
+    cfg.msgRadius = 13; themes.backup('旧'); cfg.msgRadius = 19; themes.backup('新'); themes.sync();
+    expect(button.title).toContain('新'); button.click(); expect(button.title).toContain('旧');
+  });
+
+  it('[review] flat question extraction preserves order, nested duplicates collapse only within one row', () => {
+    const engine = new DomEngine(() => DEFAULTS);
+    const probe = (n: number) => {
+      document.body.innerHTML = '<main id="hatch-chat-scroll">' + '<div data-message-role="user"><div data-message-role="user">相同问题</div></div>'.repeat(n) + '</main>';
+      const { questions } = engine.getChat();
+      expect(questions).toHaveLength(n);
+      expect(questions.every((q, i) => q.element === document.querySelector('main')!.children[i] && q.text === '相同问题')).toBe(true);
+    };
+    probe(2); forAll(arb.int(1, 30), probe, { runs: 12 });
+  });
+
+  it('[review] top editors are local obstacles and moving or removing one needs no resize', () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+    const field = document.createElement('textarea'); document.body.append(field);
+    mockRect(field, rect(0, 24, 170, 32));
+    const ui = mountSettingsV2('test', { ...DEFAULTS })!, btn = document.getElementById('mcb-trigger-fallback')!;
+    expect(btn.hidden).toBe(false);
+    const probe = (top: number) => {
+      mockRect(field, rect(0, top, 390, 32)); ui.refreshHost();
+      const y = parseFloat(btn.style.top);
+      expect(btn.hidden).toBe(false); expect(y >= top + 32 || y + 32 <= top).toBe(true);
+    };
+    probe(12); forAll(arb.int(0, 760), probe, { runs: 12 });
+    field.remove(); ui.refreshHost(); expect(btn.style.top).toBe('10px');
+  });
+
+  it('[review] only a visible modal contains external focus', () => {
+    const opener = document.createElement('button'); document.body.append(opener);
+    const ui = mountSettingsV2('test', { ...DEFAULTS })!, panel = document.getElementById('mcb-settings')!;
+    const probe = (peek: boolean) => {
+      ui.open(); ui.setPeek(peek); opener.focus();
+      expect(panel.contains(document.activeElement)).toBe(!peek); ui.close();
+    };
+    probe(false); forAll(arb.bool(), probe, { runs: 5 });
+  });
+
+  it('[mobile-controls] every slider retains an accessible name and a synchronized formatted value', () => {
+    const cfg = { ...DEFAULTS }, handle = mountSettingsV2('test', cfg)!;
+    handle.open('typography');
+    const range = document.querySelector<HTMLInputElement>('#mcb-code-fold-after')!;
+    expect(range.getAttribute('aria-describedby')).toBe('mcb-code-hint');
+    expect(document.getElementById('mcb-code-hint')?.textContent).toContain('关闭自动折叠');
+    for (const input of document.querySelectorAll<HTMLInputElement>('#mcb-settings input[type=range]')) {
+      expect(document.querySelector(`label[for="${input.id}"]`)?.textContent).toBeTruthy();
+      expect(input.getAttribute('aria-valuetext')).toBeTruthy();
+    }
+    for (const id of ['position', 'trigger']) {
+      const seg = document.getElementById(`mcb-timeline-${id}`)!;
+      expect(seg.getAttribute('role')).toBe('group'); expect(seg.getAttribute('aria-label')).toMatch(/位置|展开/);
+    }
+    const probe = (n: number) => {
+      cfg.codeFoldAfter = n; handle.sync();
+      expect(range.getAttribute('aria-valuetext')).toBe(n ? `超过 ${n} 行` : '仅手动');
+    };
+    probe(0); forAll(arb.int(1, 200), probe, { runs: 8 }); handle.close();
+  });
+
+  it('[code-theme] Shiki colors keep their token at the 200° hue boundary in both hex and rgb forms', () => {
+    expect(classifyTokenColor('#164258')).toBe('op');
+    forAll(arb.int(22, 80), step => {
+      const rgb = [10, 10 + 2 * step, 10 + 3 * step];
+      const hex = '#' + rgb.map(x => x.toString(16).padStart(2, '0')).join('');
+      const token = classifyTokenColor(hex);
+      expect(['op', 'str', 'num', 'fn']).toContain(token);
+      expect(classifyTokenColor(`rgb(${rgb.join(', ')})`)).toBe(token);
+    }, { runs: 30 });
+  });
+
+  it('[fields] selecting the current tone must not reapply a theme over local typography', () => {
+    const cfg = { ...DEFAULTS };
+    let commits = 0;
+    const handle = mountSettingsV2('test', cfg, () => { commits++; })!;
+    const probe = (mode: MuseConfig['themeMode'], fontSize: number) => {
+      cfg.themeMode = mode;
+      applyBuiltInTheme(cfg, BUILT_IN_THEMES[1], mode === 'dark' ? 'dark' : 'light');
+      cfg.fontSize = fontSize;
+      handle.sync();
+      const before = { ...cfg };
+      const selected = document.querySelector<HTMLButtonElement>(`[data-theme-mode="${mode}"]`)!;
+      expect(selected.getAttribute('aria-pressed')).toBe('true');
+      selected.click();
+      expect(cfg).toEqual(before);
+      expect(commits).toBe(0);
+    };
+    probe('auto', 19);
+    forAll(arb.tuple(arb.constantFrom<MuseConfig['themeMode']>('auto', 'light', 'dark'), arb.int(13, 20)),
+      ([mode, size]) => probe(mode, size), { runs: 8 });
+  });
+
+  it('[fields] sliders and color pickers isolate both overlay channels and both gradient endpoints', () => {
+    const cfg = { ...DEFAULTS }, handle = mountSettingsV2('test', cfg)!;
+    const input = (id: string, value: string) => {
+      const control = document.querySelector<HTMLInputElement>(`#mcb-${id}`)!;
+      control.value = value;
+      control.dispatchEvent(new Event('input', { bubbles: true }));
+      return control;
+    };
+    const probe = (image: boolean, opacity: number, ai: boolean, color: string) => {
+      cfg.bgMode = image ? 'image' : 'preset';
+      handle.sync();
+      const other = image ? 'bgToneOverlay' : 'bgOverlay', old = cfg[other];
+      const slider = input('bg-overlay-range', String(opacity));
+      expect(slider.getAttribute('aria-valuetext')).toBe(`${opacity}%`);
+      expect(cfg[image ? 'bgOverlay' : 'bgToneOverlay']).toBe(opacity);
+      expect(cfg[other]).toBe(old);
+      const side = ai ? 'ai' : 'user', key = ai ? 'msgAiColor2' : 'msgUserColor2';
+      const before = { ...cfg };
+      input(`msg-${side}-picker2`, color);
+      expect(cfg).toEqual({ ...before, [key]: color, [ai ? 'msgAiMode' : 'msgUserMode']: 'gradient', msgPreset: 'custom' });
+      expect(document.querySelector<HTMLInputElement>(`#mcb-msg-${side}-hex2`)!.value).toBe(color);
+    };
+    probe(false, 15, false, '#abcdef');
+    forAll(arb.tuple(arb.bool(), arb.int(0, 18), arb.bool(), arb.int(0, 0xffffff)),
+      ([image, step, ai, rgb]) => probe(image, step * 5, ai, `#${rgb.toString(16).padStart(6, '0')}`), { runs: 9 });
+    expect(input('fontsize-range', '12.5').getAttribute('aria-valuetext')).toBe('默认');
+    expect(input('lh-range', '1.35').getAttribute('aria-valuetext')).toBe('默认');
+    expect([cfg.fontSize, cfg.lineHeight]).toEqual([0, 0]);
+    const overlay = [cfg.bgOverlay, cfg.bgToneOverlay];
+    document.getElementById('mcb-msg-reset')!.click();
+    expect(cfg.msgAiColor2).toBe(DEFAULTS.msgAiColor2);
+    expect(cfg.msgUserColor2).toBe(DEFAULTS.msgUserColor2);
+    expect([cfg.bgOverlay, cfg.bgToneOverlay]).toEqual(overlay);
+  });
+
+  // -------------------------------------------------------------------------
+  // Bug 13 — Default native mobile entry (2026-12):
+  // the fallback/topbar trigger must stay on-screen and clear of topbar peers.
+  // -------------------------------------------------------------------------
+  it('[mobile-entry] default native entry is always on-screen and never covers the topbar anchor', () => {
+    forAll(
+      arb.record({
+        vw: arb.constantFrom(360, 390, 430),
+        vh: arb.constantFrom(780, 844, 932),
+        hasAnchor: arb.bool(),
+        anchorX: arb.int(100, 430),
+        peer: arb.bool(),
+      }),
+      ({ vw, vh, hasAnchor, anchorX, peer }) => {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: vw });
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: vh });
+        document.body.replaceChildren();
+        const root = document.createElement('div');
+        root.id = 'mcb-root';
+        document.body.appendChild(root);
+
+        let anchor: HTMLButtonElement | null = null;
+        if (hasAnchor) {
+          const x = Math.min(Math.max(anchorX, Math.floor(vw * 0.35)), vw - 40);
+          anchor = document.createElement('button');
+          anchor.type = 'button';
+          anchor.setAttribute('aria-label', '语音通话');
+          mockRect(anchor, rect(x, 12, 32, 32));
+          document.body.appendChild(anchor);
+          if (peer) {
+            const beside = document.createElement('button');
+            beside.setAttribute('aria-label', '更多');
+            mockRect(beside, rect(Math.min(x + 40, vw - 4), 12, 32, 32));
+            document.body.appendChild(beside);
+          }
+        }
+
+        const ctrl = new EntryTriggerController({ root, getMode: () => 'native', onToggle: () => {} });
+        ctrl.update();
+        const topbar = root.querySelector<HTMLElement>('#mcb-trigger-topbar')!;
+        const fallback = root.querySelector<HTMLElement>('#mcb-trigger-fallback')!;
+        expect(topbar.hidden && fallback.hidden).toBe(false);
+        const shown = !topbar.hidden ? topbar : fallback;
+        const width = parseFloat(shown.style.width) || TOUCH_TARGET;
+        const height = parseFloat(shown.style.height) || TOUCH_TARGET;
+        const right = parseFloat(shown.style.right);
+        const top = parseFloat(shown.style.top);
+        expect(width).toBe(32);
+        expect(height).toBe(32);
+        expect(Number.isFinite(right)).toBe(true);
+        expect(Number.isFinite(top)).toBe(true);
+        const left = vw - right - width;
+        expect(left).toBeGreaterThanOrEqual(0);
+        expect(right).toBeGreaterThanOrEqual(0);
+        expect(top).toBeGreaterThanOrEqual(0);
+        expect(left + width).toBeLessThanOrEqual(vw);
+        expect(top + height).toBeLessThanOrEqual(vh);
+
+        if (!topbar.hidden && anchor) {
+          const a = anchor.getBoundingClientRect();
+          const overlaps = left < a.right + 2 && left + width > a.left - 2 && top < a.bottom + 2 && top + height > a.top - 2;
+          expect(overlaps).toBe(false);
+        }
+        root.remove();
+      },
+      { runs: 150, seed: 2019 },
+    );
   });
 });

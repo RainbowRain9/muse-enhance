@@ -39,18 +39,9 @@ function decodeBase64Url(text: string): Uint8Array | null {
   } catch { return null; }
 }
 
-type RawStreamCtor<T> = new (format: 'deflate-raw') => T;
-const streamCtor = <T,>(name: 'CompressionStream' | 'DecompressionStream'): RawStreamCtor<T> | null => {
-  const ctor = (globalThis as Record<string, unknown>)[name];
-  if (typeof ctor !== 'function') return null;
-  try { new (ctor as RawStreamCtor<T>)('deflate-raw'); return ctor as RawStreamCtor<T>; }
-  catch { return null; }
-};
-
 async function pipeRaw(bytes: Uint8Array, name: 'CompressionStream' | 'DecompressionStream'): Promise<Uint8Array> {
-  const Ctor = streamCtor<TransformStream<Uint8Array, Uint8Array>>(name);
-  if (!Ctor) throw new Error('deflate-raw unsupported');
-  const stream = new Blob([new Uint8Array(bytes)]).stream().pipeThrough(new Ctor('deflate-raw'));
+  const codec = new globalThis[name]('deflate-raw');
+  const stream = new Blob([new Uint8Array(bytes)]).stream().pipeThrough(codec);
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
@@ -87,25 +78,25 @@ export async function decodeThemeShareCode(
     if (!trimmed) return fail('请先粘贴主题分享码');
     if (trimmed.length > MAX_SHARE_CODE_LENGTH) return fail(`分享码过长，上限为 ${MAX_SHARE_CODE_LENGTH} 字符`);
     const deflated = trimmed.startsWith(PREFIX_DEFLATE);
-    if (!deflated && !trimmed.startsWith(PREFIX_RAW)) return fail('无法识别的分享码格式，应以 MUSE1: 或 MUSE1R: 开头');
+    if (!deflated && !trimmed.startsWith(PREFIX_RAW)) return fail('分享码须以 MUSE1: 或 MUSE1R: 开头');
     const payload = trimmed.slice(deflated ? 6 : 7).replace(/\s+/g, '');
     if (!payload) return fail('分享码内容为空');
     const bytes = decodeBase64Url(payload);
-    if (!bytes) return fail('分享码不是有效的 Base64URL 文本');
+    if (!bytes) return fail('分享码 Base64URL 无效');
     let jsonBytes = bytes;
     if (deflated) {
-      if (!streamCtor('DecompressionStream')) return fail('当前环境不支持解压该分享码');
-      try { jsonBytes = await pipeRaw(bytes, 'DecompressionStream'); } catch { return fail('分享码解压失败，可能已损坏'); }
+      if (typeof DecompressionStream !== 'function') return fail('浏览器不支持解压');
+      try { jsonBytes = await pipeRaw(bytes, 'DecompressionStream'); } catch { return fail('分享码解压失败'); }
     }
     const parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(jsonBytes));
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return fail('分享码内容必须是配置对象');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return fail('分享码需为配置对象');
     const { patch, matched } = sanitizeConfigPatch(parsed, SHARE_IMPORT_KEYS);
-    if (!matched && Object.keys(parsed as Record<string, unknown>).length > 0) return fail('分享码中未识别到有效的主题字段');
-    const includesCss = Object.prototype.hasOwnProperty.call(patch, 'customCss');
+    if (!matched && Object.keys(parsed as Record<string, unknown>).length > 0) return fail('未找到主题字段');
+    const includesCss = Object.hasOwn(patch, 'customCss');
     if (includesCss) { patch.customCssEnabled = false; patch.customCssLive = false; }
     return { ok: true, patch, includesCss };
   } catch {
-    return fail('分享码解析失败，请确认内容完整');
+    return fail('分享码不完整或无效');
   }
 }
 
@@ -114,13 +105,8 @@ export async function parseConfigInput(
 ): Promise<
   { ok: true; patch: Partial<MuseConfig>; via: 'share' | 'json'; includesCss: boolean } | { ok: false; error: string }
 > {
-  if (isThemeShareCode(text)) {
-    const res = await decodeThemeShareCode(text);
-    if (!res.ok) return res;
-    return { ok: true, patch: res.patch, via: 'share', includesCss: res.includesCss };
-  }
-  const res = parseImportedConfig(text);
+  const share = isThemeShareCode(text);
+  const res = share ? await decodeThemeShareCode(text) : parseImportedConfig(text);
   if (!res.ok) return res;
-  const includesCss = Object.prototype.hasOwnProperty.call(res.patch, 'customCss');
-  return { ok: true, patch: res.patch, via: 'json', includesCss };
+  return { ...res, via: share ? 'share' : 'json', includesCss: Object.hasOwn(res.patch, 'customCss') };
 }

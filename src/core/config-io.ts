@@ -8,6 +8,7 @@ export interface ExportedConfigBundle {
   config: Partial<MuseConfig>;
 }
 
+const schema = 'muse-chat-beautify-config';
 const TRANSIENT_KEYS = new Set(['bgHasLocal', 'bgLocalMeta']);
 
 /** 序列化当前配置为可分享 JSON（剥离本机 IndexedDB 图片标记）。 */
@@ -17,7 +18,7 @@ export function exportConfigToJson(cfg: MuseConfig): string {
   delete clean.bgLocalMeta;
   if (clean.bgMode === 'image' && !clean.bgImageUrl) clean.bgMode = 'off';
   const bundle: ExportedConfigBundle = {
-    schema: 'muse-chat-beautify-config',
+    schema,
     version: 1,
     exportedAt: new Date().toISOString(),
     config: clean,
@@ -32,18 +33,18 @@ export function parseImportedConfig(rawText: string): { ok: true; patch: Partial
 
   let parsed: unknown;
   try { parsed = JSON.parse(trimmed); }
-  catch { return { ok: false, error: 'JSON 格式无效，请检查是否完整粘贴' }; }
+  catch { return { ok: false, error: 'JSON 格式无效' }; }
 
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    return { ok: false, error: '配置根节点必须是 JSON 对象' };
+    return { ok: false, error: '配置必须是 JSON 对象' };
   }
 
   const obj = parsed as Record<string, unknown>;
-  const isBundle = obj.schema === 'muse-chat-beautify-config' && !!obj.config && typeof obj.config === 'object' && !Array.isArray(obj.config);
+  const isBundle = obj.schema === schema && !!obj.config && typeof obj.config === 'object' && !Array.isArray(obj.config);
   const source = isBundle ? (obj.config as Record<string, unknown>) : obj;
 
   const { patch, matched } = sanitizeConfigPatch(source, ALL_CONFIG_KEYS, TRANSIENT_KEYS);
-  if (matched === 0) return { ok: false, error: '未识别到有效的 Muse 美化配置字段' };
+  if (matched === 0) return { ok: false, error: '未找到有效配置' };
   // 完整导出总是携带默认空 CSS；导入时不应清空或关闭本机既有自定义 CSS。
   if (isBundle && patch.customCss === '') {
     delete patch.customCss;

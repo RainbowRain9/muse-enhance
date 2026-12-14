@@ -1,0 +1,77 @@
+import { DEFAULTS, RANGES, sanitizeConfigNumber } from '../config/defaults';
+import type { MuseConfig } from '../types/config';
+
+type Keys<T, V> = Extract<{ [K in keyof T]: T[K] extends V ? K : never }[keyof T], keyof MuseConfig>;
+export const el = <T extends HTMLElement = HTMLElement>(html: string): T => {
+  const t = document.createElement('template');
+  t.innerHTML = html.trim();
+  return t.content.firstElementChild as T;
+};
+
+export const button = (id: string, text: string, extra = '') => `<button type="button" class="mcb-btn${extra}" id="mcb-${id}">${text}</button>`;
+export function selectButton(btn: HTMLElement, on: boolean, active = 'is-active', attr = 'aria-pressed') {
+  btn.classList.toggle(active, on);
+  btn.setAttribute(attr, String(on));
+}
+
+/** Each host owns its commit policy. Values are bound to typed keys, not DOM attributes. */
+export function fields<T extends Partial<MuseConfig>>(cfg: T, commit: () => void) {
+  const syncers: (() => void)[] = [], values = cfg as Record<string, unknown>;
+  const sync = () => syncers.forEach(fn => fn());
+  const check = (id: string, key: Keys<T, boolean>, label: string, save: (v: boolean) => void = commit) => {
+    const row = el(`<div class="mcb-row"><label for="${id}">${label}</label><input id="${id}" type="checkbox"></div>`);
+    const input = row.querySelector('input')!;
+    input.onchange = () => { values[key] = input.checked; save(input.checked); };
+    syncers.push(() => { input.checked = !!cfg[key]; });
+    return row;
+  };
+  const range = (id: string, key: Keys<T, number> & keyof typeof RANGES, label: string, unit: string | ((n: number) => string), extra?: Element, save = commit) => {
+    const [min, max, step] = RANGES[key], valueId = id.replace(/-range$/, '') + '-val';
+    const col = el(`<div class="mcb-col"><div class="mcb-col-head"><label for="${id}">${label}</label><span class="mcb-badge" id="${valueId}"></span></div><input id="${id}" type="range" min="${min}" max="${max}" step="${step}"></div>`);
+    const input = col.querySelector('input')!, badge = col.querySelector('.mcb-badge')!;
+    if (extra) col.append(extra);
+    if (extra?.classList.contains('mcb-v2-subnote')) input.setAttribute('aria-describedby', extra.id);
+    const field = () => key === 'bgOverlay' && cfg.bgMode !== 'image' ? 'bgToneOverlay' : key;
+    input.oninput = () => { values[field()] = sanitizeConfigNumber(key, input.valueAsNumber); save(); };
+    syncers.push(() => {
+      const n = Number(values[field()]); input.value = String(Math.max(min, n));
+      badge.textContent = typeof unit === 'string' ? n + unit : unit(n);
+      input.setAttribute('aria-valuetext', badge.textContent);
+    });
+    return col;
+  };
+  const seg = <K extends Keys<T, string>>(id: string, key: K, attr: string, items: [T[K] & string, string][], label?: string, save = commit) => {
+    const row = el(label ? `<div class="mcb-row"><span>${label}</span></div>` : '<div class="mcb-col"></div>');
+    const group = el(`<div class="mcb-seg${label ? '' : ' mcb-seg-4'}" id="${id}" role="group" aria-label="${label || attr}"></div>`);
+    for (const [value, text] of items) {
+      const button = el(`<button type="button" data-${attr}="${value}">${text}</button>`);
+      button.onclick = () => { if (key === 'themeMode' && cfg[key] === value) return; cfg[key] = value; save(); };
+      syncers.push(() => selectButton(button, cfg[key] === value, 'mcb-seg-on'));
+      group.append(button);
+    }
+    row.append(group); return row;
+  };
+  const reset = (id: string, label: string, keys: readonly (keyof MuseConfig)[], pre?: () => Promise<void>) => {
+    const row = el(`<div class="mcb-row"><button class="mcb-btn" id="${id}" type="button" style="width:100%">${label}</button></div>`);
+    row.querySelector('button')!.onclick = async () => { if (pre) await pre(); for (const k of keys) values[k] = DEFAULTS[k]; commit(); };
+    return row;
+  };
+  const choices = (host: HTMLElement, attr: string, key: keyof T, active: string, select: (value: string) => void) => {
+    for (const btn of host.querySelectorAll<HTMLButtonElement>(`[data-${attr}]`)) {
+      const value = btn.getAttribute(`data-${attr}`)!;
+      btn.onclick = () => { select(value); commit(); };
+      syncers.push(() => selectButton(btn, value === String(cfg[key]), active));
+    }
+  };
+  return { check, range, seg, reset, choices, sync, syncers };
+}
+
+/** Re-evaluate the tab stops after tab changes, filtering and disclosure toggles. */
+export function trapTab(event: KeyboardEvent, panel: HTMLElement): void {
+  const stops = [...panel.querySelectorAll<HTMLElement>('button,input,textarea,select,summary,a[href],[tabindex]')]
+    .filter(el => el.tabIndex >= 0 && !el.matches(':disabled,input[type=hidden]') && !el.closest('[hidden],[inert]') &&
+      (!el.closest('details:not([open])') || el.tagName === 'SUMMARY') && getComputedStyle(el).display !== 'none');
+  const first = stops[0], last = stops.at(-1);
+  if (!first || (panel.contains(event.target as Node) && document.activeElement !== (event.shiftKey ? first : last))) return;
+  event.preventDefault(); (event.shiftKey ? last! : first).focus({ preventScroll: true });
+}

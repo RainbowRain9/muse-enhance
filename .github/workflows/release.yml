@@ -37,6 +37,9 @@ jobs:
       - name: Verify and build userscript
         run: pnpm verify
 
+      - name: Enforce userscript and source budgets before upload
+        run: pnpm check:budget
+
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

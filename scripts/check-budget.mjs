@@ -1,0 +1,23 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
+
+// docs/ENGINEERING_SPEC.md §2.4. Measure the actual release asset, not a transformed copy.
+const bundle = readFileSync(new URL('../dist/muse-enhance.user.js', import.meta.url));
+const src = new URL('../src/', import.meta.url);
+let lines = 0;
+const tooLong = [];
+for (const path of readdirSync(src, { recursive: true })) {
+  if (!/\.(ts|css)$/.test(path)) continue;
+  const text = readFileSync(new URL(path, src), 'utf8').replace(/\n$/, '');
+  const rows = text ? text.split('\n') : [];
+  lines += rows.length;
+  const core = ['ui/settings-v2.ts', 'runtime/dom-engine.ts'].includes(path.replaceAll('\\', '/'));
+  const effective = rows.filter(row => !/^\s*(?:$|\/\/|\/\*|\*)/.test(row)).length;
+  if (core ? rows.length > 500 : effective > 450) tooLong.push(path);
+}
+const bytes = bundle.byteLength, gzip = gzipSync(bundle).byteLength;
+console.log(JSON.stringify({ bytes, gzip, lines, tooLong }));
+if (bytes > 320000 || gzip > 90000 || lines > 5500 || tooLong.length) {
+  console.error('Release blocked: userscript or source exceeds the §2.4 budget.');
+  process.exitCode = 1;
+}

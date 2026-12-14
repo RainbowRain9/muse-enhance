@@ -1,9 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULTS, STORE_KEY } from '../src/config/defaults';
+import { DEFAULTS, STORE_KEY, normalizeEntryMode } from '../src/config/defaults';
 import { exportConfigToJson, parseImportedConfig } from '../src/core/config-io';
 import { loadConfig } from '../src/core/storage';
 import { timelinePlugin } from '../src/features/timeline';
-import { normalizeEntryMode } from '../src/ui/entry-trigger';
 import { findNativeSettingsDialog, NativeSettingsHost } from '../src/ui/native-settings-host';
 import { mapLegacyTab, mountSettingsV2 } from '../src/ui/settings-v2';
 

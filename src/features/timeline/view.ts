@@ -1,3 +1,6 @@
+import { queryIn } from '../../core/dom';
+import { icon as svgIcon } from '../../core/icons';
+import { trapTab } from '../../ui/controls';
 import type { ChatSnapshot, TimelineConfig } from '../../types/config';
 
 const IC = {
@@ -8,7 +11,7 @@ const IC = {
   search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
 };
-const ico = (k: keyof typeof IC) => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg>`;
+const ico = (k: keyof typeof IC) => svgIcon(IC[k]);
 
 function reveal(box: HTMLElement, child: HTMLElement): void {
   const top = child.offsetTop, bottom = top + child.offsetHeight;
@@ -18,11 +21,13 @@ function reveal(box: HTMLElement, child: HTMLElement): void {
 
 export class TimelineView {
   readonly nav = document.createElement('nav');
+  /** Scrim lives outside the transformed chat/root host so it can cover the real visual viewport. */
+  readonly scrim = document.createElement('div');
   private readonly panel: HTMLElement; private readonly ticks: HTMLElement; private readonly list: HTMLElement;
-  private readonly toggle: HTMLButtonElement; private readonly pin: HTMLButtonElement;
+  private readonly toggle: HTMLButtonElement; private readonly pin: HTMLButtonElement; private readonly closeBtn: HTMLButtonElement;
   private readonly search: HTMLInputElement; private readonly clear: HTMLButtonElement;
   private readonly count: HTMLElement; private readonly empty: HTMLElement;
-  private active = -1; private pinned = false; private clickOpen = false;
+  private active = -1; private pinned = false; private clickOpen = false; private drawer = false;
   private hoverTimer?: ReturnType<typeof setTimeout>;
   private titles: string[] = [];
   private rows: { tick: HTMLButtonElement; item: HTMLButtonElement; text: HTMLElement }[] = [];
@@ -30,42 +35,58 @@ export class TimelineView {
 
   constructor(jump: (i: number) => void, edge: (bottom: boolean) => void) {
     const nav = this.nav;
-    nav.id = 'mcb-timeline'; nav.hidden = true; nav.dataset.mcbGen = '1'; nav.setAttribute('aria-label', 'Timeline 提问目录');
-    nav.innerHTML = `<div class="mcb-rail"><button id="mcb-timeline-open" type="button" aria-label="提问目录" aria-expanded="false" aria-controls="mcb-panel-list">${ico('list')}</button><div id="mcb-ticks"></div></div><div id="mcb-panel-list" hidden><div class="mcb-directory"><div class="mcb-list-head"><strong>提问目录</strong><span id="mcb-list-count"></span><button id="mcb-jump-top" type="button" aria-label="回到顶部" title="回到顶部">${ico('top')}</button><button id="mcb-jump-bottom" type="button" aria-label="直达底部" title="直达底部">${ico('bottom')}</button><button id="mcb-list-pin" type="button" aria-label="固定目录" aria-pressed="false" title="固定目录">${ico('pin')}</button></div><div class="mcb-list-search">${ico('search')}<input type="search" aria-label="搜索当前对话的提问" placeholder="搜索提问" autocomplete="off" spellcheck="false"><button type="button" aria-label="清空搜索" hidden>${ico('close')}</button></div><div id="mcb-list-body"></div><div class="mcb-list-empty" role="status" hidden>没有匹配的提问</div></div></div>`;
-    const q = <T extends Element = HTMLElement>(s: string) => nav.querySelector<T>(s)!;
+    nav.id = 'mcb-timeline'; nav.hidden = true; nav.dataset.mcbGen = '1'; nav.dataset.drawer = 'false'; nav.setAttribute('aria-label', 'Timeline 提问目录');
+    const action = (key: 'top' | 'bottom' | 'pin' | 'close', label: string) => {
+      const group = key === 'top' || key === 'bottom' ? 'jump' : 'list';
+      return `<button id="mcb-${group}-${key}" type="button" aria-label="${label}" title="${label}">${ico(key)}</button>`;
+    };
+    nav.innerHTML = `<div class="mcb-rail"><button id="mcb-timeline-open" type="button" aria-label="提问目录" aria-expanded="false" aria-controls="mcb-panel-list">${ico('list')}</button><div id="mcb-ticks"></div></div>
+      <div id="mcb-panel-list" hidden><div class="mcb-directory">
+        <div class="mcb-list-head"><strong>提问目录</strong><span id="mcb-list-count"></span>${action('top', '回到顶部')}${action('bottom', '直达底部')}${action('pin', '固定目录')}${action('close', '关闭提问目录')}</div>
+        <div class="mcb-list-search">${ico('search')}<input type="search" aria-label="搜索当前对话的提问" placeholder="搜索提问" autocomplete="off" spellcheck="false"><button type="button" aria-label="清空搜索" hidden>${ico('close')}</button></div>
+        <div id="mcb-list-body"></div><div class="mcb-list-empty" role="status" hidden>没有匹配的提问</div>
+      </div></div>`;
+    const q = queryIn(nav);
     this.toggle = q('#mcb-timeline-open'); this.panel = q('#mcb-panel-list'); this.ticks = q('#mcb-ticks');
-    this.list = q('#mcb-list-body'); this.pin = q('#mcb-list-pin'); this.search = q('input');
+    this.list = q('#mcb-list-body'); this.pin = q('#mcb-list-pin'); this.closeBtn = q('#mcb-list-close'); this.search = q('input');
     this.clear = q('.mcb-list-search button'); this.count = q('#mcb-list-count'); this.empty = q('.mcb-list-empty');
+    this.scrim.id = 'mcb-timeline-scrim'; this.scrim.hidden = true; this.scrim.dataset.mcbGen = '1'; this.scrim.setAttribute('aria-hidden', 'true');
+    this.setPinned(false);
+    this.scrim.onclick = (e) => { e.preventDefault(); e.stopPropagation(); this.close(); };
+    this.closeBtn.onclick = () => this.close();
 
-    q('#mcb-jump-top').addEventListener('click', () => { edge(false); this.afterJump(); });
-    q('#mcb-jump-bottom').addEventListener('click', () => { edge(true); this.afterJump(); });
-    this.toggle.addEventListener('click', (e) => {
+    q('#mcb-jump-top').onclick = () => { edge(false); this.afterJump(); };
+    q('#mcb-jump-bottom').onclick = () => { edge(true); this.afterJump(); };
+    this.toggle.onclick = (e) => {
       if (!this.panel.hidden && (this.clickOpen || this.pinned)) this.close();
-      else { this.open(true); if (e.detail === 0) this.search.focus({ preventScroll: true }); }
-    });
-    this.pin.addEventListener('click', () => { this.setPinned(!this.pinned); this.clickOpen = false; });
-    nav.addEventListener('pointerenter', (e) => {
+      else { this.open(true, e.detail === 0); if (e.detail === 0) this.search.focus({ preventScroll: true }); }
+    };
+    this.pin.onclick = () => { if (!this.drawer) this.setPinned(!this.pinned); this.clickOpen = false; };
+    nav.onpointerenter = (e) => {
       clearTimeout(this.hoverTimer);
       if (nav.dataset.trigger === 'hover' && e.pointerType !== 'touch' && this.panel.hidden) this.hoverTimer = setTimeout(() => this.open(false), 100);
-    });
-    nav.addEventListener('pointerleave', () => {
+    };
+    nav.onpointerleave = () => {
       clearTimeout(this.hoverTimer);
       if (!this.clickOpen && !this.pinned) this.hoverTimer = setTimeout(() => { if (!this.panel.contains(document.activeElement) && !this.pinned && !this.clickOpen) this.close(); }, 180);
-    });
+    };
     const { signal } = this.abort;
-    document.addEventListener('pointerdown', (e) => { if (!this.pinned && !nav.contains(e.target as Node)) this.close(); }, { capture: true, signal });
-    nav.addEventListener('focusout', (e) => { if (!this.pinned && e.relatedTarget && !nav.contains(e.relatedTarget as Node)) this.close(); });
+    document.addEventListener('pointerdown', (e) => {
+      if (e.target !== this.scrim && !nav.contains(e.target as Node) && (this.drawer || !this.pinned)) this.close();
+    }, { capture: true, signal });
+    nav.addEventListener('focusout', (e) => { if ((this.drawer || !this.pinned) && e.relatedTarget && !nav.contains(e.relatedTarget as Node)) this.close(); });
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape' || this.panel.hidden) return;
       const inside = nav.contains(document.activeElement);
       if (inside) { e.preventDefault(); e.stopPropagation(); }
       if (inside && this.search.value) this.resetSearch();
-      else { this.close(); if (inside) this.toggle.focus({ preventScroll: true }); }
+      else this.close();
     }, { signal, capture: true });
-    this.search.addEventListener('input', () => this.filter());
-    this.clear.addEventListener('click', () => this.resetSearch());
-    this.panel.addEventListener('keydown', (e) => {
-      if (e.isComposing) return;
+    this.search.oninput = () => this.filter();
+    this.clear.onclick = () => this.resetSearch();
+    this.panel.onkeydown = (e) => {
+      if (e.isComposing || this.panel.hidden) return;
+      if (this.drawer && e.key === 'Tab') return trapTab(e, this.panel);
       const fromSearch = e.target === this.search;
       if (!fromSearch && !this.list.contains(e.target as Node)) return;
       const m = this.rows.filter(({ item }) => !item.hidden);
@@ -75,7 +96,7 @@ export class TimelineView {
         const i = m.findIndex(({ item }) => item === e.target);
         ((e.key === 'ArrowDown' ? m[i + 1] : m[fromSearch ? m.length - 1 : i - 1])?.item ?? this.search).focus();
       }
-    });
+    };
     for (const box of [this.ticks, this.list]) {
       box.addEventListener('click', (e) => {
         const t = (e.target as Element).closest<HTMLButtonElement>('[data-index]');
@@ -86,23 +107,39 @@ export class TimelineView {
     }
   }
 
-  private setPinned(v: boolean) { this.pinned = v; this.pin.setAttribute('aria-pressed', String(v)); this.pin.title = v ? '取消固定' : '固定目录'; }
-  private open(click: boolean) {
+  private setPinned(v: boolean) { if (this.drawer && v) v = false; this.pinned = v; this.pin.setAttribute('aria-pressed', String(v)); this.pin.title = v ? '取消固定' : '固定目录'; }
+  setDrawer(on: boolean) {
+    if (this.drawer === on) return;
+    this.drawer = on; this.nav.dataset.drawer = String(on);
+    if (on) { this.nav.dataset.small = 'true'; this.setPinned(false); }
+    this.close();
+  }
+  private open(click: boolean, keyboard = false) {
     clearTimeout(this.hoverTimer); if (this.nav.hidden) return;
     this.clickOpen = click; this.panel.hidden = false; this.toggle.setAttribute('aria-expanded', 'true');
+    if (this.drawer) {
+      this.nav.dataset.open = 'true'; this.scrim.hidden = false;
+      document.documentElement.classList.add('mcb-timeline-lock');
+      if (click && !keyboard) this.closeBtn.focus({ preventScroll: true });
+    }
     if (!this.search.value && this.rows[this.active]) reveal(this.list, this.rows[this.active].item);
   }
-  private afterJump() { if (!this.pinned) { if (this.panel.contains(document.activeElement)) this.toggle.focus({ preventScroll: true }); this.close(); } }
+  private afterJump() { if (this.drawer || !this.pinned) this.close(); }
   close() {
-    clearTimeout(this.hoverTimer); if (this.panel.hidden) return;
+    clearTimeout(this.hoverTimer);
+    const wasOpen = !this.panel.hidden, hadFocus = this.nav.contains(document.activeElement);
+    this.nav.removeAttribute('data-open'); this.scrim.hidden = true;
+    document.documentElement.classList.remove('mcb-timeline-lock');
+    if (!wasOpen) return;
     this.panel.hidden = true; this.clickOpen = false; this.setPinned(false); this.toggle.setAttribute('aria-expanded', 'false');
     if (this.search.value) { this.search.value = ''; this.filter(); }
+    if ((hadFocus || this.drawer) && !this.nav.hidden) this.toggle.focus({ preventScroll: true });
   }
   private resetSearch() { this.search.value = ''; this.filter(); this.search.focus({ preventScroll: true }); }
 
   private filter() {
     const q = this.search.value.trim().toLowerCase();
-    if (q && !this.panel.hasAttribute('data-filtered')) this.panel.style.setProperty('--tl-start-height', `${this.panel.offsetHeight}px`);
+    if (q && !this.drawer && !this.panel.hasAttribute('data-filtered')) this.panel.style.setProperty('--tl-start-height', `${this.panel.offsetHeight}px`);
     this.panel.toggleAttribute('data-filtered', !!q);
     let matches = 0;
     this.rows.forEach(({ item, text }, i) => {
@@ -144,5 +181,9 @@ export class TimelineView {
     if (!this.panel.hidden && !this.search.value && !this.list.matches(':hover,:focus-within')) reveal(this.list, item);
   }
 
-  dispose() { this.abort.abort(); clearTimeout(this.hoverTimer); this.nav.remove(); }
+  dispose() {
+    this.abort.abort(); clearTimeout(this.hoverTimer);
+    this.scrim.hidden = true; this.scrim.remove(); document.documentElement.classList.remove('mcb-timeline-lock');
+    this.nav.remove();
+  }
 }

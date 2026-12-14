@@ -17,41 +17,45 @@ export const PHYCAT_THEMES: readonly PhycatTheme[] = [
   phy('mono', '极简墨灰', ['#18181b', '#52525b', '#09090b'], ['#e4e4e7', '#a1a1aa', '#fafafa', '#d4d4d8']),
 ];
 
-const CO_ROWS: readonly [string, string, string, string, string, string][] = [
-  ['note', 'Note', '📝', '📝', '#6c5ce7', '#bd93f9'], ['abstract', 'Abstract', '📋', '📋', '#00a8a8', '#81ecec'],
-  ['info', 'Info', 'ℹ️', 'ℹ️', '#0984e3', '#74c0fc'], ['todo', 'Todo', '☑️', '✅', '#0984e3', '#50fa7b'],
-  ['tip', 'Tip', '💡', '💡', '#00b894', '#55efc4'], ['important', 'Important', '📌', '📌', '#e84393', '#ff79c6'],
-  ['success', 'Success', '✅', '🎉', '#00a87e', '#50fa7b'], ['question', 'Question', '❓', '❓', '#d9820b', '#f1fa8c'],
-  ['warning', 'Warning', '⚠️', '⚠️', '#e17055', '#ffb86c'], ['caution', 'Caution', '🔥', '🔥', '#d63031', '#ff6b6b'],
-  ['failure', 'Failure', '❌', '❌', '#c0392b', '#ff6b6b'], ['danger', 'Danger', '⚡', '⚡', '#d63031', '#ff5555'],
-  ['bug', 'Bug', '🐛', '🐛', '#d63031', '#ff5555'], ['example', 'Example', '🧩', '🧩', '#6c5ce7', '#bd93f9'],
-  ['quote', 'Quote', '💬', '💬', '#636e72', '#b2bec3'],
+const CO_ROWS: readonly [string, string, string, string, string?][] = [
+  ['note', '📝', '#6c5ce7', '#bd93f9'], ['abstract', '📋', '#00a8a8', '#81ecec'],
+  ['info', 'ℹ️', '#0984e3', '#74c0fc'], ['todo', '☑️', '#0984e3', '#50fa7b', '✅'],
+  ['tip', '💡', '#00b894', '#55efc4'], ['important', '📌', '#e84393', '#ff79c6'],
+  ['success', '✅', '#00a87e', '#50fa7b', '🎉'], ['question', '❓', '#d9820b', '#f1fa8c'],
+  ['warning', '⚠️', '#e17055', '#ffb86c'], ['caution', '🔥', '#d63031', '#ff6b6b'],
+  ['failure', '❌', '#c0392b', '#ff6b6b'], ['danger', '⚡', '#d63031', '#ff5555'],
+  ['bug', '🐛', '#d63031', '#ff5555'], ['example', '🧩', '#6c5ce7', '#bd93f9'],
+  ['quote', '💬', '#636e72', '#b2bec3'],
 ];
 export const CALLOUT_META: Record<string, CalloutMeta> = Object.fromEntries(
-  CO_ROWS.map(([k, label, icon, wm, light, dark]) => [k, { label, icon, wm, light, dark }]),
+  CO_ROWS.map(([k, icon, light, dark, wm = icon]) => [k, { label: k[0].toUpperCase() + k.slice(1), icon, wm, light, dark }]),
 );
 export const CALLOUT_ALIAS: Record<string, string> = {
   summary: 'abstract', tldr: 'abstract', hint: 'tip', check: 'success', done: 'success',
   help: 'question', faq: 'question', attention: 'warning', fail: 'failure', missing: 'failure', error: 'danger', cite: 'quote',
 };
 
+const glow = (w: number, h: number, x: number, y: number, color: string, end: number) =>
+  `radial-gradient(${w}% ${h}% at ${x}% ${y}%,${color} 0%,transparent ${end}%)`;
+const canvas = (id: string, label: string, tone: BgPreset['tone'], baseRgb: BgPreset['baseRgb'], accent: string, gradient: string, ...layers: string[]): BgPreset =>
+  ({ id, label, tone, baseRgb, accent, css: [...layers, gradient].join(',') });
 export const BG_PRESETS: readonly BgPreset[] = [
-  { id: 'aurora-mist', label: '极光晨雾', tone: 'light', baseRgb: [232, 238, 255], accent: '#6366f1',
-    css: 'radial-gradient(115% 88% at 10% 10%,#a5c9ff 0%,transparent 56%),radial-gradient(100% 82% at 90% 14%,#f9c6e8 0%,transparent 54%),radial-gradient(95% 88% at 52% 100%,#9ee7ff 0%,transparent 58%),linear-gradient(135deg,#e7eeff 0%,#f0e8ff 52%,#dff2ff 100%)' },
-  { id: 'warm-paper', label: '暖纸护眼', tone: 'light', baseRgb: [241, 226, 200], accent: '#d97706',
-    css: 'radial-gradient(110% 82% at 14% 14%,rgba(247,204,132,.62) 0%,transparent 60%),radial-gradient(92% 88% at 88% 86%,rgba(238,184,116,.44) 0%,transparent 58%),linear-gradient(155deg,#f6ead4 0%,#efe0c4 54%,#e7d4b3 100%)' },
-  { id: 'celadon-breeze', label: '青瓷薄雾', tone: 'light', baseRgb: [219, 241, 236], accent: '#0d9488',
-    css: 'radial-gradient(102% 82% at 12% 14%,#95eccd 0%,transparent 56%),radial-gradient(98% 82% at 88% 82%,#9be9e2 0%,transparent 56%),radial-gradient(85% 75% at 72% 16%,#b8dcff 0%,transparent 52%),linear-gradient(145deg,#d7f3e8 0%,#ddf1ee 50%,#dbe9fa 100%)' },
-  { id: 'sunset-silk', label: '晚霞微光', tone: 'light', baseRgb: [252, 224, 232], accent: '#ec4899',
-    css: 'radial-gradient(98% 85% at 14% 16%,#ffc196 0%,transparent 56%),radial-gradient(96% 85% at 86% 18%,#d7b8ff 0%,transparent 56%),radial-gradient(102% 82% at 54% 96%,#ffb8c9 0%,transparent 60%),linear-gradient(140deg,#ffe7d1 0%,#ffdfec 50%,#eae0ff 100%)' },
-  { id: 'deep-ocean', label: '静谧深海', tone: 'dark', baseRgb: [15, 31, 61], accent: '#38bdf8',
-    css: 'radial-gradient(108% 88% at 14% 14%,rgba(56,130,246,.42) 0%,transparent 58%),radial-gradient(96% 82% at 86% 82%,rgba(14,165,233,.34) 0%,transparent 56%),linear-gradient(145deg,#071022 0%,#0f1f3d 52%,#0a162e 100%)' },
-  { id: 'midnight-nebula', label: '极夜星云', tone: 'dark', baseRgb: [23, 19, 51], accent: '#a78bfa',
-    css: 'radial-gradient(104% 86% at 16% 16%,rgba(139,92,246,.42) 0%,transparent 56%),radial-gradient(96% 84% at 86% 78%,rgba(59,130,246,.32) 0%,transparent 56%),radial-gradient(80% 70% at 62% 20%,rgba(236,72,153,.22) 0%,transparent 54%),linear-gradient(150deg,#0b091b 0%,#171333 52%,#0e1428 100%)' },
-  { id: 'forest-ink', label: '森林墨绿', tone: 'dark', baseRgb: [13, 37, 32], accent: '#34d399',
-    css: 'radial-gradient(102% 82% at 18% 16%,rgba(16,185,129,.36) 0%,transparent 56%),radial-gradient(92% 85% at 84% 85%,rgba(20,184,166,.28) 0%,transparent 55%),linear-gradient(150deg,#061411 0%,#0d2520 52%,#091818 100%)' },
-  { id: 'obsidian-glow', label: '曜石流光', tone: 'dark', baseRgb: [22, 25, 38], accent: '#818cf8',
-    css: 'radial-gradient(94% 72% at 50% 0%,rgba(148,163,184,.26) 0%,transparent 60%),radial-gradient(84% 76% at 85% 95%,rgba(99,102,241,.28) 0%,transparent 56%),linear-gradient(160deg,#0b0d14 0%,#161926 55%,#10121c 100%)' },
+  canvas('aurora-mist', '极光晨雾', 'light', [232, 238, 255], '#6366f1', 'linear-gradient(135deg,#e7eeff 0%,#f0e8ff 52%,#dff2ff 100%)',
+    glow(115, 88, 10, 10, '#a5c9ff', 56), glow(100, 82, 90, 14, '#f9c6e8', 54), glow(95, 88, 52, 100, '#9ee7ff', 58)),
+  canvas('warm-paper', '暖纸护眼', 'light', [241, 226, 200], '#d97706', 'linear-gradient(155deg,#f6ead4 0%,#efe0c4 54%,#e7d4b3 100%)',
+    glow(110, 82, 14, 14, 'rgba(247,204,132,.62)', 60), glow(92, 88, 88, 86, 'rgba(238,184,116,.44)', 58)),
+  canvas('celadon-breeze', '青瓷薄雾', 'light', [219, 241, 236], '#0d9488', 'linear-gradient(145deg,#d7f3e8 0%,#ddf1ee 50%,#dbe9fa 100%)',
+    glow(102, 82, 12, 14, '#95eccd', 56), glow(98, 82, 88, 82, '#9be9e2', 56), glow(85, 75, 72, 16, '#b8dcff', 52)),
+  canvas('sunset-silk', '晚霞微光', 'light', [252, 224, 232], '#ec4899', 'linear-gradient(140deg,#ffe7d1 0%,#ffdfec 50%,#eae0ff 100%)',
+    glow(98, 85, 14, 16, '#ffc196', 56), glow(96, 85, 86, 18, '#d7b8ff', 56), glow(102, 82, 54, 96, '#ffb8c9', 60)),
+  canvas('deep-ocean', '静谧深海', 'dark', [15, 31, 61], '#38bdf8', 'linear-gradient(145deg,#071022 0%,#0f1f3d 52%,#0a162e 100%)',
+    glow(108, 88, 14, 14, 'rgba(56,130,246,.42)', 58), glow(96, 82, 86, 82, 'rgba(14,165,233,.34)', 56)),
+  canvas('midnight-nebula', '极夜星云', 'dark', [23, 19, 51], '#a78bfa', 'linear-gradient(150deg,#0b091b 0%,#171333 52%,#0e1428 100%)',
+    glow(104, 86, 16, 16, 'rgba(139,92,246,.42)', 56), glow(96, 84, 86, 78, 'rgba(59,130,246,.32)', 56), glow(80, 70, 62, 20, 'rgba(236,72,153,.22)', 54)),
+  canvas('forest-ink', '森林墨绿', 'dark', [13, 37, 32], '#34d399', 'linear-gradient(150deg,#061411 0%,#0d2520 52%,#091818 100%)',
+    glow(102, 82, 18, 16, 'rgba(16,185,129,.36)', 56), glow(92, 85, 84, 85, 'rgba(20,184,166,.28)', 55)),
+  canvas('obsidian-glow', '曜石流光', 'dark', [22, 25, 38], '#818cf8', 'linear-gradient(160deg,#0b0d14 0%,#161926 55%,#10121c 100%)',
+    glow(94, 72, 50, 0, 'rgba(148,163,184,.26)', 60), glow(84, 76, 85, 95, 'rgba(99,102,241,.28)', 56)),
 ];
 
 const sw = (rows: readonly [string, string][]): readonly BgColorSwatch[] => rows.map(([hex, label]) => ({ hex, label }));
@@ -62,10 +66,10 @@ export const MSG_USER_SWATCHES = sw([['#4d6bfe', '晴空靛'], ['#0ea5e9', '海�
 const fp = (rows: readonly [string, string, string?, string?][]): readonly FontPreset[] => rows.map(([id, label, family = '', url = '']) => ({ id, label, family, url }));
 const GF = 'https://fonts.googleapis.com/css2?family=';
 export const FONT_PRESETS = fp([
-  ['default', '网站默认（不覆盖）'],
-  ['lxgw-wenkai', '霞鹜文楷（清雅阅读）', '"LXGW WenKai","LXGW WenKai GB","LXGW WenKai Screen","Kaiti SC",serif', 'https://cdn.jsdelivr.net/npm/lxgw-wenkai-screen-webfont@1.7.0/style.css'],
-  ['noto-sans', '思源黑体（现代清晰）', '"Source Han Sans SC","Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif', `${GF}Noto+Sans+SC:wght@400;500;600;700&display=swap`],
-  ['noto-serif', '思源宋体（书卷长文）', '"Source Han Serif SC","Noto Serif SC","Songti SC",serif', `${GF}Noto+Serif+SC:wght@400;500;600;700&display=swap`],
+  ['default', '网站默认'],
+  ['lxgw-wenkai', '霞鹜文楷', '"LXGW WenKai","LXGW WenKai GB","LXGW WenKai Screen","Kaiti SC",serif', 'https://cdn.jsdelivr.net/npm/lxgw-wenkai-screen-webfont@1.7.0/style.css'],
+  ['noto-sans', '思源黑体', '"Source Han Sans SC","Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif', `${GF}Noto+Sans+SC:wght@400;500;600;700&display=swap`],
+  ['noto-serif', '思源宋体', '"Source Han Serif SC","Noto Serif SC","Songti SC",serif', `${GF}Noto+Serif+SC:wght@400;500;600;700&display=swap`],
   ['pingfang', '苹方 / 系统无衬线', '"PingFang SC",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif'],
   ['harmony', 'HarmonyOS Sans（本地）', '"HarmonyOS Sans SC","HarmonyOS Sans","PingFang SC",sans-serif'],
   ['misans', 'MiSans（本地）', '"MiSans","PingFang SC",sans-serif'],
@@ -74,7 +78,7 @@ export const FONT_PRESETS = fp([
   ['custom', '自定义字体名…'],
 ]);
 export const MONO_PRESETS = fp([
-  ['default', '网站默认（不覆盖）'],
+  ['default', '网站默认'],
   ['jetbrains', 'JetBrains Mono', '"JetBrains Mono","PingFang SC",monospace', `${GF}JetBrains+Mono:wght@400;500;600&display=swap`],
   ['fira', 'Fira Code', '"Fira Code","PingFang SC",monospace', `${GF}Fira+Code:wght@400;500;600&display=swap`],
   ['maple', 'Maple Mono（本地）', '"Maple Mono NF CN","Maple Mono CN","Maple Mono",monospace'],
@@ -86,3 +90,6 @@ export const MONO_PRESETS = fp([
 export const GENERIC_FAMILIES = new Set([
   'serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui', 'ui-serif', 'ui-sans-serif', 'ui-monospace', 'ui-rounded', '-apple-system', 'blinkmacsystemfont', 'emoji', 'math', 'fangsong',
 ]);
+
+export const getBgPreset = (id: string) => BG_PRESETS.find(p => p.id === id) ?? BG_PRESETS[0];
+export const getPhycatTheme = (id?: string) => PHYCAT_THEMES.find(p => p.id === id) ?? PHYCAT_THEMES[0];

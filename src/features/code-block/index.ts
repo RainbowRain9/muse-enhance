@@ -1,3 +1,4 @@
+import { mountStyle } from '../../core/dom';
 import { CODE_BLOCK_DEFAULTS, DEFAULTS } from '../../config/defaults';
 import type { CodeBlockConfig, FeatureContext, FeaturePlugin, MuseConfig } from '../../types/config';
 import { CodeBlock } from './block';
@@ -51,7 +52,7 @@ function apply(ctx: FeatureContext): void {
   config = ctx.getConfig();
   if (!config.codeBlocks) { dispose(); return; }
   theme = codeThemeState(config);
-  if (!style?.isConnected) { style = document.createElement('style'); style.id = 'mcb-code-style'; style.dataset.mcbGen = '1'; style.textContent = css; (document.head || document.documentElement).appendChild(style); }
+  if (!style?.isConnected) style = mountStyle('mcb-code-style', css);
   if (!obs) {
     obs = new MutationObserver(changed);
     obs.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'data-language', 'data-lang', 'language', 'aria-label', 'title', 'download'] });

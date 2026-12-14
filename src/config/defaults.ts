@@ -12,12 +12,6 @@ export const TIMELINE_DEFAULTS: TimelineConfig = {
 };
 export const TIMELINE_RANGES = { timelineOffset: [4, 32], timelineWidth: [260, 420] } as const;
 
-export function normalizeTimelineSize(key: keyof typeof TIMELINE_RANGES, value: unknown): number {
-  const [min, max] = TIMELINE_RANGES[key];
-  return typeof value === 'number' && Number.isFinite(value)
-    ? clamp(Math.round(value), min, max) : TIMELINE_DEFAULTS[key];
-}
-
 export const CODE_BLOCK_DEFAULTS: CodeBlockConfig = {
   codeBlocks: true,
   codeMacDots: true,
@@ -29,12 +23,6 @@ export const CODE_BLOCK_DEFAULTS: CodeBlockConfig = {
 export const MAX_CODE_FOLD_AFTER = 200;
 export const MAX_CUSTOM_CSS = 32768;
 
-export function normalizeCodeFoldAfter(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value)
-    ? clamp(Math.round(value), 0, MAX_CODE_FOLD_AFTER)
-    : CODE_BLOCK_DEFAULTS.codeFoldAfter;
-}
-
 /** v0.13.0 的 rail/both 不再覆盖主界面；旧双入口只保留额外的通话胶囊。 */
 export function normalizeEntryMode(raw: unknown): EntryMode {
   if (raw === 'topbar' || raw === 'both') return 'topbar';
@@ -43,6 +31,8 @@ export function normalizeEntryMode(raw: unknown): EntryMode {
 }
 
 export const STORE_KEY = 'muse-chat-beautify:v1';
+/** Shared phone breakpoint: entry trigger, native host, DOM width release and Timeline drawer. */
+export const NARROW_MAX_WIDTH = 640;
 export const MIN_WIDTH = 820;
 export const MAX_WIDTH = 1680;
 export const WIDTH_PRESETS = [960, 1100, 1180, 1320, 1480] as const;
@@ -134,26 +124,21 @@ const ENUM_CONFIG_SETS: Partial<Record<keyof MuseConfig, ReadonlySet<string>>> =
   themeMode: new Set(['auto', 'light', 'dark']),
 };
 
-/** Single source of truth for numeric clamping across storage, JSON import, and theme patches. */
+// Slider step is a UI increment, not the precision of an imported value (e.g. lineHeight 1.78).
+export const RANGES = {
+  width: [MIN_WIDTH, MAX_WIDTH, 20], codeFoldAfter: [0, MAX_CODE_FOLD_AFTER, 1],
+  timelineOffset: [...TIMELINE_RANGES.timelineOffset, 1], timelineWidth: [...TIMELINE_RANGES.timelineWidth, 4],
+  bgOverlay: [0, 90, 5], bgBlur: [0, 24, 1], msgAiOpacity: [0, 100, 2], msgUserOpacity: [10, 100, 2],
+  msgBlur: [0, 32, 1], msgSaturate: [100, 200, 5], msgRadius: [6, 26, 1],
+  fontSize: [12.5, 20, 0.5], lineHeight: [1.35, 2.1, 0.05], letterSpacing: [0, 0.08, 0.005],
+} as const;
 export function sanitizeConfigNumber(key: keyof MuseConfig, n: number): number {
-  switch (key) {
-    case 'width': return clamp(Math.round(n), MIN_WIDTH, MAX_WIDTH);
-    case 'codeFoldAfter': return normalizeCodeFoldAfter(n);
-    case 'timelineWidth':
-    case 'timelineOffset': return normalizeTimelineSize(key, n);
-    case 'bgOverlay':
-    case 'bgToneOverlay': return clamp(Math.round(n), 0, 90);
-    case 'bgBlur': return clamp(Math.round(n), 0, 24);
-    case 'msgAiOpacity': return clamp(Math.round(n), 0, 100);
-    case 'msgUserOpacity': return clamp(Math.round(n), 10, 100);
-    case 'msgBlur': return clamp(Math.round(n), 0, 32);
-    case 'msgSaturate': return clamp(Math.round(n), 100, 200);
-    case 'msgRadius': return clamp(Math.round(n), 6, 26);
-    case 'fontSize': return n < 13 ? 0 : clamp(Math.round(n * 2) / 2, 13, 20);
-    case 'lineHeight': return n < 1.4 ? 0 : clamp(Math.round(n * 100) / 100, 1.4, 2.1);
-    case 'letterSpacing': return clamp(Math.round(n * 1000) / 1000, 0, 0.08);
-    default: return n;
-  }
+  if (key === 'bgToneOverlay') key = 'bgOverlay';
+  if (!Object.hasOwn(RANGES, key)) return n;
+  const [min, max] = RANGES[key as keyof typeof RANGES];
+  if (key === 'fontSize' && n < 13 || key === 'lineHeight' && n < 1.4) return 0;
+  const scale = key === 'fontSize' ? 2 : key === 'lineHeight' ? 100 : key === 'letterSpacing' ? 1000 : 1;
+  return clamp(Math.round(n * scale) / scale, min, max);
 }
 
 /** Validates and normalizes an arbitrary record against a chosen subset of MuseConfig keys. */

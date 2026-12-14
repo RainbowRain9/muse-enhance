@@ -1,6 +1,6 @@
 {
   "name": "muse-enhance",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -17,6 +17,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:web": "vite build --mode web",
+    "check:web": "node scripts/check-web.mjs",
+    "check:budget": "node scripts/check-budget.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",

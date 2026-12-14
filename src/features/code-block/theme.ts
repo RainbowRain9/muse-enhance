@@ -1,6 +1,7 @@
+import { mountStyle } from '../../core/dom';
 import { DEFAULTS } from '../../config/defaults';
-import { PHYCAT_THEMES } from '../../config/presets';
-import { hexToRgb, mixRgb, normalizeHex, rgbaStr, rgbLuminance, wcagContrast, type RgbTuple } from '../../core/utils';
+import { getPhycatTheme } from '../../config/presets';
+import { hexToRgb, mixRgb, normalizeHex, parseRgb, rgbaStr, rgbLuminance, wcagContrast, type RgbTuple } from '../../core/utils';
 import type { CodeThemeId, MuseConfig } from '../../types/config';
 export type CodeToken = 'kw' | 'str' | 'num' | 'com' | 'fn' | 'type' | 'var' | 'const' | 'op' | 'punct';
 export interface CodePalette {
@@ -33,33 +34,30 @@ const NEUTRAL_LIGHT = p(['#f8f9fb', '#f1f3f6', 'rgba(15,23,42,.12)', '#475569', 
 const NEUTRAL_DARK = p(['#1a1d24', '#252933', 'rgba(255,255,255,.13)', '#c0c8d4', '#8b95a7', 'rgba(255,255,255,.09)', '#93c5fd', '#6ee7b7', '#fca5a5', '#c678dd', '#98c379', '#d19a66', '#7f848e', '#61afef', '#e5c07b', '#e06c75', '#d19a66', '#56b6c2', '#abb2bf']);
 const toHex = (rgb: RgbTuple): string => `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
 /** 正文色必须对实际生成的背景达到 WCAG AA 4.5:1；按背景亮度选择黑/白方向，保留主题色相。 */
-const readableFg = (color: RgbTuple, bg: RgbTuple): string => {
-  const target: RgbTuple = wcagContrast([255, 255, 255], bg) >= wcagContrast([0, 0, 0], bg) ? [255, 255, 255] : [0, 0, 0];
-  let out = color;
-  for (let i = 0; i < 8 && wcagContrast(out, bg) < 4.5; i++) out = mixRgb(out, target, 0.35);
-  return toHex(out);
-};
+function contrastHex(color: RgbTuple, bg: RgbTuple, target: RgbTuple, ratio: number, steps: number) {
+  for (let i = 0; i < steps && wcagContrast(color, bg) < ratio; i++) color = mixRgb(color, target, 0.35);
+  return toHex(color);
+}
 function deriveAuto(cfg: CodeThemeConfig, dark: boolean): CodePalette {
   const base = dark ? NEUTRAL_DARK : NEUTRAL_LIGHT;
-  const phy = PHYCAT_THEMES.find((item) => item.id === cfg.phycatTheme) ?? PHYCAT_THEMES[0];
+  const phy = getPhycatTheme(cfg.phycatTheme);
   const pal = dark ? phy.dark : phy.light;
   const pageRgb = hexToRgb(normalizeHex(cfg.bgColor, base.bg));
   const ai = normalizeHex(cfg.msgAiColor, base.surface), aiLum = rgbLuminance(hexToRgb(ai));
   const surface = dark ? (aiLum < 0.42 ? ai : base.surface) : (aiLum > 0.58 ? ai : base.surface);
   const bgRgb = mixRgb(hexToRgb(surface), pageRgb, dark ? 0.06 : 0.1);
-  const ink = readableFg(hexToRgb(base.ink), bgRgb), inkRgb = hexToRgb(ink);
+  const white: RgbTuple = [255, 255, 255], black: RgbTuple = [0, 0, 0];
+  const target = wcagContrast(white, bgRgb) >= wcagContrast(black, bgRgb) ? white : black;
+  const ink = contrastHex(hexToRgb(base.ink), bgRgb, target, 4.5, 8), inkRgb = hexToRgb(ink);
   const primary = hexToRgb(pal.primary), secondary = hexToRgb(pal.secondary), bold = hexToRgb(pal.bold);
-  const readable = (color: RgbTuple): string => {
-    let out = color;
-    for (let i = 0; i < 4 && wcagContrast(out, bgRgb) < 3; i++) out = mixRgb(out, inkRgb, 0.35);
-    return toHex(out);
-  };
+  const readable = (color: RgbTuple) => contrastHex(color, bgRgb, inkRgb, 3, 4);
+  const active = readable(primary);
   const bg = toHex(bgRgb), muted = toHex(mixRgb(inkRgb, bgRgb, dark ? 0.35 : 0.4));
   return {
     bg, surface: bg, head: toHex(mixRgb(bgRgb, inkRgb, dark ? 0.1 : 0.04)),
     edge: toHex(mixRgb(bgRgb, inkRgb, 0.22)), ink, muted, hover: rgbaStr(inkRgb, dark ? 0.1 : 0.07),
-    active: readable(primary), success: readable(hexToRgb('#3fb950')), error: readable(hexToRgb('#f85149')),
-    kw: readable(primary), str: readable(secondary), num: readable(mixRgb(hexToRgb('#d19a66'), primary, 0.35)),
+    active, success: readable(hexToRgb('#3fb950')), error: readable(hexToRgb('#f85149')),
+    kw: active, str: readable(secondary), num: readable(mixRgb(hexToRgb('#d19a66'), primary, 0.35)),
     com: muted, fn: readable(mixRgb(primary, secondary, 0.4)), type: readable(bold),
     var: readable(mixRgb(bold, primary, 0.45)), const: readable(mixRgb(primary, bold, 0.5)),
     op: readable(mixRgb(secondary, primary, 0.35)), punct: ink,
@@ -72,8 +70,7 @@ export function resolveCodeTheme(cfg: CodeThemeConfig, dark: boolean): CodePalet
   return deriveAuto(cfg, dark);
 }
 export function codeThemeState(cfg: CodeThemeConfig): CodeThemeState {
-  const id = cfg.codeTheme ?? 'auto', source = { ...cfg, codeTheme: id };
-  return { id, light: resolveCodeTheme(source, false), dark: resolveCodeTheme(source, true) };
+  return { id: cfg.codeTheme ?? 'auto', light: resolveCodeTheme(cfg, false), dark: resolveCodeTheme(cfg, true) };
 }
 export const AUTO_LIGHT = 'auto-light', AUTO_DARK = 'auto-dark';
 const HOST = ':is(pre[data-mcb-code],.mcb-code-bar,[data-mcb-code-toolbar])';
@@ -111,10 +108,7 @@ export function retainCodeThemeStyle(owner: object, light: CodePalette, dark: Co
   themeOwners.add(owner);
   if (themeStyle?.isConnected && themeCss && light === lastLight && dark === lastDark) return;
   if (!themeStyle?.isConnected) {
-    themeStyle = document.createElement('style');
-    themeStyle.id = 'mcb-code-theme';
-    themeStyle.dataset.mcbGen = '1';
-    (document.head || document.documentElement).appendChild(themeStyle);
+    themeStyle = mountStyle('mcb-code-theme');
     themeCss = '';
   }
   const css = buildCodeThemeCss(light, dark);
@@ -126,29 +120,17 @@ export function releaseCodeThemeStyle(owner: object): void {
   if (themeOwners.size) return;
   themeStyle?.remove(); themeStyle = undefined; themeCss = ''; lastLight = undefined; lastDark = undefined;
 }
-function parseColor(raw: string): RgbTuple | null {
-  const v = raw.trim().toLowerCase();
-  if (!v || v === 'transparent' || v === 'currentcolor' || v === 'inherit') return null;
-  if (/^#[0-9a-f]{8}$/.test(v)) return hexToRgb(v.slice(0, 7));
-  const hex = normalizeHex(v, '');
-  if (hex) return hexToRgb(hex);
-  const m = v.match(/^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:[\s,/]+([\d.]+%?))?/);
-  if (!m) return null;
-  const a = m[4]?.endsWith('%') ? parseFloat(m[4]) / 100 : parseFloat(m[4] || '1');
-  return a <= 0.01 ? null : [parseFloat(m[1]), parseFloat(m[2]), parseFloat(m[3])];
-}
-function rgbToHsl([r, g, b]: RgbTuple): [number, number, number] {
-  const rr = r / 255, gg = g / 255, bb = b / 255, max = Math.max(rr, gg, bb), min = Math.min(rr, gg, bb), l = (max + min) / 2, d = max - min;
-  if (!d) return [0, 0, l];
-  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-  const h = max === rr ? ((gg - bb) / d + (gg < bb ? 6 : 0)) : max === gg ? ((bb - rr) / d + 2) : ((rr - gg) / d + 4);
-  return [h * 60, s, l];
-}
 export function classifyTokenColor(color: string): CodeToken | null {
-  const rgb = parseColor(color);
+  const raw = color.trim();
+  const rgb = parseRgb(/^#[0-9a-f]{8}$/i.test(raw) ? raw.slice(0, 7) : raw);
   if (!rgb) return null;
-  const [h, s, l] = rgbToHsl(rgb), c = (Math.max(...rgb) - Math.min(...rgb)) / 255;
+  // Normalize before subtracting: the rounding at hue boundaries affects token selection.
+  const r = rgb[0] / 255, g = rgb[1] / 255, b = rgb[2] / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  const l = (max + min) / 2, c = (Math.max(...rgb) - Math.min(...rgb)) / 255;
+  const s = d ? d / (l > 0.5 ? 2 - max - min : max + min) : 0;
   if (s < 0.28 || c < 0.15 || ((l > 0.72 || l < 0.28) && c < 0.25)) return l > 0.36 && l < 0.66 ? 'com' : 'punct';
+  const h = 60 * (max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4);
   if (h < 20 || h >= 340) return s > 0.85 || l < 0.55 ? 'kw' : 'var';
   if (h < 38) return l < 0.4 ? 'type' : 'num';
   if (h < 62) return 'type';
@@ -168,14 +150,10 @@ export function applyShikiTokens(pre: HTMLElement, themeId: CodeThemeId): number
     // 固定主题互切时必须按新主题重新读取 --shiki-light/--shiki-dark，不能永久跳过。
     if (seenTokens.get(span) === themeId) continue;
     const style = span.style;
-    const raw = (dark ? style.getPropertyValue('--shiki-dark') : style.getPropertyValue('--shiki-light')) ||
-      style.color || style.getPropertyValue('--shiki-dark') || style.getPropertyValue('--shiki-light');
-    if (!raw) {
-      if (span.hasAttribute('data-mcb-tok')) delete span.dataset.mcbTok;
-      continue;
-    }
-    seenTokens.set(span, themeId);
-    const token = classifyTokenColor(raw);
+    const raw = style.getPropertyValue(dark ? '--shiki-dark' : '--shiki-light') || style.color ||
+      style.getPropertyValue(dark ? '--shiki-light' : '--shiki-dark');
+    if (raw) seenTokens.set(span, themeId);
+    const token = raw && classifyTokenColor(raw);
     if (token) {
       if (span.dataset.mcbTok !== token) { span.dataset.mcbTok = token; written++; }
     } else if (span.hasAttribute('data-mcb-tok')) delete span.dataset.mcbTok;

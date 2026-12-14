@@ -1,4 +1,4 @@
-import { ALL_CONFIG_KEYS, DEFAULTS, normalizeEntryMode, sanitizeConfigPatch, STORE_KEY } from '../config/defaults';
+import { ALL_CONFIG_KEYS, DEFAULTS, sanitizeConfigPatch, STORE_KEY } from '../config/defaults';
 import type { LocalBgRecord, MuseConfig } from '../types/config';
 
 const BG_DB_NAME = 'muse-chat-beautify-db';
@@ -13,48 +13,27 @@ export interface RuntimeHints {
   bgWidth?: number;
 }
 
+export function readJson(key: string): unknown {
+  try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; }
+}
+export function writeJson(key: string, value: unknown): void {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
+}
 export function loadConfig(): MuseConfig {
-  try {
-    const raw = localStorage.getItem(STORE_KEY);
-    if (!raw) return { ...DEFAULTS };
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
-    const { patch } = sanitizeConfigPatch(parsed, ALL_CONFIG_KEYS);
-    const cfg: MuseConfig = { ...DEFAULTS, ...patch };
-    cfg.entryMode = normalizeEntryMode(parsed?.entryMode);
-    return cfg;
-  } catch {
-    return { ...DEFAULTS };
-  }
+  return { ...DEFAULTS, ...sanitizeConfigPatch(readJson(STORE_KEY), ALL_CONFIG_KEYS).patch };
 }
-
-export function saveConfig(cfg: MuseConfig): void {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(cfg)); } catch {}
-}
+export const saveConfig = (cfg: MuseConfig) => writeJson(STORE_KEY, cfg);
 
 export function loadRuntimeHints(): RuntimeHints {
-  try {
-    const raw = localStorage.getItem(HINTS_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
-    const out: RuntimeHints = {};
-    if (typeof parsed.dark === 'boolean') out.dark = parsed.dark;
-    if (Array.isArray(parsed.ambientRgb) && parsed.ambientRgb.length === 3 &&
-        parsed.ambientRgb.every((n) => typeof n === 'number' && Number.isFinite(n))) {
-      out.ambientRgb = [parsed.ambientRgb[0], parsed.ambientRgb[1], parsed.ambientRgb[2]];
-    }
-    if (typeof parsed.bgLeft === 'number' && Number.isFinite(parsed.bgLeft) && parsed.bgLeft >= 0) out.bgLeft = Math.round(parsed.bgLeft);
-    if (typeof parsed.bgWidth === 'number' && Number.isFinite(parsed.bgWidth) && parsed.bgWidth >= 200) out.bgWidth = Math.round(parsed.bgWidth);
-    return out;
-  } catch {
-    return {};
-  }
+  const { dark, ambientRgb, bgLeft, bgWidth } = (readJson(HINTS_KEY) ?? {}) as RuntimeHints;
+  const out: RuntimeHints = {};
+  if (typeof dark === 'boolean') out.dark = dark;
+  if (Array.isArray(ambientRgb) && ambientRgb.length === 3 && ambientRgb.every(Number.isFinite)) out.ambientRgb = ambientRgb;
+  if (bgLeft != null && Number.isFinite(bgLeft) && bgLeft >= 0) out.bgLeft = Math.round(bgLeft);
+  if (bgWidth != null && Number.isFinite(bgWidth) && bgWidth >= 200) out.bgWidth = Math.round(bgWidth);
+  return out;
 }
-
-export function saveRuntimeHints(patch: RuntimeHints): void {
-  try {
-    localStorage.setItem(HINTS_KEY, JSON.stringify({ ...loadRuntimeHints(), ...patch }));
-  } catch {}
-}
+export const saveRuntimeHints = (patch: RuntimeHints) => writeJson(HINTS_KEY, { ...loadRuntimeHints(), ...patch });
 
 function openBgDB(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {

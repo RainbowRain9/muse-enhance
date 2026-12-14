@@ -6,9 +6,14 @@ Muse Chat（`muse.ai` / `museai.com`）对话美化与效率增强油猴脚本�
 - **全部版本发布页**：[GitHub Releases](https://github.com/RainbowRain9/muse-enhance/releases)
 - **更新日志**：[CHANGELOG.md](./CHANGELOG.md)
 - **本地从源码构建**：`pnpm install && pnpm build`（产物输出至 `dist/muse-enhance.user.js`）
+- **发布前检查**：`pnpm verify && pnpm check:budget`；后一步检查实际油猴产物的字节数、gzip 大小和源码行数，超限会阻止发布。
+- **纯 Web 调试构建**：`pnpm build:web && pnpm check:web`（输出 `dist/muse-enhance.web.js`，不覆盖油猴产物）
 - **开源协议**：[MIT License](./LICENSE)
 
-## 功能特性（v0.15.0）
+## 功能特性（v0.17.0）
+
+- **手机与触屏入口**：窄屏下快捷入口自动收成 32×32 图标，优先贴在顶部通话/图标按钮旁，空位不足时移到右上安全悬浮；默认「仅原生设置」也能直接点开，不必先改配置。单栏/全屏原生设置会出现唯一「美化设置」项，点击直接打开独立抽屉。
+- **手机设置抽屉**：独立设置窗在 ≤640px 变为全宽底部抽屉，Live Peek 为半屏，5 个分栏可横滑；触屏设置按钮最小高度为 36px，滑块手柄为 22px，文本输入框和下拉框使用 16px 字号以减少 iOS 聚焦缩放。触屏毛玻璃与滚动帧率以真机为准，不承诺固定帧率。
 
 - **原生设置无缝融合 + 顶部 5 栏分组卡片面板（`Alt+,`）**：
   - **默认不遮挡主界面**：打开 Muse 自带设置，在「法律信息」下方、「退出」上方选择 **「美化设置」**。点击任意原生分栏即可切回。需要额外入口时，在「通用与数据」中选择右上胶囊或左下悬浮。
@@ -34,6 +39,20 @@ Muse Chat（`muse.ai` / `museai.com`）对话美化与效率增强油猴脚本�
 - **宽屏与 Timeline（`Alt+W` / `Alt+T`）**：提问目录贴在聊天区内侧，跟随会话栏和 Agent 面板收放，不再固定在浏览器边缘。至少两条提问时出现，窄屏下收成目录按钮。
   - 在「美化设置 → 布局导航 → Timeline 提问目录」中选择左侧或右侧、悬停或点击展开、单行紧凑显示，调整边距（4–32 px）与目录宽度（260–420 px）。
   - 点击刻度或标题跳转；可固定目录、回到顶部或直达底部。搜索仅匹配当前已加载的提问，不保存搜索词。`↑` / `↓` 选取结果，`Enter` 跳转，`Esc` 清空搜索或关闭目录。
+
+## 纯 Web 分发（可选）
+
+适合把同一套美化逻辑直接注入 Muse 页面、做本地调试或由页面自行加载，不经过油猴扩展：
+
+```bash
+pnpm build:web    # 生成 dist/muse-enhance.web.js；不清理 dist，不改写 user.js
+pnpm check:web    # 在 happy-dom 中实际执行 Web IIFE，检查启动、设置、路由与分享码
+```
+
+- Web 产物是无 UserScript 头、无 GM_* / unsafeWindow 强依赖的单文件 IIFE，与油猴版共用 `src/main.ts` 启动编排、设置面板、配置存储与 SPA 路由 Hook。
+- 适用环境：Muse Chat 页面本身能加载/注入该脚本；设置入口、快捷键、分享码导出导入、主题与代码块增强可用。
+- 与油猴版的差异：没有油猴菜单、`@match` 自动匹配和脚本管理器更新；页面刷新/路由生命周期由宿主页面决定，生产使用请自行部署并做好缓存版本管理。
+- 油猴版体积与 `check:meta` 约束只针对 `dist/muse-enhance.user.js`；Web 产物用于调试/页面集成，不承诺油猴商店式分发。两产物可共存，建议先执行默认 `pnpm build`，再执行 `pnpm build:web`。
 
 ## 版本历史（Git Tags）
 

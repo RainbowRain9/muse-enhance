@@ -1,3 +1,4 @@
+import { mountStyle } from '../core/dom';
 import { MAX_CUSTOM_CSS } from '../config/defaults';
 import type { MuseConfig } from '../types/config';
 
@@ -16,18 +17,12 @@ function ensureSlot(): HTMLStyleElement | null {
   const found = document.getElementById(CUSTOM_CSS_STYLE_ID);
   if (found instanceof HTMLStyleElement) { if (found.dataset.mcbGen !== '1') found.dataset.mcbGen = '1'; return found; }
   found?.remove();
-  const host = document.head || document.documentElement;
-  if (!host) return null;
-  const slot = document.createElement('style');
-  slot.id = CUSTOM_CSS_STYLE_ID; slot.dataset.mcbGen = '1';
-  host.appendChild(slot);
-  return slot;
+  return mountStyle(CUSTOM_CSS_STYLE_ID);
 }
 
 export function applyCustomCss(cfg: MuseConfig): void {
   const safeMode = isSafeMode();
-  document.documentElement.toggleAttribute(SAFE_MODE_ATTR, safeMode);
-  if (safeMode) document.documentElement.setAttribute(SAFE_MODE_ATTR, '1');
+  if (safeMode) document.documentElement.setAttribute(SAFE_MODE_ATTR, '1'); else document.documentElement.removeAttribute(SAFE_MODE_ATTR);
   const slot = ensureSlot();
   if (!slot) return;
   const raw = !safeMode && cfg.customCssEnabled && typeof cfg.customCss === 'string' ? cfg.customCss : '';

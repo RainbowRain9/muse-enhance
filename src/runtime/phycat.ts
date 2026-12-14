@@ -1,4 +1,4 @@
-import { CALLOUT_META, PHYCAT_THEMES } from '../config/presets';
+import { CALLOUT_META, getPhycatTheme } from '../config/presets';
 import { resolveCalloutType } from '../core/utils';
 import type { MuseConfig } from '../types/config';
 
@@ -34,12 +34,9 @@ export function applyPhycatThemeVars(cfg: MuseConfig, doc: HTMLElement = documen
   doc.classList.toggle('mcb-phycat-mark-on', on && !!cfg.phycatMark);
   doc.classList.toggle('mcb-phycat-heading', on && !!cfg.phycatHeading);
   doc.classList.toggle('mcb-phycat-wm', on && !!cfg.phycatWatermark);
-  const theme = PHYCAT_THEMES.find((t) => t.id === cfg.phycatTheme) || PHYCAT_THEMES[0];
+  const theme = getPhycatTheme(cfg.phycatTheme);
   const pal = doc.classList.contains('mcb-dark') ? theme.dark : theme.light;
-  doc.style.setProperty('--phycat-primary', pal.primary);
-  doc.style.setProperty('--phycat-secondary', pal.secondary);
-  doc.style.setProperty('--phycat-bold', pal.bold);
-  doc.style.setProperty('--phycat-grad', pal.grad);
+  for (const [name, color] of Object.entries(pal)) doc.style.setProperty(`--phycat-${name}`, color);
   doc.style.setProperty('--phycat-hl', pal.primary);
 }
 
