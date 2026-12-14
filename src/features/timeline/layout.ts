@@ -76,24 +76,27 @@ const share = (y: number) => clamp(Number.isFinite(y) ? y : 0.5, 0, 1);
  */
 export function mobileDock(viewportWidth: number, viewportHeight: number, span: Range, band: Range, side: DockSide, y: number, room: Range = band): MobileDock | null {
   const vw = Math.floor(viewportWidth), vh = Math.floor(viewportHeight), size = TOUCH_TARGET, base = inside(band, vh), rest = inside(room, vh);
+  span = { lo: clamp(span.lo, 0, vw), hi: clamp(span.hi, 0, vw) }; // polluted safe-area vars cannot push the handle off-screen
   const free = { lo: Math.max(base.lo, rest.lo), hi: Math.min(base.hi, rest.hi) }, travel = vh - 2 * SAFE_EDGE - size;
-  const left = Math.round(side === 'left' ? span.lo + TOUCH_INSET : span.hi - TOUCH_INSET - size);
+  const rawLeft = side === 'left' ? span.lo + TOUCH_INSET : span.hi - TOUCH_INSET - size;
+  const left = clamp(Math.round(rawLeft), Math.ceil(span.lo), Math.floor(span.hi - size));
   // No viewport, no horizontal room, or a (transient) band that cannot hold the handle.
-  if (!(vw > 0 && vh > 0) || left < span.lo || left + size > span.hi || free.hi - free.lo < size) return null;
-  const top = Math.round(Math.min(Math.max(SAFE_EDGE + share(y) * travel, free.lo), free.hi - size));
+  if (!(vw > 0 && vh > 0) || rawLeft < span.lo || rawLeft + size > span.hi || free.hi - free.lo < size) return null;
+  const top = clamp(Math.round(Math.min(Math.max(SAFE_EDGE + share(y) * travel, free.lo), free.hi - size)), Math.ceil(free.lo), Math.floor(free.hi - size));
   return { left, top, size };
 }
 
 /** Free drag of a docked handle inside `room` (already viewport-safe); the band only matters again on drop. */
 export function dragDock(d: MobileDock, dx: number, dy: number, span: Range, room: Range): MobileDock | null {
-  if (room.hi - room.lo < d.size) return null;
-  return { ...d, left: Math.round(clamp(d.left + dx, span.lo, span.hi - d.size)), top: Math.round(clamp(d.top + dy, room.lo, room.hi - d.size)) };
+  if (room.hi - room.lo < d.size || ![dx, dy, span.lo, span.hi, room.lo, room.hi].every(Number.isFinite)) return null;
+  // Clamp after rounding too: fractional bounds could otherwise round up to 0.5px outside.
+  return { ...d, left: clamp(Math.round(clamp(d.left + dx, span.lo, span.hi - d.size)), Math.ceil(span.lo), Math.floor(span.hi - d.size)), top: clamp(Math.round(clamp(d.top + dy, room.lo, room.hi - d.size)), Math.ceil(room.lo), Math.floor(room.hi - d.size)) };
 }
 
 /** Inverse of the resting spot in `mobileDock`: the share of the screen's free travel for a handle whose top edge is at `top`. */
 export function dockFraction(top: number, viewportHeight: number): number {
   const travel = Math.floor(viewportHeight) - 2 * SAFE_EDGE - TOUCH_TARGET;
-  return travel > 0 ? clamp((top - SAFE_EDGE) / travel, 0, 1) : 0.5;
+  return travel > 0 && Number.isFinite(top) ? clamp((top - SAFE_EDGE) / travel, 0, 1) : 0.5;
 }
 
 export const usesDrawer = (small: boolean, viewportWidth: number): boolean => small || viewportWidth <= DRAWER_BREAKPOINT;

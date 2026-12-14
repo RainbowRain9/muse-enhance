@@ -25,10 +25,11 @@ export function guardImportedPatch(patch: Partial<MuseConfig>): { pendingExterna
   const pendingExternal: PendingExternal[] = [], droppedExternal: string[] = [];
   for (const [key, label] of EXT_KEYS) {
     const raw = patch[key];
-    if (typeof raw !== 'string' || !raw.trim()) continue;
-    delete patch[key];
+    if (typeof raw !== 'string') continue;
+    delete patch[key]; // whitespace-only values are removed too, never left in the patch
+    if (!raw.trim()) continue;
     const urls: string[] = [], hosts: string[] = [];
-    for (const part of raw.split(key === 'customFontUrl' ? /[\n,]+/ : /\n+/)) {
+    for (const part of raw.split(/\n+/)) { // newline-separated only: commas are legal inside font URLs (family=A,B)
       const u = part.trim(); if (!u) continue;
       let url: URL | null = null;
       try { url = new URL(u); } catch {}

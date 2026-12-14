@@ -36,8 +36,18 @@ export function readSource(source: HTMLElement): string {
   if (!source.childElementCount) return text;
   const kids = [...source.children];
   if (kids.length > 1 && kids.every((el) => el.matches('.line, [data-line], div'))) {
-    // 逐行容器直接按行读取，避免容器间空白换行与空行内的 <br> 重复计数。
-    return kids.map((line) => (line.textContent ?? '').replace(/\r?\n/g, '')).join('\n');
+    // 逐行容器直接按行读取，避免容器间空白换行与空行内的 <br> 重复计数；
+    // 行内 <br> 是真换行（a<br>b 两行），尾随 <br> 只是空行标记，不再多算一行。
+    return kids.map((line) => {
+      if (!line.querySelector('br')) return (line.textContent ?? '').replace(/\r?\n/g, '');
+      let out = '';
+      const walker = document.createTreeWalker(line, 5);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (node.nodeType === 3) out += (node.nodeValue ?? '').replace(/\r?\n/g, '');
+        else if (node.nodeName === 'BR') out += '\n';
+      }
+      return out.replace(/\n$/, '');
+    }).join('\n');
   }
   if (!source.querySelector('br')) return text;
   const walker = document.createTreeWalker(source, 5); // SHOW_ELEMENT | SHOW_TEXT，兼容油猴沙箱

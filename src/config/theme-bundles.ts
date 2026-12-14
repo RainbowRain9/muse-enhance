@@ -56,7 +56,7 @@ const MAX_CUSTOM = 24, MAX_BACKUPS = 5;
 const MATERIAL_IDS = new Set<string>(SURFACE_MATERIALS.map((m) => m.id));
 const MATERIAL_KEYS = ['msgPreset', 'msgAiMode', 'msgAiOpacity', 'msgBlur', 'msgSaturate', 'msgBorder', 'msgShadow'] as const;
 const MATERIAL_KEY_SET = new Set<ThemeKey>(MATERIAL_KEYS);
-const PALETTE_KEYS: readonly ThemeKey[] = ['bgMode', 'bgPreset', 'bgColor', 'bgImageUrl', 'bgHasLocal', 'phycatTheme', 'phycatCustomId', 'fontPreset', 'monoPreset', 'msgAiColor', 'msgUserMode', 'msgUserColor'];
+const PALETTE_KEYS: readonly ThemeKey[] = ['bgMode', 'bgPreset', 'bgColor', 'bgImageUrl', 'bgHasLocal', 'phycatTheme', 'phycatCustomId', 'fontPreset', 'monoPreset', 'msgAiColor', 'msgAiColor2', 'msgUserMode', 'msgUserColor', 'msgUserColor2'];
 
 export const resolveEffectiveTone = (mode: ThemeMode, pageDark: boolean): ThemeTone => mode === 'light' ? 'light' : mode === 'dark' ? 'dark' : (pageDark ? 'dark' : 'light');
 export function resolveThemePatch(theme: ThemeEntry, tone: ThemeTone): ThemePatch {

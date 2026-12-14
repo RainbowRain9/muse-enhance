@@ -104,11 +104,18 @@ const FG_POLES = [['#ffffff', [255, 255, 255], [0, 0, 0]], ['#030508', [3, 5, 8]
 const asList = (v: RgbTuple | RgbTuple[]): RgbTuple[] => (Array.isArray(v[0]) ? v as RgbTuple[] : [v as RgbTuple]);
 /** Explicit verified ink (never '' trusting the host): the pole whose worst contrast over every
  * fill end (gradient) and background bound (image quantiles) is highest. */
+// A gradient's worst contrast can sit strictly inside the segment (relative luminance is
+// convex along sRGB interpolation), so judging only the ends can pass AA at both ends while
+// the middle fails (counterexample #f00000 -> #009600: ends 4.57/5.21, middle 2.73).
+// Judge ends plus quarter points; emitted fills stay the two ends.
+const judgedFills = (fills: RgbTuple[]): RgbTuple[] => fills.length === 2
+  ? [fills[0], mixRgb(fills[0], fills[1], 0.25), mixRgb(fills[0], fills[1], 0.5), mixRgb(fills[0], fills[1], 0.75), fills[1]]
+  : fills;
 export function computeReadableFg(fill: RgbTuple | RgbTuple[], fillAlpha: number, bg: RgbTuple | RgbTuple[], _pageDark?: boolean): string {
   let best = FG_POLES[0][0] as string, bestCr = -1;
   for (const [name, ink] of FG_POLES) {
     let cr = Infinity;
-    for (const f of asList(fill)) for (const b of asList(bg)) cr = Math.min(cr, wcagContrast(mixRgb(b, f, clamp(fillAlpha, 0, 1)), ink));
+    for (const f of judgedFills(asList(fill))) for (const b of asList(bg)) cr = Math.min(cr, wcagContrast(mixRgb(b, f, clamp(fillAlpha, 0, 1)), ink));
     if (cr > bestCr) { bestCr = cr; best = name; }
   }
   return best;
@@ -117,7 +124,7 @@ export function computeReadableFg(fill: RgbTuple | RgbTuple[], fillAlpha: number
  * gradient, or a translucent fill over a high-contrast photo) the fill is pulled toward the ink's
  * opposite pole and its alpha raised just enough (smallest step) to guarantee AA everywhere. */
 export function readableSurface(fills: RgbTuple[], alpha: number, bgs: RgbTuple[]): { fills: RgbTuple[]; alpha: number; fg: string } {
-  const worst = (fs: RgbTuple[], a: number, ink: RgbTuple) => Math.min(...fs.flatMap((f) => bgs.map((b) => wcagContrast(mixRgb(b, f, a), ink))));
+  const worst = (fs: RgbTuple[], a: number, ink: RgbTuple) => Math.min(...judgedFills(fs).flatMap((f) => bgs.map((b) => wcagContrast(mixRgb(b, f, a), ink))));
   let pick: { fills: RgbTuple[]; alpha: number; fg: string; s: number } | null = null;
   for (const [name, ink, pole] of FG_POLES) {
     for (let i = 0; i <= 50; i++) {

@@ -23,7 +23,7 @@ describe('S1 imported external URLs are held for confirmation', () => {
       expect(patch.customFontUrl ?? '').toBe('');
       expect(patch.bgImageUrl ?? '').toBe('');
       for (const p of pendingExternal) for (const u of p.urls) expect(new URL(u).protocol).toBe('https:');
-      const parts = fonts.flatMap(s => s.split(/[,\n]+/)).concat(bgs).filter(s => s.trim()).length;
+      const parts = fonts.concat(bgs).filter(s => s.trim()).length; // newline-separated; commas stay inside URLs
       expect(pendingExternal.reduce((n, p) => n + p.urls.length, 0) + droppedExternal.length).toBe(parts);
     });
   });

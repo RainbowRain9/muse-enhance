@@ -48,10 +48,10 @@ function quarantine(raw: string): void {
 }
 /** Parse a stored payload (envelope or legacy bare object). Null = absent or corrupt (quarantined). */
 export function parseStoredConfig(raw: string | null): MuseConfig | null {
-  if (!raw) return null;
+  if (!raw) { extraKeys = {}; return null; } // absent/corrupt: stale unknown keys must not resurrect on save
   let parsed: unknown;
-  try { parsed = JSON.parse(raw); } catch { quarantine(raw); return null; }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) { quarantine(raw); return null; }
+  try { parsed = JSON.parse(raw); } catch { extraKeys = {}; quarantine(raw); return null; }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) { extraKeys = {}; quarantine(raw); return null; }
   const obj = parsed as Record<string, unknown>;
   const inner = typeof obj.v === 'number' && obj.cfg && typeof obj.cfg === 'object' && !Array.isArray(obj.cfg)
     ? obj.cfg as Record<string, unknown> : obj;

@@ -245,7 +245,8 @@ export function forAll<T>(
   const runs = opts.runs ?? 200;
   // Seed injectable via PBT_SEED (CI rotation / replay); default fixed per-property for reproducibility.
   // An explicit opts.seed is the base; PBT_SEED offsets it so each property still explores distinct inputs.
-  const envSeed = typeof process !== 'undefined' ? Number(process.env.PBT_SEED) : NaN;
+  const envRaw = typeof process !== 'undefined' ? process.env.PBT_SEED : undefined;
+  const envSeed = envRaw != null && envRaw.trim() !== '' ? Number(envRaw) : NaN;
   const seed = Number.isFinite(envSeed) ? (envSeed ^ (opts.seed ?? 0x5eed1234)) >>> 0 : (opts.seed ?? 0x5eed1234);
   const maxShrinks = opts.maxShrinks ?? 150;
   const rng = createRng(seed);

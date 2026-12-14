@@ -43,7 +43,9 @@ describe('parseRgb: one parser for hex, rgb() and hsl()', () => {
     for (const s of ['rgb(1, 2, 3)', ' rgb( 1 2 3 ) ', 'rgba(1,2,3,0.5)', 'rgb(1 2 3 / 50%)', 'rgb(1 2 3 / 1)']) expect(parseRgb(s)).toEqual([1, 2, 3]);
     for (const s of ['rgba(1,2,3,0)', 'rgba(1, 2, 3, .01)', 'rgb(1 2 3 / 1%)']) expect(parseRgb(s)).toBeNull();
     // Outside the supported grammar it yields null, so callers fall back instead of misreading a channel.
-    for (const s of ['rgb(100%, 0%, 0%)', 'rgb(255, 0%, 0)', 'rgb(-1 2 3)', 'rgb(1 2)', 'oklch(0.5 0.1 200)', 'red', 'var(--x)']) expect(parseRgb(s)).toBeNull();
+    expect(parseRgb('rgb(100%, 0%, 0%)')).toEqual([255, 0, 0]); // percent channels (v0.21: was null while isPhycatColor accepted them)
+    expect(parseRgb('rgb(-1 2 3)')).toEqual([0, 2, 3]); // out-of-range channels clamp
+    for (const s of ['rgb(1 2)', 'oklch(0.5 0.1 200)', 'red', 'var(--x)']) expect(parseRgb(s)).toBeNull();
   });
 
   it('reads hsl()/hsla() including negative hues and angle units', () => {
@@ -85,7 +87,8 @@ describe('parseRgb: one parser for hex, rgb() and hsl()', () => {
   it('classifies functional token colors like their hex twins', () => {
     for (const [twin, css] of [['#ff0000', 'hsl(0, 100%, 50%)'], ['#00ff00', 'hsl(120 100% 50%)'], ['#0000ff', 'rgb(0 0 255)'], ['#ff0000', '#ff0000cc'], ['#00ff00', '#0f08']] as const)
       expect(classifyTokenColor(css)).toBe(classifyTokenColor(twin));
-    for (const css of ['hsl(120)', 'rgba(255, 0, 0, 0)', 'rgb(100%, 0%, 0%)']) expect(classifyTokenColor(css)).toBeNull();
+    expect(classifyTokenColor('rgb(100%, 0%, 0%)')).toBe(classifyTokenColor('#ff0000'));
+    for (const css of ['hsl(120)', 'rgba(255, 0, 0, 0)']) expect(classifyTokenColor(css)).toBeNull();
   });
 });
 
