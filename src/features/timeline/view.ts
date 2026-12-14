@@ -32,7 +32,7 @@ export class TimelineView {
   private active = -1; private pinned = false; private clickOpen = false; private drawer = false;
   private hoverTimer?: ReturnType<typeof setTimeout>;
   private suppressClickUntil = 0;
-  private titles: string[] = [];
+  private titles: string[] = []; private searches: string[] = [];
   private rows: { tick: HTMLButtonElement; item: HTMLButtonElement; text: HTMLElement }[] = [];
   private readonly abort = new AbortController();
 
@@ -43,7 +43,7 @@ export class TimelineView {
       const group = key === 'top' || key === 'bottom' ? 'jump' : 'list';
       return `<button id="mcb-${group}-${key}" type="button" aria-label="${label}" title="${label}">${ico(key)}</button>`;
     };
-    nav.innerHTML = `<div class="mcb-rail"><button id="mcb-timeline-open" type="button" aria-label="提问目录" aria-expanded="false" aria-controls="mcb-panel-list">${ico('list')}</button><div id="mcb-ticks"></div></div>
+    nav.innerHTML = `<div class="mcb-rail"><button id="mcb-timeline-open" type="button" aria-label="提问目录" aria-expanded="false" aria-controls="mcb-panel-list">${ico('list')}</button><div id="mcb-ticks" aria-hidden="true"></div></div>
       <div id="mcb-panel-list" hidden><div class="mcb-directory">
         <div class="mcb-list-head"><strong>提问目录</strong><span id="mcb-list-count"></span>${action('top', '回到顶部')}${action('bottom', '直达底部')}${action('pin', '固定目录')}${action('close', '关闭提问目录')}</div>
         <div class="mcb-list-search">${ico('search')}<input type="search" aria-label="搜索当前对话的提问" placeholder="搜索提问" autocomplete="off" spellcheck="false"><button type="button" aria-label="清空搜索" hidden>${ico('close')}</button></div>
@@ -138,6 +138,9 @@ export class TimelineView {
   setDrawer(on: boolean) {
     if (this.drawer === on) return;
     this.drawer = on; this.nav.dataset.drawer = String(on);
+    // Mobile drawer is modal; desktop ticks are decorative duplicates of the list (aria-hidden above).
+    if (on) { this.panel.setAttribute('role', 'dialog'); this.panel.setAttribute('aria-modal', 'true'); this.panel.setAttribute('aria-label', '提问目录'); }
+    else for (const a of ['role', 'aria-modal', 'aria-label']) this.panel.removeAttribute(a);
     if (on) { this.nav.dataset.small = 'true'; this.setPinned(false); }
     this.close();
   }
@@ -177,12 +180,12 @@ export class TimelineView {
     this.panel.toggleAttribute('data-filtered', !!q);
     let matches = 0;
     this.rows.forEach(({ item, text }, i) => {
-      const title = this.titles[i], s = q ? title.toLowerCase().indexOf(q) : 0;
+      const title = this.titles[i], hay = this.searches[i] ?? title, s = q ? hay.toLowerCase().indexOf(q) : 0;
       item.hidden = s === -1; if (item.hidden) return;
       matches++;
       if (q) {
-        const mk = document.createElement('mark'); mk.textContent = title.slice(s, s + q.length);
-        text.replaceChildren((s > 12 ? '…' : '') + title.slice(Math.max(0, s - 12), s), mk, title.slice(s + q.length, s + q.length + 120));
+        const mk = document.createElement('mark'); mk.textContent = hay.slice(s, s + q.length);
+        text.replaceChildren((s > 12 ? '…' : '') + hay.slice(Math.max(0, s - 12), s), mk, hay.slice(s + q.length, s + q.length + 120));
       } else text.textContent = title.slice(0, 180);
     });
     this.list.scrollTop = 0; this.clear.hidden = !this.search.value; this.empty.hidden = matches !== 0;
@@ -192,13 +195,13 @@ export class TimelineView {
   configure(cfg: TimelineConfig) { this.nav.dataset.position = cfg.timelinePosition; this.nav.dataset.trigger = cfg.timelineTrigger; this.nav.dataset.compact = String(cfg.timelineCompact); }
 
   setQuestions(questions: ChatSnapshot['questions']) {
-    if (questions.length === this.titles.length && questions.every((q, i) => q.text === this.titles[i])) return;
-    this.titles = questions.map((q) => q.text);
+    if (questions.length === this.titles.length && questions.every((q, i) => q.text === this.titles[i] && (q.searchText ?? q.text) === this.searches[i])) return;
+    this.titles = questions.map((q) => q.text); this.searches = questions.map((q) => q.searchText ?? q.text);
     const tf = document.createDocumentFragment(), lf = document.createDocumentFragment();
     this.rows = questions.map(({ text: title }, i) => {
       const tick = document.createElement('button'), item = document.createElement('button');
       tick.type = item.type = 'button'; tick.tabIndex = -1; tick.className = 'mcb-tick'; item.className = 'mcb-item';
-      tick.dataset.index = item.dataset.index = String(i); tick.setAttribute('aria-label', `跳转到第 ${i + 1} 条提问`);
+      tick.dataset.index = item.dataset.index = String(i); tick.setAttribute('aria-hidden', 'true');
       item.title = title; item.innerHTML = `<span class="mcb-no">${String(i + 1).padStart(2, '0')}</span><span class="mcb-txt"></span>`;
       tf.appendChild(tick); lf.appendChild(item);
       return { tick, item, text: item.lastElementChild as HTMLElement };

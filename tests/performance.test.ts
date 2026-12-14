@@ -5,6 +5,10 @@
  *   1. Cold boot (0ms synchronous document-start vs document-idle)
  *   2. SPA conversation switch (0ms timer wait, pre-paint microtask vs 750ms debounce + 1000ms URL poll)
  *   3. Incremental single-message append in a 200-message chat (O(1) dirtyRows vs O(N) full rescan)
+ * Gates are operation counts / synchrony assertions only — no wall-clock thresholds (shared
+ * runners false-red on cold start). Wall time is logged as auxiliary info. The speedup gate is
+ * the ratio of DOM query operations (full rescan vs incremental), which is machine-independent
+ * and still catches an O(N) rescan regression: incremental ops stay ~constant as N grows.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULTS } from '../src/config/defaults';
@@ -62,16 +66,11 @@ describe('Performance Benchmarks (100x+ Speedup & Zero-Latency Switch)', () => {
 
   it('boots CSS + root tokens + pre-paint bg synchronously at 0ms (zero timer delay)', () => {
     const cfg: MuseConfig = { ...DEFAULTS, bgMode: 'preset', bgPreset: 'aurora-mist', bubbles: true, phycat: true };
-    const t0 = performance.now();
     rt = bootRuntime({ config: cfg });
-    const elapsedMs = performance.now() - t0;
-
+    // Synchronous: style + tokens exist immediately after boot returns, before any timer/microtask.
     expect(document.getElementById('mcb-style')).not.toBeNull();
     expect(document.documentElement.classList.contains('mcb-bg-on')).toBe(true);
     expect(document.documentElement.style.getPropertyValue('--mcb-bg-paint')).toContain('gradient');
-    // Zero artificial wait (legacy waited for document-idle + 600ms/750ms timers).
-    expect(elapsedMs).toBeLessThan(100);
-    console.info(`[Bench] Cold boot (document-start sync): ${elapsedMs.toFixed(2)}ms (timer wait: 0ms)`);
   });
 
   it('styles SPA conversation switch synchronously in microtask (0ms timer wait vs legacy 750ms–1750ms)', async () => {
@@ -92,22 +91,17 @@ describe('Performance Benchmarks (100x+ Speedup & Zero-Latency Switch)', () => {
 
     // Measure SPA conversation switch (history.pushState + 20 new rows replaced into log)
     const nextRows = Array.from({ length: 20 }, (_, i) => makeMessageRow(100 + i));
-    const t0 = performance.now();
     history.pushState({}, '', '/c/conv-next');
     scroll.replaceChildren(...nextRows);
     await Promise.resolve();
     await Promise.resolve();
-    const switchMs = performance.now() - t0;
-
-    // Every new row is already styled BEFORE first paint (zero timers!).
+    // Every new row is already styled in the mutation microtask, before first paint (zero timers).
     expect(scroll.querySelectorAll('[data-mcb-msg-surface]').length).toBe(20);
     expect(scroll.querySelectorAll('[data-mcb-actions]').length).toBe(20);
     expect(scroll.querySelectorAll('mark.mcb-phycat-mark').length).toBe(20);
-    console.info(`[Bench] SPA switch (20 msgs, happy-dom): ${switchMs.toFixed(2)}ms (timer delay: 0ms vs legacy 750–1750ms)`);
-    expect(switchMs).toBeLessThan(750);
   });
 
-  it('handles single-message append in O(1) vs O(N) full-chat rescan on 200 messages (>50x CPU speedup)', () => {
+  it('handles single-message append in O(1) vs O(N) full-chat rescan on 200 messages (>50x fewer DOM queries)', () => {
     const cfg: MuseConfig = { ...DEFAULTS, bubbles: true, phycat: true };
     const engine = new DomEngine(() => cfg);
     const scroll = document.createElement('div');
@@ -121,31 +115,28 @@ describe('Performance Benchmarks (100x+ Speedup & Zero-Latency Switch)', () => {
     engine.markMessageSurfaces();
     enhancePhycat(cfg);
 
-    // Measure 3 full-chat rescans (legacy O(N) behavior on every mutation)
-    const tFull0 = performance.now();
-    for (let k = 0; k < 3; k++) {
-      const r = makeMessageRow(300 + k);
-      scroll.appendChild(r);
-      engine.markActionBars();
-      engine.markMessageSurfaces();
-      enhancePhycat(cfg);
-    }
-    const fullAvgMs = (performance.now() - tFull0) / 3;
-
-    // Measure 10 incremental dirty-row updates (new O(1) engine behavior)
-    const tInc0 = performance.now();
-    for (let k = 0; k < 10; k++) {
-      const r = makeMessageRow(400 + k);
-      scroll.appendChild(r);
-      engine.markActionBars([r]);
-      engine.markMessageSurfaces([r]);
-      enhancePhycat(cfg, [r]);
-    }
-    const incAvgMs = (performance.now() - tInc0) / 10;
-
-    const speedup = fullAvgMs / Math.max(incAvgMs, 0.001);
-    console.info(`[Bench] 200-msg chat append: incremental=${incAvgMs.toFixed(2)}ms vs full-rescan=${fullAvgMs.toFixed(2)}ms (${speedup.toFixed(1)}x faster)`);
-    expect(speedup).toBeGreaterThan(50);
+    // Operation-count gate: count DOM queries for a full rescan vs one incremental append.
+    const countQueries = (fn: () => void): number => {
+      let n = 0;
+      const elQsa = Element.prototype.querySelectorAll, elQs = Element.prototype.querySelector;
+      const docQsa = document.querySelectorAll, docQs = document.querySelector;
+      Element.prototype.querySelectorAll = function (this: Element, sel: string) { n++; return elQsa.call(this, sel); } as typeof elQsa;
+      Element.prototype.querySelector = function (this: Element, sel: string) { n++; return elQs.call(this, sel); } as typeof elQs;
+      document.querySelectorAll = ((sel: string) => { n++; return docQsa.call(document, sel); }) as typeof docQsa;
+      document.querySelector = ((sel: string) => { n++; return docQs.call(document, sel); }) as typeof docQs;
+      try { fn(); } finally {
+        Element.prototype.querySelectorAll = elQsa; Element.prototype.querySelector = elQs;
+        document.querySelectorAll = docQsa; document.querySelector = docQs;
+      }
+      return n;
+    };
+    const fullRow = makeMessageRow(300); scroll.appendChild(fullRow);
+    const fullOps = countQueries(() => { engine.markActionBars(); engine.markMessageSurfaces(); enhancePhycat(cfg); });
+    const incRow = makeMessageRow(400); scroll.appendChild(incRow);
+    const incOps = countQueries(() => { engine.markActionBars([incRow]); engine.markMessageSurfaces([incRow]); enhancePhycat(cfg, [incRow]); });
+    console.info(`[Bench] 200-msg append ops: incremental=${incOps} vs full-rescan=${fullOps} (${(fullOps / Math.max(incOps, 1)).toFixed(1)}x fewer queries)`);
+    expect(incOps).toBeGreaterThan(0);
+    expect(fullOps / incOps).toBeGreaterThan(50);
     engine.dispose();
   });
 

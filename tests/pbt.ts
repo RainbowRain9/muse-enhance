@@ -243,7 +243,10 @@ export function forAll<T>(
   opts: PropertyOptions = {},
 ): void {
   const runs = opts.runs ?? 200;
-  const seed = opts.seed ?? 0x5eed1234;
+  // Seed injectable via PBT_SEED (CI rotation / replay); default fixed per-property for reproducibility.
+  // An explicit opts.seed is the base; PBT_SEED offsets it so each property still explores distinct inputs.
+  const envSeed = typeof process !== 'undefined' ? Number(process.env.PBT_SEED) : NaN;
+  const seed = Number.isFinite(envSeed) ? (envSeed ^ (opts.seed ?? 0x5eed1234)) >>> 0 : (opts.seed ?? 0x5eed1234);
   const maxShrinks = opts.maxShrinks ?? 150;
   const rng = createRng(seed);
 
@@ -281,7 +284,7 @@ export function forAll<T>(
 
     const detail = lastErr instanceof Error ? lastErr.message : String(lastErr);
     throw new Error(
-      `Property failed after ${run + 1} runs (seed=${seed}, shrunk ${shrunkSteps}x).\n` +
+      `Property failed after ${run + 1} runs (seed=${seed}${Number.isFinite(envSeed) ? `, PBT_SEED=${envSeed}` : ''}, replay with PBT_SEED=${Number.isFinite(envSeed) ? envSeed : seed ^ (opts.seed ?? 0x5eed1234)}, shrunk ${shrunkSteps}x).\n` +
       `Counterexample: ${JSON.stringify(smallest)}\nReason: ${detail}`,
     );
   }

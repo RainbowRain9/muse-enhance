@@ -147,7 +147,7 @@ export interface BgPreset {
 export interface BgColorSwatch { hex: string; label: string }
 export interface FontPreset { id: string; label: string; family: string; url: string }
 export interface LocalBgRecord { blob: Blob; name: string; size: number }
-export interface ChatSnapshot { scroll: HTMLElement | null; questions: { element: HTMLElement; text: string }[] }
+export interface ChatSnapshot { scroll: HTMLElement | null; questions: { element: HTMLElement; text: string; searchText?: string }[] }
 export interface FeatureContext {
   getConfig: () => MuseConfig;
   isDark: () => boolean;

@@ -23,7 +23,7 @@ export function createPhycatControls(cfg: MuseConfig, commit: () => void) {
     <label>上传 .json 文件<input type="file" accept=".json,application/json"></label>
     <label>或粘贴 JSON<textarea id="mcb-phy-import-text" spellcheck="false" placeholder="支持浅色、深色或双模"></textarea></label>
     <div class="mcb-v2-btn-row">${button('phy-import-apply','新建并应用')}${button('phy-import-update','补入当前配色')}</div>
-    <div class="mcb-v2-io-msg" role="status"></div></div>`);
+    <div class="mcb-v2-io-msg" role="status" aria-live="polite"></div></div>`);
   const q = queryIn(io), sel = q<HTMLSelectElement>('select'), text = q<HTMLTextAreaElement>('textarea');
   const file = q<HTMLInputElement>('[type=file]'), name = q<HTMLInputElement>('[type=text]'), msg = q('[role=status]');
   const say = (s: string) => { msg.textContent = s; };

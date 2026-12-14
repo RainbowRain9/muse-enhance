@@ -7,5 +7,9 @@ export default defineConfig({
     css: true,
     environment: 'happy-dom',
     include: ['tests/**/*.test.ts'],
+    // Generous timeout: gates are operation counts, not wall clock; parallel workers on shared
+    // runners must not false-red a 2s test at the 5s default. Still catches real hangs.
+    testTimeout: 20000,
+    hookTimeout: 20000,
   },
 });

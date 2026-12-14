@@ -4,7 +4,7 @@ import type { LocalBgRecord, MuseConfig } from '../types/config';
 const BG_DB = 'muse-chat-beautify-db', BG_STORE = 'assets', BG_KEY = 'local-bg', HINTS_KEY = 'muse-chat-beautify:hints:v1';
 const KNOWN = new Set<string>(ALL_CONFIG_KEYS);
 
-export interface RuntimeHints { dark?: boolean; ambientRgb?: [number, number, number]; bgLeft?: number; bgWidth?: number }
+export interface RuntimeHints { dark?: boolean; ambientRgb?: [number, number, number]; ambientLo?: [number, number, number]; ambientHi?: [number, number, number]; bgLeft?: number; bgWidth?: number }
 
 export const readJson = (key: string): unknown => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
 export const writeJson = (key: string, value: unknown): boolean => { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; } };
@@ -67,9 +67,10 @@ export function watchConfigSync(apply: (cfg: MuseConfig) => void, signal?: Abort
 }
 
 export function loadRuntimeHints(): RuntimeHints {
-  const { dark, ambientRgb, bgLeft, bgWidth } = (readJson(HINTS_KEY) ?? {}) as RuntimeHints, out: RuntimeHints = {};
+  const { dark, ambientRgb, ambientLo, ambientHi, bgLeft, bgWidth } = (readJson(HINTS_KEY) ?? {}) as RuntimeHints, out: RuntimeHints = {};
   if (typeof dark === 'boolean') out.dark = dark;
-  if (Array.isArray(ambientRgb) && ambientRgb.length === 3 && ambientRgb.every(Number.isFinite)) out.ambientRgb = ambientRgb;
+  for (const [k, v] of [['ambientRgb', ambientRgb], ['ambientLo', ambientLo], ['ambientHi', ambientHi]] as const)
+    if (Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)) out[k] = v;
   if (bgLeft != null && Number.isFinite(bgLeft) && bgLeft >= 0) out.bgLeft = Math.round(bgLeft);
   if (bgWidth != null && Number.isFinite(bgWidth) && bgWidth >= 200) out.bgWidth = Math.round(bgWidth);
   return out;

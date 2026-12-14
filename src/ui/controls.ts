@@ -118,9 +118,9 @@ export function colorFields(cfg: MuseConfig, syncers: (() => void)[]) {
   const swatches = (id: string, attr: string, list: readonly { hex: string; label: string }[], key: 'bgColor' | 'msgAiColor' | 'msgUserColor', save: (key?: string) => void) => {
     const row = el(`<div class="mcb-swatches" id="${id}"></div>`);
     for (const { hex, label } of list) {
-      const item = el(`<button class="mcb-swatch" type="button" data-${attr}="${hex}" title="${label}" style="background:${hex}"></button>`);
+      const item = el(`<button class="mcb-swatch" type="button" data-${attr}="${hex}" title="${label}" aria-label="${label} ${hex}" aria-pressed="false" style="background:${hex}"></button>`);
       item.onclick = () => { cfg[key] = hex; save(); };
-      if (key === 'bgColor') syncers.push(() => item.classList.toggle('mcb-swatch-on', cfg[key] === hex));
+      syncers.push(() => { const on = cfg[key].toLowerCase() === hex.toLowerCase(); item.classList.toggle('mcb-swatch-on', on); item.setAttribute('aria-pressed', String(on)); });
       row.append(item);
     }
     return row;

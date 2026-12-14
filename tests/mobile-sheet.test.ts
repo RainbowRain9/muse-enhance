@@ -231,8 +231,8 @@ describe('phone tab strip and touch controls', () => {
     mount();
     const coarse = cssBlock(injectedCss(), COARSE);
     expect(coarse).not.toBe('');
-    expect(coarse).toMatch(/#mcb-settings button\s*\{[^}]*min-height:\s*36px/);
-    expect(coarse).toMatch(/#mcb-settings :is\(\.mcb-v2-close-btn,\.mcb-theme-del\)\s*\{[^}]*min-width:\s*36px/);
+    expect(coarse).toMatch(/#mcb-settings button\s*\{[^}]*min-height:\s*44px/);
+    expect(coarse).toMatch(/#mcb-settings :is\(\.mcb-v2-close-btn,\.mcb-theme-del\)\s*\{[^}]*min-width:\s*44px/);
     expect(coarse).toMatch(/input\[type=["']?range["']?\]::-webkit-slider-thumb\s*\{[^}]*width:\s*22px[^}]*height:\s*22px/);
     expect(coarse).toMatch(/input\[type=["']?range["']?\]::-moz-range-thumb\s*\{[^}]*width:\s*22px[^}]*height:\s*22px/);
     expect(coarse).toMatch(/#mcb-settings :is\(input\[type=["']?text["']?\],select,textarea\)\s*\{[^}]*font-size:\s*16px/);

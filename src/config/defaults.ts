@@ -159,6 +159,11 @@ export function sanitizeConfigNumber(key: keyof MuseConfig, n: number): number {
   return clamp(Math.round(n * scale) / scale, min, max);
 }
 
+// Silent drops/truncations leave a deduped diagnostic record (surfaced via copy-diagnostics).
+const configDiags: string[] = [];
+export const configDiagnostics = (): string[] => [...configDiags];
+const diag = (msg: string) => { if (!configDiags.includes(msg)) { configDiags.push(msg); if (configDiags.length > 20) configDiags.shift(); } };
+
 /** Validates and normalizes an arbitrary record against a chosen subset of MuseConfig keys. */
 export function sanitizeConfigPatch<K extends keyof MuseConfig>(
   raw: unknown,
@@ -175,8 +180,8 @@ export function sanitizeConfigPatch<K extends keyof MuseConfig>(
     if (typeof value === 'boolean') patch[key] = value;
     else if (typeof value === 'number' && Number.isFinite(value)) patch[key] = sanitizeConfigNumber(key, value);
     else if (typeof value === 'string') {
-      if (key === 'customCss') { patch[key] = value.slice(0, MAX_CUSTOM_CSS); continue; }
-      if (value.length > 2048 || ((key === 'activeThemeId' || key === 'themeOriginId') && value.length > 64)) continue;
+      if (key === 'customCss') { if (value.length > MAX_CUSTOM_CSS) diag(`customCss 超过 ${MAX_CUSTOM_CSS} 字符，已截断（原 ${value.length} 字符）`); patch[key] = value.slice(0, MAX_CUSTOM_CSS); continue; }
+      if (value.length > 2048 || ((key === 'activeThemeId' || key === 'themeOriginId') && value.length > 64)) { diag(`${key} 字符串超长（${value.length} 字符），已丢弃该字段`); continue; }
       if (key === 'phycatCustomId' && value && !THEME_ID_RE.test(value)) continue;
       if (key === 'entryMode' && !VALID_ENTRY_MODES.has(value)) continue;
       if (ENUM_CONFIG_SETS[key]?.has(value) === false) continue;

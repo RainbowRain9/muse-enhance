@@ -49,6 +49,7 @@ export function revertCallouts(root: ParentNode = document): void {
     for (const a of ['data-mcb-callout', 'data-mcb-collapsed']) bq.removeAttribute(a);
     for (const v of ['--co-wm', ...coFields.map(k => '--co-' + k)]) bq.style.removeProperty(v);
     bq.querySelector(':scope > .mcb-callout-title')?.remove();
+    if (bq.dataset.mcbCalloutId) { bq.removeAttribute('id'); delete bq.dataset.mcbCalloutId; }
     for (const el of bq.querySelectorAll<HTMLElement>('[data-mcb-callout-src="1"]')) {
       if (el.tagName === 'SPAN' && el.dataset.mcbCalloutWrap === '1') el.replaceWith(...el.childNodes);
       else el.removeAttribute('data-mcb-callout-src');
@@ -97,18 +98,27 @@ function enhanceCalloutBlock(bq: HTMLElement): void {
   else { runNodes.forEach(hideNode); if (br) hideNode(br); }
 
   const bar = document.createElement('div');
-  bar.dataset.mcbGen = '1'; bar.className = 'mcb-callout-title'; bar.setAttribute('role', 'button'); bar.tabIndex = 0; bar.title = '点击折叠 / 展开';
+  bar.dataset.mcbGen = '1'; bar.className = 'mcb-callout-title';
   bar.innerHTML = `<span class="mcb-callout-icon" aria-hidden="true">${meta.icon}</span><span class="mcb-callout-title-text"></span><span class="mcb-callout-fold" aria-hidden="true">▾</span>`;
   bar.children[1].textContent = title;
-  const toggle = () => { const col = bq.dataset.mcbCollapsed === '1'; bq.dataset.mcbCollapsed = col ? '0' : '1'; bar.setAttribute('aria-expanded', String(col)); };
-  bar.addEventListener('click', (e) => { if (!(e.target as Element)?.closest('a, button')) toggle(); });
-  bar.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+  // Only an explicit +/- fold marker is focusable/operable; plain titles never enter the tab order.
+  const fold = bar.children[2] as HTMLElement;
+  const toggle = () => { const col = bq.dataset.mcbCollapsed === '1'; bq.dataset.mcbCollapsed = col ? '0' : '1'; fold.setAttribute('aria-expanded', String(col)); };
+  if (foldFlag) {
+    if (!bq.id) { bq.id = `mcb-callout-${Math.random().toString(36).slice(2, 9)}`; bq.dataset.mcbCalloutId = '1'; }
+    fold.removeAttribute('aria-hidden'); fold.setAttribute('role', 'button'); fold.tabIndex = 0;
+    fold.setAttribute('aria-label', foldFlag === '-' ? '展开提示框' : '折叠提示框'); fold.setAttribute('aria-controls', bq.id);
+    fold.title = '点击折叠 / 展开';
+    fold.addEventListener('click', (e) => { e.stopPropagation(); toggle(); });
+    fold.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+    bar.addEventListener('click', (e) => { if (!(e.target as Element)?.closest('a, button, .mcb-callout-fold')) toggle(); });
+  }
 
   bq.classList.add('mcb-callout');
   bq.dataset.mcbCallout = canonical;
   bq.dataset.mcbCollapsed = foldFlag === '-' ? '1' : '0';
   setVars(bq, { wm: JSON.stringify(meta.wm), ...Object.fromEntries(coFields.map(k => [k, `var(--phycat-callout-${canonical}-${k})`])) }, '--co-');
-  bar.setAttribute('aria-expanded', String(foldFlag !== '-'));
+  if (foldFlag) fold.setAttribute('aria-expanded', String(foldFlag !== '-'));
   bq.prepend(bar);
 }
 

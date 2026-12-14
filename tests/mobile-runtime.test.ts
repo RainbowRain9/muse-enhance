@@ -336,7 +336,7 @@ describe('code block mobile styles', () => {
   it('uses a 3.5ch gutter, contained x overscroll and larger coarse-pointer controls', () => {
     expect(codeCss).toContain('--mcb-code-gutter: 3.5ch');
     expect(codeCss).toContain('overscroll-behavior-x: contain');
-    expect(codeCss).toMatch(/@media \(hover: none\), \(pointer: coarse\)[\s\S]*\.mcb-code-bar button \{ min-width: 40px; height: 40px/);
-    expect(codeCss).toMatch(/\[data-mcb-code-toolbar\] > :is\(button,\[role="button"\],a\[download\]\) \{ min-width: 40px; min-height: 40px/);
+    expect(codeCss).toMatch(/@media \(hover: none\), \(pointer: coarse\)[\s\S]*\.mcb-code-bar button \{ min-width: 44px; height: 44px/);
+    expect(codeCss).toMatch(/\[data-mcb-code-toolbar\] > :is\(button,\[role="button"\],a\[download\]\) \{ min-width: 44px; min-height: 44px/);
   });
 });

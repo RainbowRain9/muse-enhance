@@ -120,4 +120,5 @@ export class EntryTriggerController {
   }
 
   getActiveTarget = (): EntryMode => this.activeTarget;
+  dispose(): void { this.topbarBtn.remove(); this.fallbackBtn.remove(); this.scan = null; }
 }

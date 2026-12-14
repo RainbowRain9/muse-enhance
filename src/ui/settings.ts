@@ -45,14 +45,14 @@ export interface SettingsHandle {
   open: (tab?: string) => void;
   close: () => void; toggle: (tab?: string) => void; switchTab: (tab: string) => void;
   setPeek: (peek: boolean) => void; sync: () => void; refreshHost: () => void;
-  getActiveTab: () => SettingsTabId; getTriggerTarget: () => string; isEmbeddedInNative: () => boolean;
+  getActiveTab: () => SettingsTabId; getTriggerTarget: () => string; isEmbeddedInNative: () => boolean; dispose: () => void;
 }
 
 export function mountSettings(
   version = APP_VERSION, cfg: MuseConfig = loadConfig(),
   onAppearance?: () => void, applyAppearance?: () => void, runtime?: RuntimeHandle,
 ): SettingsHandle | null {
-  const doc = document.documentElement, isDark = () => doc.classList.contains('mcb-dark');
+  const doc = document.documentElement, isDark = () => resolveEffectiveTone(cfg.themeMode, doc.classList.contains('mcb-dark')) === 'dark'; // effective tone (themeMode贯穿)
   let root = document.getElementById('mcb-root');
   if (!root) { if (!document.body) return null; root = document.body.appendChild(el('<div id="mcb-root"></div>')); }
   if (root.classList.contains('mcb-v2')) return null;
@@ -74,10 +74,10 @@ export function mountSettings(
       </div>
     </div>
     <div class="mcb-v2-top-tabs-wrap">
-      <div class="mcb-v2-top-tabs" role="tablist" aria-label="美化设置分栏">${TABS.map(([id, l, , d], i) => `<button class="mcb-v2-tab-btn${i ? '' : ' is-active'}" type="button" role="tab" data-v2-tab="${id}" aria-selected="${!i}" title="${l}">${ico(d)}<span>${l}</span></button>`).join('')}</div>
+      <div class="mcb-v2-top-tabs" role="tablist" aria-label="美化设置分栏">${TABS.map(([id, l, , d], i) => `<button class="mcb-v2-tab-btn${i ? '' : ' is-active'}" type="button" role="tab" id="mcb-v2-tab-${id}" data-v2-tab="${id}" aria-selected="${!i}" aria-controls="mcb-v2-panel-${id}" tabindex="${i ? -1 : 0}" title="${l}">${ico(d)}<span>${l}</span></button>`).join('')}</div>
       <div class="mcb-v2-tab-sub" id="mcb-v2-subtitle">${TABS[0][2]}</div>
     </div>
-    <div class="mcb-v2-content" id="mcb-v2-content">${TABS.map(([id], i) => `<div class="mcb-v2-panel" data-v2-panel="${id}"${i ? ' hidden' : ''}></div>`).join('')}</div>`;
+    <div class="mcb-v2-content" id="mcb-v2-content">${TABS.map(([id], i) => `<div class="mcb-v2-panel" role="tabpanel" id="mcb-v2-panel-${id}" aria-labelledby="mcb-v2-tab-${id}" tabindex="0" data-v2-panel="${id}"${i ? ' hidden' : ''}></div>`).join('')}</div>`;
 
   const q = queryIn(settingsEl);
   const focus = (el?: HTMLElement | null) => el?.focus({ preventScroll: true });
@@ -98,13 +98,13 @@ export function mountSettings(
     (applyAppearance ?? onAppearance)?.(); syncAll();
   };
   const saveMsg = q('#mcb-v2-save-msg');
-  onSaveError(label => { const text = label ? `⚠ ${label}保存失败（存储空间不足或隐私模式），改动可能未保存` : ''; if (saveMsg.textContent !== text) saveMsg.textContent = text; });
+  const abort = new AbortController(), { signal } = abort;
+  const offSaveError = onSaveError(label => { const text = label ? `⚠ ${label}保存失败（存储空间不足或隐私模式），改动可能未保存` : ''; if (saveMsg.textContent !== text) saveMsg.textContent = text; });
   const markCustom = (key?: string) => { cfg.msgPreset = 'custom'; commit(key); };
   const { check: mkChk, range: mkRng, seg: mkSeg, reset: mkReset, choices, syncers, sync } = fields(cfg, commit);
   const clearImage = runtime?.clearLocalBg ?? deleteLocalBgRecord;
   const scope = (id: string, key: 'fontScope' | 'bgScope', attr: string) =>
     mkSeg(id, key, attr, [['chat', '仅聊天区'], ['global', '全局页面']], '作用范围');
-
   // Tab 1: Appearance
   const themes = createThemeBundleControls(cfg, commit, isDark);
   const shareRow = el(`<div class="mcb-v2-share-row">${button('v2-share-btn', '复制分享码')}${status('share')}</div>`);
@@ -137,7 +137,6 @@ export function mountSettings(
     group(null, [mkReset('mcb-bg-reset', '重置背景设置', THEME_GROUPS.bg, clearImage)]),
     note('壁纸仅存本机，可贴边预览。'),
   );
-
   // Tab 2: Bubbles
   const bubbleBanner = el('<div class="mcb-v2-theme-banner" id="mcb-v2-bubble-theme-banner" hidden><span id="mcb-v2-bubble-theme-text"></span><button type="button" class="mcb-v2-theme-banner-btn" id="mcb-v2-bubble-theme-reset" hidden>还原默认质感</button></div>');
   const buildMsgSec = (p: 'ai' | 'user') => {
@@ -180,7 +179,6 @@ export function mountSettings(
     group('毛玻璃质感', [matBox]),
     group(null, [mkReset('mcb-msg-reset', '重置消息框设置', THEME_GROUPS.msg)]),
   );
-
   // Tab 3: Typography
   const fonts = (mono: boolean) => {
     const id = mono ? 'mono' : 'font', preset = mono ? 'monoPreset' : 'fontPreset', key = mono ? 'customMono' : 'customFont';
@@ -212,13 +210,11 @@ export function mountSettings(
     fontGrp, note('在线字体由 jsDelivr 加载，关闭「自动加载在线 WebFont」后只用本机已安装的字体；HarmonyOS Sans 版权归华为，MiSans 版权归小米。'),
     group('基础视觉增强', [mkChk('mcb-polish-toggle', 'polish', '阅读排版与视觉增强')]),
   );
-
   // Tab 4: Markdown. The preview card carries data-mcb-md-phy so the live Phycat rules paint it.
   panelOf('markdown').append(
     group(null, [el(`<div class="mcb-preview" data-mcb-md-phy="preview"><h1>一级标题</h1><h2>二级标题</h2><div><strong>强调色加粗</strong>、<mark>荧光高亮</mark> ${Object.entries(HL_EMOJI).map(([c, e]) => `<mark data-mcb-hl="${c}">${e}</mark>`).join('')} 与 <em>波浪斜体</em></div><div class="mcb-phy-pv-co">💡 Tip 提示框：&gt; [!type]，+/- 折叠</div></div>`)], 'mcb-v2-card-preview'),
     phy.controls, group('代码块', [codeBlock.controls]), group('文件预览 Markdown', [mdPreview.controls]),
   );
-
   // Tab 5 & 6: Layout & General
   const timeline = createTimelineControls(cfg, applyPlugin);
   const widthChips = el(`<div class="mcb-chips" id="mcb-width-chips">${WIDTH_PRESETS.map((w) => `<button class="mcb-chip" type="button" data-w="${w}">${w}</button>`).join('')}</div>`);
@@ -244,7 +240,6 @@ export function mountSettings(
     countCss();
     cssSafeNote.hidden = !doc.hasAttribute('data-mcb-safe-mode');
   });
-
   panelOf('general').append(
     group('入口与打开方式', [
       mkSeg('mcb-v2-entry-seg', 'entryMode', 'entry', [['native', '仅原生设置'], ['topbar', '右上胶囊'], ['floating', '左下悬浮']], '额外快捷入口', () => { saveConfig(cfg); syncAll(); triggerCtrl.update(); }),
@@ -269,7 +264,6 @@ export function mountSettings(
     ]),
     group('维护与诊断', [el(`<div class="mcb-v2-btn-row">${button('diag', '复制诊断信息')}${button('reset', '全部恢复默认')}</div>`)]),
   );
-
   choices(settingsEl, 'w', 'width', 'mcb-chip-on', v => { cfg.width = Number(v); });
   choices(settingsEl, 'bg-preset', 'bgPreset', 'mcb-tile-on', v => { cfg.bgMode = 'preset'; cfg.bgPreset = v; });
   choices(settingsEl, 'msg-preset', 'msgPreset', 'mcb-msg-on', v => applyMaterialOverlay(cfg, v as MaterialId));
@@ -284,7 +278,6 @@ export function mountSettings(
     syncAll();
   };
   q('#mcb-bg-clear-local').onclick = async () => { await clearImage(); syncAll(); };
-
   const fontUrl = q<HTMLTextAreaElement>('#mcb-font-url');
   fontUrl.oninput = debounce(() => { cfg.customFontUrl = fontUrl.value; commit(); }, 300);
   q('#mcb-v2-bubble-theme-reset').onclick = () => { const b = cfg.activeThemeId ? getThemeBundleOrCustom(cfg.activeThemeId) : undefined; if (b) { applyThemeEntry(cfg, b, resolveEffectiveTone(cfg.themeMode, isDark()), false); commit(); } };
@@ -324,8 +317,7 @@ export function mountSettings(
   const ioMsgEl = q('#mcb-v2-io-msg'), importBoxEl = q('#mcb-v2-import-box'), importTextEl = q<HTMLTextAreaElement>('#mcb-v2-import-text');
   let lastFocus: HTMLElement | null = null;
   const updateSheet = () => {
-    const standalone = !embedded && shown, peek = !embedded && root!.classList.contains('mcb-v2-peek');
-    const modal = standalone && !peek;
+    const standalone = !embedded && shown, peek = !embedded && root!.classList.contains('mcb-v2-peek'), modal = standalone && !peek;
     doc.classList.toggle('mcb-sheet-lock', modal);
     for (const [attr, value] of [['role', standalone && 'dialog'], ['aria-label', standalone && '美化设置'], ['aria-modal', modal && 'true']] as const)
       if (value) settingsEl.setAttribute(attr, value); else settingsEl.removeAttribute(attr);
@@ -334,14 +326,13 @@ export function mountSettings(
   };
   const setPeek = (peek: boolean) => { root!.classList.toggle('mcb-v2-peek', peek); updateSheet(); };
   const dock = (host: HTMLElement) => {
-    embedded = host !== root; settingsEl.classList.toggle('mcb-v2-embedded', embedded);
-    root!.classList.remove('mcb-v2-scrubbing');
+    embedded = host !== root; settingsEl.classList.toggle('mcb-v2-embedded', embedded); root!.classList.remove('mcb-v2-scrubbing');
     if (settingsEl.parentElement !== host) host.appendChild(settingsEl);
   };
   const switchTab = (raw: string) => {
     activeTab = mapLegacyTab(raw);
     subtitleEl.textContent = (TABS.find((t) => t[0] === activeTab) || TABS[0])[2];
-    for (const b of tabs) selectButton(b, b.dataset.v2Tab === activeTab, 'is-active', 'aria-selected');
+    for (const b of tabs) { selectButton(b, b.dataset.v2Tab === activeTab, 'is-active', 'aria-selected'); b.tabIndex = b.dataset.v2Tab === activeTab ? 0 : -1; }
     for (const p of panels) p.hidden = p.dataset.v2Panel !== activeTab;
     contentEl.scrollTop = 0;
     syncAll();
@@ -350,7 +341,7 @@ export function mountSettings(
   const triggerCtrl = new EntryTriggerController({ root, getMode: () => cfg.entryMode, onToggle: () => embedded ? open() : toggle() });
   const nativeHost = new NativeSettingsHost({
     onSelectBeautify: embed => { dock(embed); backdrop.hidden = true; settingsEl.hidden = false; shown = true; settingsEl.dataset.state = 'open'; syncAll(); updateSheet(); triggerCtrl.setOpenState(true); },
-    onDeselectBeautify: () => { if (embedded) { dock(root!); lastFocus = null; close(); settingsEl.hidden = backdrop.hidden = true; } },
+    onDeselectBeautify: () => { if (embedded) { const had = settingsEl.contains(document.activeElement); dock(root!); lastFocus = null; close(); settingsEl.hidden = backdrop.hidden = true; if (had) focus(document.querySelector<HTMLElement>('#mcb-native-nav-btn')); } },
     onOpenStandalone: () => openStandalone(),
   });
   const closeBtn = q('#mcb-v2-close');
@@ -366,7 +357,8 @@ export function mountSettings(
     if (embedded) { nativeHost.closeNativeDialog(); return; }
     shown = false; updateSheet(); root!.classList.remove('mcb-v2-scrubbing');
     triggerCtrl.setOpenState(false);
-    if (lastFocus?.isConnected && !lastFocus.hidden) focus(lastFocus);
+    const back = lastFocus?.isConnected && !lastFocus.hidden ? lastFocus : root!.querySelector<HTMLElement>('.mcb-trigger:not([hidden])');
+    if (back) focus(back);
     lastFocus = null;
     // Muse 原生 Sheet / Dialog 的退场：面板滑出、遮罩淡出后才真正隐藏；没有动画在跑时立即隐藏。
     settingsEl.dataset.state = backdrop.dataset.state = 'closed';
@@ -375,13 +367,18 @@ export function mountSettings(
   const toggle = (tab?: string) => { if (!shown) open(tab); else if (!tab || mapLegacyTab(tab) === activeTab) close(); else if (embedded) switchTab(tab); else open(tab); };
 
   for (const b of tabs) b.onclick = () => switchTab(b.dataset.v2Tab!);
+  q('.mcb-v2-top-tabs').addEventListener('keydown', (e) => {
+    const i = [...tabs].indexOf(document.activeElement as HTMLButtonElement); if (i < 0) return;
+    const j = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : e.key === 'ArrowRight' ? (i + 1) % tabs.length : e.key === 'ArrowLeft' ? (i - 1 + tabs.length) % tabs.length : -1;
+    if (j >= 0) { e.preventDefault(); switchTab(tabs[j].dataset.v2Tab!); focus(tabs[j]); }
+  });
   peekBtn.onclick = () => {
     if (embedded) { const top = contentEl.scrollTop; nativeHost.closeNativeDialog(); openStandalone(undefined, true); contentEl.scrollTop = top; focus(peekBtn); }
     else setPeek(!root!.classList.contains('mcb-v2-peek'));
   };
   closeBtn.onclick = backdrop.onclick = close;
   settingsEl.onpointerdown = (e) => { if (!embedded && e.target instanceof HTMLInputElement && e.target.type === 'range') root!.classList.add('mcb-v2-scrubbing'); };
-  for (const ev of ['pointerup', 'pointercancel']) window.addEventListener(ev, () => root!.classList.remove('mcb-v2-scrubbing'), { passive: true });
+  for (const ev of ['pointerup', 'pointercancel']) window.addEventListener(ev, () => root!.classList.remove('mcb-v2-scrubbing'), { passive: true, signal });
 
   const setMsg = (el: HTMLElement, msg: string, st: 'ok' | 'err' | '' = '') => { el.textContent = msg; el.classList.toggle('is-ok', st === 'ok'); el.classList.toggle('is-err', st === 'err'); };
   const showIo = (msg: string, st: 'ok' | 'err' | '' = '') => setMsg(ioMsgEl, msg, st);
@@ -435,7 +432,7 @@ export function mountSettings(
     const btn = e.currentTarget as HTMLButtonElement, txt = JSON.stringify(runtime?.getDiagnostics() ?? { version }, null, 2);
     showIo('诊断信息已脱敏：不含完整配置、链接参数与自定义 CSS 原文', 'ok');
     console.log('[Muse 美化] 诊断信息\n', txt);
-    try { await navigator.clipboard.writeText(txt); btn.textContent = '已复制 ✓'; } catch { btn.textContent = '见控制台'; }
+    try { await navigator.clipboard.writeText(txt); btn.textContent = '已复制 ✓'; showIo('诊断信息已复制', 'ok'); } catch { btn.textContent = '见控制台'; showIo('复制失败，诊断信息已输出到控制台', 'err'); }
     setTimeout(() => { btn.textContent = '复制诊断信息'; }, 1600);
   };
   q('#mcb-reset').onclick = async () => {
@@ -443,7 +440,7 @@ export function mountSettings(
     cssBound = null; Object.assign(cfg, DEFAULTS); refreshConfig();
   };
 
-  document.addEventListener('focusin', e => { if (settingsEl.isConnected && settingsEl.hasAttribute('aria-modal') && !settingsEl.contains(e.target as Node)) focus(closeBtn); }, true);
+  document.addEventListener('focusin', e => { if (settingsEl.isConnected && settingsEl.hasAttribute('aria-modal') && !settingsEl.contains(e.target as Node)) focus(closeBtn); }, { capture: true, signal });
   document.addEventListener('keydown', (e) => {
     if (!settingsEl.isConnected) return;
     if (e.key === 'Tab' && settingsEl.hasAttribute('aria-modal')) return trapTab(e, settingsEl);
@@ -458,14 +455,14 @@ export function mountSettings(
     else if (e.code === 'KeyT') { e.preventDefault(); cfg.timeline = !cfg.timeline; applyPlugin(); syncAll(); }
     else if (e.code === 'KeyB' || e.code === 'KeyM') { stop(); toggle(e.code === 'KeyB' ? 'appearance' : 'bubbles'); }
     else if (e.code === 'KeyF' || e.code === 'KeyP') { stop(); toggle(e.code === 'KeyF' ? 'typography' : 'markdown'); }
-  }, true);
+  }, { capture: true, signal });
 
   let syncRaf = 0;
   const syncHost = () => { syncRaf = 0; nativeHost.sync(); triggerCtrl.update(); };
   const schedHost = () => { syncRaf ||= requestAnimationFrame(syncHost); };
   const onViewportChange = () => { triggerCtrl.invalidate(); schedHost(); };
   const ignore = `${OWN},[data-mcb-gen],[role="log"],${ROW}`;
-  new MutationObserver(ms => {
+  const hostObs = new MutationObserver(ms => {
     for (const m of ms) {
       const t = m.target;
       if (!(t instanceof Element) || t.closest(ignore)) continue;
@@ -480,15 +477,22 @@ export function mountSettings(
         schedHost();
       }
     }
-  }).observe(doc, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'aria-hidden', 'data-state', 'open', 'style'] });
-  window.addEventListener('resize', onViewportChange, { passive: true });
-  document.addEventListener('fullscreenchange', onViewportChange);
-  watchConfigSync(next => { Object.assign(cfg, next); (applyAppearance ?? onAppearance)?.(); syncAll(); triggerCtrl.update(); });
+  });
+  hostObs.observe(doc, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'aria-hidden', 'data-state', 'open', 'style'] });
+  window.addEventListener('resize', onViewportChange, { passive: true, signal });
+  document.addEventListener('fullscreenchange', onViewportChange, { signal });
+  watchConfigSync(next => { Object.assign(cfg, next); (applyAppearance ?? onAppearance)?.(); syncAll(); triggerCtrl.update(); }, signal);
   syncHost(); syncAll();
   return {
     open, close, toggle, switchTab, setPeek, sync: syncAll,
     refreshHost: () => { syncHost(); syncAll(); },
     getActiveTab: () => activeTab, getTriggerTarget: () => triggerCtrl.getActiveTarget(),
     isEmbeddedInNative: () => embedded && nativeHost.isBeautifyActive(),
+    dispose: () => { // zero residue: global listeners, host observer, triggers, nodes, classes, sheet
+      abort.abort(); offSaveError(); hostObs.disconnect(); cancelAnimationFrame(syncFrame); cancelAnimationFrame(syncRaf);
+      nativeHost.cleanup(); triggerCtrl.dispose(); backdrop.remove(); settingsEl.remove();
+      root!.classList.remove('mcb-v2', 'mcb-dark', 'mcb-v2-peek', 'mcb-v2-scrubbing'); doc.classList.remove('mcb-sheet-lock');
+      document.getElementById('mcb-v2-style')?.remove();
+    },
   };
 }

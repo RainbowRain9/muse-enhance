@@ -4,7 +4,7 @@ update time: 2026-12-14 16:20:27
 ---
 # Muse Chat 美化脚本：竞品调研与开发路线规划
 
-> 适用基准：v0.16.0（已完成宽屏、Timeline、自定义字体、自定义背景与毛玻璃、Phycat Markdown 渲染与消息气泡材质引擎、内置双模主题包、代码块美化与独立代码主题、分享码与自定义 CSS 注入）
+> 适用基准：v0.19.3（已完成宽屏、Timeline、自定义字体、自定义背景与毛玻璃、Phycat Markdown 渲染与消息气泡材质引擎、内置双模主题包、代码块美化与独立代码主题、分享码与自定义 CSS 注入、自定义主题双槽位、Phycat 16 套与 JSON 导入、设置 6 栏、手机拖动抓手与 jsDelivr 字体）；v0.20 硬化四批为 [未发布] 本地改动，见 docs/todo.md
 
 ## 一、同类产品美化方案深度调研
 
@@ -14,7 +14,7 @@ update time: 2026-12-14 16:20:27
 
 |维度|标杆产品的典型做法|Muse Chat 现状与差距|
 |---|---|---|
-|**设计 Token 主题包**|Catppuccin / Tokyo Night / Nord / Gruvbox / Everforest / Claude 暖纸 / Apple Liquid Glass 一键整套切换（通过 CSS Custom Properties 联动背景、文字、边框、高亮、滚动条、代码主题）|已实装 9 套内置浅/深双模主题包与短分享码；**自定义保存主题仍为单模快照（亮色保存后切暗色不适配原生），需升级为双槽位热切**|
+|**设计 Token 主题包**|Catppuccin / Tokyo Night / Nord / Gruvbox / Everforest / Claude 暖纸 / Apple Liquid Glass 一键整套切换（通过 CSS Custom Properties 联动背景、文字、边框、高亮、滚动条、代码主题）|已实装 9 套内置浅/深双模主题包与短分享码；自定义主题已升级为浅/深双槽位热切（v0.19.0）|
 |**毛玻璃与层级对比**|DeepSeek Enhance / Cherry Studio：分层模糊（背景层 `blur` + 面板 `backdrop-filter: blur(12-20px) saturate(1.4)` + 内高光 `inset 0 1px 0 rgba(255,255,255,.2)`）+ 自动亮度反演确保字迹清晰|已引入双通道毛玻璃与对比度保护；可进一步扩展到 **顶部导航栏 / 左侧会话栏 / 浮动输入框** 的统一材质协调|
 |**聚焦与无干扰模式**|ChatGPT Widescreen / DeepSeek Width：一键收起侧边栏 + 隐藏底部免责声明/多余徽章 + 顶部极简透明化（Zen Mode / 沉浸阅读模式）|原生收起面板配合宽屏已满足当前需求，暂缓另做沉浸模式|
 |**自定义 CSS 注入槽**|Cherry Studio（`cherrycss.com` 爆火核心原因）：内置自定义 CSS 编辑器 + 社区片段一键粘贴|已实装（v0.16.0，支持实时生效与安全模式紧急停用）|
@@ -23,7 +23,7 @@ update time: 2026-12-14 16:20:27
 
 |维度|标杆产品的典型做法|Muse Chat 现状与差距|
 |---|---|---|
-|**Phycat Markdown 与调色生态**|`obsidian-theme-phycat`（v0.3.10）：12 套预设 + 离线配色生成器（导出 194/388 项 Style Settings JSON）、H1–H6 标题体系（H2 胶囊/双子塔）、六色渐变高亮、各类型 Callout 独立全色、代码块语法色联动|当前仅支持 4 个主色变量与 8 套内置配色、H1–H4、单色高亮与基础 Callout；**亟需补齐配色生成器 JSON 导入、多套自定义 Phycat 配色库与完整渲染特性**|
+|**Phycat Markdown 与调色生态**|`obsidian-theme-phycat`（v0.3.10）：12 套预设 + 离线配色生成器（导出 194/388 项 Style Settings JSON）、H1–H6 标题体系（H2 胶囊/双子塔）、六色渐变高亮、各类型 Callout 独立全色、代码块语法色联动|已支持 16 套内置配色、配色生成器 JSON 导入/导出、多套自定义配色库、H1–H6、六色高亮与 15 类 Callout（v0.19.1）|
 |**代码块高颜值重塑**|Cherry Studio / LobeChat / Obsidian：macOS 三色圆点顶栏 + 语言徽章 + **显示行号** + **长代码块自动/手动折叠** + 自动换行开关（Word Wrap）+ 独立代码高亮主题（One Dark / Tokyo Night / GitHub Light）|已实装（v0.13.3 / v0.16.0）；后续补齐 `auto` 模式下与 Phycat 调色盘 `code-*` 变量的自动联动|
 |**深度思考过程（Thinking / Reasoning）**|DeepSeek Enhance / Cherry Studio / LobeChat：**思考完成后自动折叠**为单行摘要条（显示耗时/字数），阅读长推理模型回复时不再被大段独白淹没|尚未针对思考/工具调用区块做自动折叠与美化卡片|
 |**LaTeX 数学公式交互**|Gemini Voyager / DeepSeek Enhance：**单击公式直接复制 LaTeX 源码**、悬停放大、长公式横向优雅滚动不撑破气泡|仅排除高亮干扰，缺少交互增强|
@@ -204,7 +204,9 @@ update time: 2026-12-14 16:20:27
     
 4. **验收测试**：补充 6 栏切换、`Alt+F` / `Alt+P` 路由、Phycat JSON 导入与强调色对比度属性测试（`tests/tokens.test.ts`、`tests/settings.test.ts`、`tests/settings-runtime.test.ts`），`pnpm verify` 与 `pnpm check:budget` 全绿。
 
-### Phase 3（v0.18.0+，暂缓待排）：阅读微增强 + 效率工具工作台
+### Phase 3（v0.20 硬化优先，效率工具暂缓待排）：先硬化、后新功能
+
+> v0.20 不做新功能：四批硬化（安全与数据 / 门禁 / 性能 / 体验与文档，见 [todo.md](./todo.md)）完成后，再按下方清单排效率工具。阶段五为 Chrome 扩展版（MV3，下下阶段，先设计后实现，条目 EXT0–EXT8 见 todo.md），不在 v0.20 内实现。
 
 1. **阅读微增强与存储升级**：LaTeX 公式单击复制源码、表格一键复制 Markdown/CSV、GM 存储迁移（`GM_getValue`/`GM_setValue`）、自定义用户/AI 头像与昵称。
     
@@ -229,6 +231,8 @@ update time: 2026-12-14 16:20:27
 |**P0**|**Stage 1：自定义主题亮暗双模（双槽位 + 自动热切 + 原生回退）**|外观主题|极高|中|已完成（v0.19.0）|
 |**P0**|**Stage 2：Phycat 配色生成器 JSON 导入 + 多套配色库 + Markdown 完整渲染**|Markdown|极高|中高|已完成（v0.19.0–0.19.1）|
 |**P0**|**Stage 3：设置面板 6 栏重构 + 原生表面融合 + 动态主题强调色联动**|全局设置|极高|中|已完成（v0.19.2）|
-|**P1**|LaTeX 单击复制 + 表格复制 + GM 存储迁移 + 自定义头像昵称|Markdown / 气泡材质|高|低中|暂缓（v0.18.0+）|
+|**P0**|v0.20 硬化四批（安全/门禁/性能/体验文档）|全局|高|中|[未发布] 本地完成，待发版确认|
+|**P1**|Chrome 扩展版（阶段五，设计先行）|全局|高|高|下下阶段，EXT0 设计稿待拍板|
+|**P1**|LaTeX 单击复制 + 表格复制 + GM 存储迁移 + 自定义头像昵称|Markdown / 气泡材质|高|低中|暂缓（硬化后待排）|
 |**P1**|对话导出（Obsidian Markdown + 分享长图 PNG）|效率工具|极高|中|暂缓（v0.18.0+）|
 |**P2**|Timeline 星标 + Mermaid 内联预览 + 快捷提示词库 + 会话文件夹|布局导航 / 效率工具|高|中高|远期规划|

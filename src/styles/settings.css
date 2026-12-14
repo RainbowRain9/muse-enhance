@@ -36,7 +36,8 @@ html.mcb-dark .mcb-native-nav-btn:hover { background: #ffffff12; color: #f9fafb;
 .mcb-native-nav-btn.is-active { background: var(--v2-active-bg) !important; color: var(--v2-active-fg) !important; font-weight: 600 !important; box-shadow: inset 0 0 0 1.5px var(--v2-active-ring) !important; }
 .mcb-native-nav-btn.is-active svg { color: var(--v2-active-ring) !important; }
 .mcb-native-beautify-selected [data-mcb-native-item="1"] { color: inherit !important; background: #0000 !important; border-color: #0000 !important; box-shadow: none !important; }
-#mcb-native-nav-btn:focus-visible, #mcb-settings :is(button,input[type="checkbox"]):focus-visible, #mcb-root .mcb-trigger:focus-visible { outline: 2px solid var(--v2-active-ring); outline-offset: 2px; }
+#mcb-native-nav-btn:focus-visible, #mcb-settings :is(button,input,select,textarea,summary,[tabindex]):focus-visible, #mcb-root .mcb-trigger:focus-visible { outline: 2px solid var(--v2-active-ring); outline-offset: 2px; }
+#mcb-settings input[type="range"]:focus-visible { outline: 2px solid var(--v2-active-ring); outline-offset: 6px; }
 :has(> #mcb-native-nav-btn) { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 @media (max-height: 780px) { [role="tablist"]:has(> #mcb-native-nav-btn) { row-gap: 1px; } }
 .mcb-native-host-active { min-width: 0; min-height: 0; overflow: hidden; }
@@ -261,12 +262,16 @@ html.mcb-msg-user-on #mcb-msg-pv-user { background: var(--mcb-user-bg,var(--mcb-
   #mcb-root.mcb-v2-scrubbing #mcb-settings:not(.mcb-v2-embedded) { opacity: .86; }
 }
 @media (hover: none), (pointer: coarse) {
-  #mcb-settings button { min-height: 36px; }
-  #mcb-settings :is(.mcb-v2-close-btn,.mcb-theme-del) { min-width: 36px; }
+  #mcb-settings button { min-height: 44px; }
+  #mcb-settings :is(.mcb-v2-close-btn,.mcb-theme-del) { min-width: 44px; }
+  #mcb-settings .mcb-swatch { min-height: 44px; }
+  #mcb-settings .mcb-row { min-height: 44px; }
+  #mcb-settings input[type="range"] { min-height: 44px; background-clip: content-box; }
+  .mcb-native-nav-btn { min-height: 44px; }
   #mcb-settings input[type="range"]::-webkit-slider-thumb { width: 22px; height: 22px; }
   #mcb-settings input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; }
   #mcb-settings :is(input[type="text"],select,textarea) { font-size: 16px; }
-  #mcb-settings .mcb-theme-save-form :is(input,select) { min-height: 36px; }
+  #mcb-settings .mcb-theme-save-form :is(input,select) { min-height: 44px; }
   .mcb-v2-kbd-grid { opacity: .55; }
 }
 /* Six equal tabs only fit with icons from 641px; below that the label takes the whole cell. */
@@ -286,5 +291,11 @@ html.mcb-msg-user-on #mcb-msg-pv-user { background: var(--mcb-user-bg,var(--mcb-
   .mcb-v2-ver { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  #mcb-root.mcb-v2 :is(#mcb-settings:not(.mcb-v2-embedded),#mcb-backdrop,.mcb-trigger), #mcb-backdrop[data-state="closed"], #mcb-settings[data-state="closed"], #mcb-settings .mcb-v2-panel, .mcb-native-nav-btn { animation: none !important; transition: none !important; }
+  #mcb-root.mcb-v2 :is(#mcb-settings:not(.mcb-v2-embedded),#mcb-backdrop,.mcb-trigger), #mcb-backdrop[data-state="closed"], #mcb-settings[data-state="closed"], #mcb-settings .mcb-v2-panel, .mcb-native-nav-btn, #mcb-settings *, #mcb-settings *::before, #mcb-settings *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+@media (forced-colors: active) {
+  #mcb-settings, #mcb-root .mcb-trigger, .mcb-native-nav-btn { forced-color-adjust: none; background: Canvas; color: CanvasText; border: 1px solid CanvasText; }
+  #mcb-settings :is(button,input,select,textarea) { border: 1px solid ButtonText; }
+  #mcb-settings :is(.is-active,.mcb-seg-on,[aria-pressed="true"],[aria-selected="true"]) { outline: 2px solid Highlight; outline-offset: -2px; }
+  #mcb-settings :focus-visible, #mcb-root .mcb-trigger:focus-visible { outline: 2px solid Highlight !important; }
 }

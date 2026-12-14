@@ -18,7 +18,11 @@ flowchart LR
   Runtime --> UI["src/ui/\n设置面板/原生宿主/入口触发器"]
   Features --> UI
   UI --> Main["src/main.ts\n薄入口编排"]
+  Config -.->|"现状环：defaults→core/utils；core/storage→config/defaults"| Core
+  Features -.->|"现状环：features/settings→ui/controls；ui/settings→features/*/settings"| UI
 ```
+
+> **现状环（v0.20 批次 4 承认，不新增）**：`config ↔ core`（`config/defaults.ts` 用 `core/utils` 的纯函数，`core/storage.ts` / `config-io.ts` / `share-code.ts` 用 `config/defaults` 的清洗器）与 `features ↔ ui`（各 feature 的 `settings.ts` 用 `ui/controls` 工厂，`ui/settings.ts` 装配各 feature 设置控件）为既有双向依赖。v0.20 为硬化批不做下沉 storage / utils 的大重构；**禁止新增环**（新模块不得再引入新的跨层反向边），下沉留后续阶段评估。
 
 | 目录 | 唯一职责 | 禁止事项 |
 |---|---|---|
@@ -59,11 +63,11 @@ flowchart LR
 | 指标 | 当前基线 | 警戒线（超限必须先重构删减） |
 |---|---|---|
 | 单文件有效代码行数 | 大部分 $\le 260$ 行 | **450 行**（核心设置面板/引擎上限 500 行） |
-| `src/` 总行数 | 6,436 行 | **6,630 行** |
-| 未压缩产物 `dist/muse-enhance.user.js` | 376.8 kB（gzip 107.8 kB） | **388 kB**（gzip **111 kB**） |
+| `src/` 总行数 | 6,537 行 | **6,630 行** |
+| 未压缩产物 `dist/muse-enhance.user.js` | 385.3 kB（gzip 110.0 kB） | **388 kB**（gzip **111 kB**） |
 | 生产产物可读性 | `build.minify: false` | 禁止靠开启压缩混淆来伪造体积缩减 |
 
-> Stage 3（六栏设置 + 强调色对比度引擎）落地时，旧上限 350 kB / gzip 100 kB 只剩 7 字节余量，经维护者确认上调至 360 kB / gzip 103 kB，保留约 3% 余量给补丁级修复。手机端 Timeline 拖动停靠与进出场动效落地时，去重与死代码清理后仍为 360.0 kB / 6,125 行，上限再上调至现值（源码行数 6,000 → 6,300），同样只留约 3%。v0.20 批次 3（性能）落地时先拆分：`dom-engine.ts` 的发现 / 可见性 / 流式预筛拆到 `src/runtime/dom-find.ts`（引擎 499 → 442 行），设置取色器工厂下沉 `src/ui/controls.ts`（`settings.ts` 499 → 494 行），并去重后实测 376.8 kB / gzip 107.8 kB / 6,436 行，仍超旧上限，上限再上调至现值（源码行数 6,300 → 6,630），保留约 3% 余量。引擎其余标记方法共享私有标记集，进一步拆分净增行数与跨文件状态风险大于收益，暂不拆；minify 禁令保留（gzip 预算已防伪造缩减，但产物可读性仍为硬要求）。原则不变：**不为凑体积删减用户可感知的行为**；再次逼近上限时先做去重与死代码清理，仍有缺口再评估上调。
+> Stage 3（六栏设置 + 强调色对比度引擎）落地时，旧上限 350 kB / gzip 100 kB 只剩 7 字节余量，经维护者确认上调至 360 kB / gzip 103 kB，保留约 3% 余量给补丁级修复。手机端 Timeline 拖动停靠与进出场动效落地时，去重与死代码清理后仍为 360.0 kB / 6,125 行，上限再上调至现值（源码行数 6,000 → 6,300），同样只留约 3%。v0.20 批次 3（性能）落地时先拆分：`dom-engine.ts` 的发现 / 可见性 / 流式预筛拆到 `src/runtime/dom-find.ts`（引擎 499 → 442 行），设置取色器工厂下沉 `src/ui/controls.ts`（`settings.ts` 499 → 494 行），并去重后实测 376.8 kB / gzip 107.8 kB / 6,436 行，仍超旧上限，上限再上调至现值（源码行数 6,300 → 6,630），保留约 3% 余量。引擎其余标记方法共享私有标记集，进一步拆分净增行数与跨文件状态风险大于收益，暂不拆；minify 禁令保留（gzip 预算已防伪造缩减，但产物可读性仍为硬要求）。v0.20 批次 4（体验与文档）在既有上限内落地（385.3 kB / gzip 110.0 kB / 6,537 行，`settings.ts` 压缩至 498 行），未上调预算。原则不变：**不为凑体积删减用户可感知的行为**；再次逼近上限时先做去重与死代码清理，仍有缺口再评估上调。
 
 ---
 
@@ -104,10 +108,10 @@ flowchart LR
 | 循环内重复 `getComputedStyle(el)` | 触发重复样式解析与测试/低配设备卡顿 | 先检查廉价属性与尺寸，单次扫描内用 `Map` 缓存 `getComputedStyle` |
 | 流式输出时全量重扫全部消息 | 长会话中复杂度退化为 $O(N^2)$，越聊越卡 | 严格按 `dirtyRows` 做 $O(1)$ 增量更新 |
 
-### 3.4 性能回归门禁（由 `tests/performance.test.ts` 自动守护）
-- 冷启动样式与变量就绪计时器等待：**0ms**；
-- SPA `pushState` + 20 条新消息替换后全部表面/操作栏/Phycat 标记就绪计时器等待：**0ms**（绘制前微任务同步完成）；
-- 200 条消息会话追加单条消息：增量路径相对全量重扫加速比 **$> 50\times$**（随会话长度线性增长）。
+### 3.4 性能回归门禁（由 `tests/performance.test.ts` 自动守护，去墙钟化）
+- 冷启动样式与变量在 `bootRuntime()` 返回前同步就绪（同步性断言，无墙钟阈值）；
+- SPA `pushState` + 20 条新消息替换后全部表面/操作栏/Phycat 标记在绘制前微任务同步完成（零定时器等待断言）；
+- 200 条消息会话追加单条消息：增量路径 DOM 查询操作计数相对全量重扫 **$> 50\times$ 更少**（操作计数口径与机器无关，随会话长度线性增长；墙钟只记录不设阈值，避免共享 runner 冷启动假红）。
 
 ---
 
@@ -126,7 +130,7 @@ flowchart LR
 
 任何改动不得违反以下不变量（已全部编码进 `tests/invariants.test.ts` 与 `tests/bugs-property.test.ts`）：
 
-1. **I1 对比度与亮度统一**：`colorLuminance(hex) === rgbLuminance(hexToRgb(hex))`（统一 BT.709）；对任意 RGB 背景、透明度与宿主明暗，`computeReadableFg`（`#ffffff` / `#030508`，交叉点 $L^* = 0.1823$）保证实际文字 WCAG 2.1 AA 对比度 $\ge 4.5:1$。
+1. **I1 对比度与亮度统一**：`colorLuminance(hex) === rgbLuminance(hexToRgb(hex))`（统一 BT.709）；`computeReadableFg` 恒返回显式已验证墨色（`#ffffff` / `#030508`，永不返回空串信任宿主前景），按渐变两端与图片背景亮度分位数双界（p10/p90，非全图平均）的更差者判定；`readableSurface` 在无墨色达标时微调填充（向极点靠拢 + 提高不透明度）保证任意渐变端点 / 图片亮度分布下实际文字 WCAG 2.1 AA 对比度 $\ge 4.5:1$（无框透明气泡除外，其文字直接落在背景上只取 maximin 墨色）。`html.mcb-dark` 为**有效明暗**：`themeMode` 始终浅/深贯穿 Phycat、强调色、设置面板、Timeline 与代码自动主题，跟随系统/原生时等于宿主明暗。
 2. **I2 配置清洗全域幂等与无损往返**：`sanitizeConfigPatch` 对任意恶意 JSON 不抛错、不产出 `NaN`/`Infinity`、不将 `null`/`""`/`true`/`[]` 强转为数字，满足 $\text{sanitize}^2 = \text{sanitize}$，且所有内置主题（含 `letterSpacing: 0.005`）导出导入精确一致。
 3. **I3 主题色调回退守恒**：`bgMode === 'off'` 或 `image` 且缺少有效底色时，`themeTone(patch, fallback)` 必须严格返回 `fallback`。
 4. **I4 双模主题切换幂等与材质正交**：用户未覆盖材质时 `light -> dark -> light` 严格回到原主题快照；用户覆盖正交材质后切色调须保留材质；改动 `msgAiColor` 等调色板字段须自动解绑 `activeThemeId`，但不得丢失派生来源 `themeOriginId`——基于预设微调后另存的新主题，未保存的另一侧明暗须等于来源在该明暗下的样子。

@@ -1,6 +1,7 @@
 import { mountStyle, OWN, ROW, setVars, watchScrollAnchor, watchViewport } from '../core/dom';
 import { version as APP_VERSION } from '../../package.json';
-import { WIDTH_PRESETS } from '../config/defaults';
+import { configDiagnostics, WIDTH_PRESETS } from '../config/defaults';
+import { resolveEffectiveTone } from '../config/theme-bundles';
 import { FONT_PRESETS, MONO_PRESETS } from '../config/presets';
 import { deleteLocalBgRecord, loadConfig, loadLocalBgRecord, loadRuntimeHints, saveConfig, saveLocalBgRecord, saveRuntimeHints, watchConfigSync } from '../core/storage';
 import { clamp, colorLuminance, formatBytes, type RgbTuple } from '../core/utils';
@@ -10,7 +11,7 @@ import { DomEngine, chatScope, findChatPane, findComposer, findMessageLog, findS
 import { OWN_GEN, prescreenRow } from './dom-find';
 import { applyPhycatThemeVars, enhancePhycat } from './phycat';
 import { runtimeCss } from '../styles';
-import { getActiveOverlay, resolveAccentTokens, resolveBgView, resolveBodyFont, resolveMessageStyleTokens, resolveMonoFont, resolveScrimColor } from './tokens';
+import { getActiveOverlay, resolveAccentTokens, resolveBgView, resolveBodyFont, resolveMessageStyleTokens, resolveMonoFont, resolveScrimColor, type SampledBg } from './tokens';
 
 export interface RuntimeHooks {
   config?: MuseConfig; onRefresh?: (getChat: () => ChatSnapshot) => void;
@@ -19,7 +20,7 @@ export interface RuntimeHooks {
 export interface RuntimeHandle {
   applyAppearance: () => void; applyTokens: () => void; refreshNow: () => void; cycleWidth: () => void; getChat: () => ChatSnapshot;
   getDiagnostics: () => Record<string, unknown>; getLocalBgUrl: () => string; getBgLoadError: () => string;
-  getSampledBgRgb: () => RgbTuple | null; uploadLocalBg: (file: File) => Promise<{ ok: boolean; error?: string }>;
+  getSampledBgRgb: () => RgbTuple | null; getSampledBg: () => SampledBg | null; uploadLocalBg: (file: File) => Promise<{ ok: boolean; error?: string }>;
   clearLocalBg: () => Promise<void>; dispose: () => void;
 }
 
@@ -67,11 +68,16 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
   };
   syncViewport();
   watchViewport(syncViewport, signal);
+  const seenErrors = new Set<string>();
   const safe = <T>(label: string, fn: () => T): T | undefined => {
     try { return fn(); } catch (err) {
-      lastErrors.push(`${label}: ${err instanceof Error ? err.message : String(err)}`);
-      if (lastErrors.length > 20) lastErrors.shift();
-      console.error('[Muse 美化]', label, err); return undefined;
+      const msg = `${label}: ${err instanceof Error ? err.message : String(err)}`;
+      if (!seenErrors.has(msg)) { // same label+message reported once; a host redesign must not flood the console
+        seenErrors.add(msg); lastErrors.push(msg);
+        if (lastErrors.length > 20) lastErrors.shift();
+        console.error('[Muse 美化]', label, err);
+      }
+      return undefined;
     }
   };
 
@@ -85,7 +91,7 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
   const bgMedia = bgLayer.querySelector<HTMLElement>('#mcb-bg-media')!, bgImg = bgLayer.querySelector<HTMLImageElement>('#mcb-bg-img')!, bgScrim = bgLayer.querySelector<HTMLElement>('#mcb-bg-scrim')!;
 
   let localBgUrl = '', localBgBlob: Blob | null = null, bgLoadError = '', bgImgSeq = 0;
-  let sampledBgRgb: RgbTuple | null = hints.ambientRgb ?? null, cachedNativeDark: boolean | null = hints.dark ?? null, syncingTheme = false;
+  let sampledBg: SampledBg | null = hints.ambientRgb ? { mean: hints.ambientRgb, lo: hints.ambientLo ?? hints.ambientRgb, hi: hints.ambientHi ?? hints.ambientRgb } : null, cachedNativeDark: boolean | null = hints.dark ?? null, syncingTheme = false;
 
   const setLocalBgBlob = (blob: Blob | null) => {
     if (localBgUrl.startsWith('blob:')) try { URL.revokeObjectURL(localBgUrl); } catch {}
@@ -97,9 +103,15 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
       const c = document.createElement('canvas'); c.width = c.height = 12;
       const ctx = c.getContext('2d', { willReadFrequently: true }); if (!ctx) return false;
       ctx.drawImage(img, 0, 0, 12, 12);
-      const d = ctx.getImageData(0, 0, 12, 12).data; let r = 0, g = 0, b = 0, n = 0;
-      for (let i = 0; i < d.length; i += 4) if (d[i + 3] >= 40) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; }
-      if (n > 0) { sampledBgRgb = [Math.round(r / n), Math.round(g / n), Math.round(b / n)]; saveRuntimeHints({ ambientRgb: [...sampledBgRgb] }); return true; }
+      const d = ctx.getImageData(0, 0, 12, 12).data, px: [number, number, number][] = [];
+      for (let i = 0; i < d.length; i += 4) if (d[i + 3] >= 40) px.push([d[i], d[i + 1], d[i + 2]]);
+      if (px.length) {
+        const mean = [0, 1, 2].map((k) => Math.round(px.reduce((a, c) => a + c[k], 0) / px.length)) as [number, number, number];
+        const byLum = [...px].sort((a, b) => (0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2]) - (0.2126 * b[0] + 0.7152 * b[1] + 0.0722 * b[2]));
+        const q = (f: number) => byLum[Math.min(byLum.length - 1, Math.floor(f * byLum.length))];
+        sampledBg = { mean, lo: q(0.1), hi: q(0.9) }; // p10/p90 luminance bounds, not just the mean
+        saveRuntimeHints({ ambientRgb: [...mean], ambientLo: [...sampledBg.lo], ambientHi: [...sampledBg.hi] }); return true;
+      }
     } catch {}
     return false;
   };
@@ -115,7 +127,7 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
 
   let expectAiOn = false, expectUserOn = false;
   const applyMessageStyle = () => {
-    const t = resolveMessageStyleTokens(cfg, doc.classList.contains('mcb-dark'), sampledBgRgb);
+    const t = resolveMessageStyleTokens(cfg, doc.classList.contains('mcb-dark'), sampledBg);
     expectAiOn = t.aiOn; expectUserOn = t.userOn;
     const glassOn = t.syncComposer || (cfg.bgMode !== 'off' && !!cfg.bgGlass);
     setClasses(doc, {
@@ -130,12 +142,12 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
   const applyBackground = (scanDom = true) => {
     ensureMounted();
     const dark = doc.classList.contains('mcb-dark');
-    const view = resolveBgView(cfg, dark, sampledBgRgb, localBgUrl), active = view.active;
+    const view = resolveBgView(cfg, dark, sampledBg?.mean ?? null, localBgUrl), active = view.active;
     setClasses(doc, { 'mcb-bg-on': active, 'mcb-bg-scope-chat': active && cfg.bgScope !== 'global', 'mcb-bg-scope-global': active && cfg.bgScope === 'global', 'mcb-bg-glass': active && !!cfg.bgGlass });
     if (!active) {
       doc.style.removeProperty('--mcb-bg-paint'); Object.assign(bgMedia.style, { background: '', filter: '' }); bgMedia.classList.remove('mcb-bg-blurred');
       bgImg.style.display = 'none'; bgImg.removeAttribute('src'); bgScrim.style.backgroundColor = 'transparent';
-      bgLoadError = ''; sampledBgRgb = null; engine.clearBgMarkers(); applyMessageStyle(); return;
+      bgLoadError = ''; sampledBg = null; engine.clearBgMarkers(); applyMessageStyle(); return;
     }
     doc.style.setProperty('--mcb-bg-paint', view.paint);
     if (cfg.bgScope === 'global') setVars(doc, { bgLeft: '0px', bgWidth: '100vw' });
@@ -268,7 +280,8 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
   // Token-only preview for slider / picker scrubbing: root vars, accent, message style, background
   // paint and webfonts — no DOM marking scans, no plugin refresh. Release settles via applyAppearance.
   const applyTokens = () => { applyRootTokens(); safe('webFonts', syncWebFonts); };
-  const applyAppearance = () => { try { hooks.onAppearance?.(); } catch {} applyTokens(); runPass({ bg: 'full', rows: 'all', ui: true }); };
+  let applying = false;
+  const applyAppearance = () => { if (applying) return; applying = true; try { safe('theme', () => syncTheme(false)); try { hooks.onAppearance?.(); } catch {} applyTokens(); runPass({ bg: 'full', rows: 'all', ui: true }); } finally { applying = false; } };
 
   const darkMedia = window.matchMedia?.('(prefers-color-scheme: dark)');
   const detectDark = (): boolean => {
@@ -284,8 +297,11 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
     if (syncingTheme) return;
     syncingTheme = true;
     try {
-      const dark = detectDark(), prev = doc.classList.contains('mcb-dark');
-      if (hints.dark !== dark) { hints.dark = dark; saveRuntimeHints({ dark }); }
+      const nativeDark = detectDark(), prev = doc.classList.contains('mcb-dark');
+      if (hints.dark !== nativeDark) { hints.dark = nativeDark; saveRuntimeHints({ dark: nativeDark }); }
+      // mcb-dark is the EFFECTIVE tone: 始终浅/深 overrides the host for Phycat, accent,
+      // settings panel, Timeline and code auto theme; auto/native keeps host behavior.
+      const dark = resolveEffectiveTone(cfg.themeMode, nativeDark) === 'dark';
       document.getElementById('mcb-root')?.classList.toggle('mcb-dark', dark);
       const need: [boolean, string][] = [[cfg.bgMode !== 'off', 'bg-on'], [expectAiOn, 'msg-ai-on'], [expectUserOn, 'msg-user-on'], [cfg.bubbles, 'bubbles'], [cfg.polish, 'polish'], [cfg.phycat, 'phycat']];
       const wiped = !initial && (!style.isConnected || !document.getElementById('mcb-phy-vars') || !doc.style.getPropertyValue('--mcb-width') || need.some(([on, k]) => on && !doc.classList.contains(`mcb-${k}`)));
@@ -443,7 +459,7 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
     return {
       version: APP_VERSION, url: `${location.origin}${location.pathname}`, viewport: { w: innerWidth, h: innerHeight },
       cfg: { ...rest, customCss: customCss ? `(${customCss.length} chars)` : '', customFontUrl: customFontUrl.split(/[\n,]+/).map(s => host(s.trim())).filter(Boolean).join(','), bgImageUrl: host(bgImageUrl), bgLocalMeta: bgLocalMeta ? '(local file)' : '' },
-      mounted: { style: style.isConnected, bgLayer: bgLayer.isConnected }, lastErrors: [...lastErrors],
+      mounted: { style: style.isConnected, bgLayer: bgLayer.isConnected }, lastErrors: [...lastErrors], configDiagnostics: configDiagnostics(),
       resolvedFonts: { body: resolveBodyFont(cfg) || '(default)', mono: resolveMonoFont(cfg) || '(default)' },
       background: { mode: cfg.bgMode, scope: cfg.bgScope, activeOverlay: `${getActiveOverlay(cfg)}% (${cfg.bgOverlayTone})`, paneRect: findChatPane(scroll).rect, loadError: bgLoadError || undefined },
       surfaces: { assistant: count('[data-mcb-msg-surface="assistant"]'), user: count('[data-mcb-msg-surface="user"]') },
@@ -454,7 +470,7 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
   return {
     applyAppearance, applyTokens, refreshNow, getChat, getDiagnostics,
     cycleWidth: () => { cfg.width = WIDTH_PRESETS.find((w) => w > cfg.width + 10) ?? WIDTH_PRESETS[0]; saveConfig(cfg); applyAppearance(); },
-    getLocalBgUrl: () => localBgUrl, getBgLoadError: () => bgLoadError, getSampledBgRgb: () => sampledBgRgb,
+    getLocalBgUrl: () => localBgUrl, getBgLoadError: () => bgLoadError, getSampledBgRgb: () => sampledBg?.mean ?? null, getSampledBg: () => sampledBg,
     async uploadLocalBg(file) {
       if (!/^image\//i.test(file.type)) { bgLoadError = '请选择图片文件'; return { ok: false, error: bgLoadError }; }
       if (file.size > MAX_LOCAL_BG_BYTES) { bgLoadError = `图片超过 ${MAX_LOCAL_BG_BYTES / 1024 / 1024}MB 上限，请压缩后重试`; return { ok: false, error: bgLoadError }; }
@@ -468,6 +484,8 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
     async clearLocalBg() { await deleteLocalBgRecord(); setLocalBgBlob(null); cfg.bgHasLocal = false; cfg.bgLocalMeta = ''; bgLoadError = ''; saveConfig(cfg); applyAppearance(); },
     dispose() {
       for (const key of ['--mcb-vv-bottom', '--mcb-vv-height']) doc.style.removeProperty(key);
-      abort.abort(); stopActions(); pendingRows.clear(); domObs.disconnect(); themeObs.disconnect(); if (rafId) cancelAnimationFrame(rafId); engine.dispose(); document.getElementById('mcb-phy-vars')?.remove(); removeCustomCss(); },
+      abort.abort(); stopActions(); pendingRows.clear(); domObs.disconnect(); themeObs.disconnect(); if (rafId) cancelAnimationFrame(rafId); engine.dispose(); document.getElementById('mcb-phy-vars')?.remove(); removeCustomCss();
+      style.remove(); bgLayer.remove(); doc.classList.remove('mcb-dark', 'mcb-bg-mounted');
+      document.head?.querySelectorAll('link[data-mcb-font-link]').forEach((l) => l.remove()); },
   };
 }

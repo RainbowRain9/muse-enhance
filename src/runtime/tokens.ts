@@ -4,7 +4,9 @@ import { resolvePhycatPalette } from '../config/phycat-palettes';
 import { clamp, formatFontFamily, hexToRgb, mixRgb, normalizeHex, parseRgb, rgbaStr, rgbLuminance, srgbRelativeLuminance, wcagContrast, type RgbTuple } from '../core/utils';
 import type { MsgBorderStyle, MsgShadowStyle, MuseConfig } from '../types/config';
 
-export interface BgContext { bgRgb: RgbTuple; accentRgb: RgbTuple; bgDark: boolean; pageDark: boolean }
+export interface SampledBg { mean: RgbTuple; lo: RgbTuple; hi: RgbTuple }
+export type BgSample = RgbTuple | SampledBg | null;
+export interface BgContext { bgRgb: RgbTuple; bgBounds: RgbTuple[]; accentRgb: RgbTuple; bgDark: boolean; pageDark: boolean }
 export interface MessageStyleTokens {
   bgDark: boolean; aiOn: boolean; userOn: boolean; aiTransparent: boolean; aiSurfaceDark: boolean; syncComposer: boolean;
   radiusPx: number; backdropVal: string; touchBackdrop: string;
@@ -71,7 +73,7 @@ export function resolveBgView(cfg: MuseConfig, pageDark: boolean, sampled: RgbTu
   };
 }
 
-export function getEffectiveBgContext(cfg: MuseConfig, pageDark: boolean, sampled: RgbTuple | null): BgContext {
+export function getEffectiveBgContext(cfg: MuseConfig, pageDark: boolean, sampled: BgSample): BgContext {
   const phy = resolvePhycatPalette(cfg, pageDark);
   let bgRgb: RgbTuple = pageDark ? [18, 20, 28] : [248, 250, 252];
   let accentRgb: RgbTuple = hexToRgb(phy.primary, '#4d6bfe');
@@ -82,21 +84,48 @@ export function getEffectiveBgContext(cfg: MuseConfig, pageDark: boolean, sample
     bgRgb = hexToRgb(cfg.bgColor, '#f6f3ec');
     accentRgb = mixRgb(bgRgb, rgbLuminance(bgRgb) < 0.45 ? [180, 210, 255] : [60, 90, 160], 0.45);
   } else if (cfg.bgMode === 'image') {
-    bgRgb = sampled ?? (pageDark ? [24, 28, 40] : [228, 234, 244]);
-    if (sampled) accentRgb = sampled;
+    const mean = sampled ? ('mean' in sampled ? sampled.mean : sampled) : null;
+    bgRgb = mean ?? (pageDark ? [24, 28, 40] : [228, 234, 244]);
+    if (mean) accentRgb = mean;
   }
+  // Image text sits on local extremes, not the mean: judge fg against the luminance-quantile bounds.
+  let bgBounds: RgbTuple[] = cfg.bgMode === 'image' && sampled && 'mean' in sampled ? [sampled.lo, sampled.hi] : [bgRgb];
   const pct = cfg.bgMode === 'off' ? 0 : getActiveOverlay(cfg);
   if (pct > 0) {
     const dark = cfg.bgOverlayTone === 'dark' || (cfg.bgOverlayTone !== 'light' && rgbLuminance(bgRgb) < 0.45);
-    bgRgb = mixRgb(bgRgb, dark ? [11, 14, 21] : [255, 255, 255], pct / 100);
+    const pole: RgbTuple = dark ? [11, 14, 21] : [255, 255, 255];
+    bgRgb = mixRgb(bgRgb, pole, pct / 100);
+    bgBounds = bgBounds.map((b) => mixRgb(b, pole, pct / 100));
   }
-  return { bgRgb, accentRgb, bgDark: rgbLuminance(bgRgb) < 0.45, pageDark };
+  return { bgRgb, bgBounds, accentRgb, bgDark: rgbLuminance(bgRgb) < 0.45, pageDark };
 }
 
-export function computeReadableFg(fillRgb: RgbTuple, fillAlpha: number, bgRgb: RgbTuple, pageDark: boolean): string {
-  const L = srgbRelativeLuminance(mixRgb(bgRgb, fillRgb, clamp(fillAlpha, 0, 1)));
-  if (!pageDark) return L >= 0.2425 ? '' : (L < 0.1823 ? '#ffffff' : '#030508');
-  return L <= 0.15 ? '' : (L >= 0.1823 ? '#030508' : '#ffffff');
+const FG_POLES = [['#ffffff', [255, 255, 255], [0, 0, 0]], ['#030508', [3, 5, 8], [255, 255, 255]]] as const;
+const asList = (v: RgbTuple | RgbTuple[]): RgbTuple[] => (Array.isArray(v[0]) ? v as RgbTuple[] : [v as RgbTuple]);
+/** Explicit verified ink (never '' trusting the host): the pole whose worst contrast over every
+ * fill end (gradient) and background bound (image quantiles) is highest. */
+export function computeReadableFg(fill: RgbTuple | RgbTuple[], fillAlpha: number, bg: RgbTuple | RgbTuple[], _pageDark?: boolean): string {
+  let best = FG_POLES[0][0] as string, bestCr = -1;
+  for (const [name, ink] of FG_POLES) {
+    let cr = Infinity;
+    for (const f of asList(fill)) for (const b of asList(bg)) cr = Math.min(cr, wcagContrast(mixRgb(b, f, clamp(fillAlpha, 0, 1)), ink));
+    if (cr > bestCr) { bestCr = cr; best = name; }
+  }
+  return best;
+}
+/** Like computeReadableFg, but when no ink reaches 4.5:1 on every end/bound (e.g. black→white
+ * gradient, or a translucent fill over a high-contrast photo) the fill is pulled toward the ink's
+ * opposite pole and its alpha raised just enough (smallest step) to guarantee AA everywhere. */
+export function readableSurface(fills: RgbTuple[], alpha: number, bgs: RgbTuple[]): { fills: RgbTuple[]; alpha: number; fg: string } {
+  const worst = (fs: RgbTuple[], a: number, ink: RgbTuple) => Math.min(...fs.flatMap((f) => bgs.map((b) => wcagContrast(mixRgb(b, f, a), ink))));
+  let pick: { fills: RgbTuple[]; alpha: number; fg: string; s: number } | null = null;
+  for (const [name, ink, pole] of FG_POLES) {
+    for (let i = 0; i <= 50; i++) {
+      const s = i / 50, a = Math.ceil((alpha + (1 - alpha) * s) * 100) / 100, fs = fills.map((f) => mixRgb(f, pole, s).map(Math.round) as unknown as RgbTuple); // judged as emitted (rounded), so AA cannot dip on rounding
+      if (worst(fs, a, ink) >= 4.5) { if (!pick || s < pick.s) pick = { fills: fs, alpha: a, fg: name, s }; break; }
+    }
+  }
+  return pick ?? { fills, alpha: 1, fg: computeReadableFg(fills, 1, bgs) };
 }
 
 /** Accent CSS variables: ink and ring for plain surfaces, plus the selected-state tint and the ink read on top of it. */
@@ -134,7 +163,7 @@ function deco(borderStyle: MsgBorderStyle, shadowStyle: MsgShadowStyle, dark: bo
   return { border, shadow: s.length ? s.join(', ') : 'none' };
 }
 
-export function resolveMessageStyleTokens(cfg: MuseConfig, pageDark: boolean, sampled: RgbTuple | null): MessageStyleTokens {
+export function resolveMessageStyleTokens(cfg: MuseConfig, pageDark: boolean, sampled: BgSample): MessageStyleTokens {
   const ctx = getEffectiveBgContext(cfg, pageDark, sampled);
   const isAuto = cfg.msgPreset === 'auto', bgGlass = cfg.bgMode !== 'off' && !!cfg.bgGlass, isTinted = cfg.msgPreset === 'tinted';
   const blurPx = clamp(Number(cfg.msgBlur) || 0, 0, 32), satPct = clamp(Number(cfg.msgSaturate) || 100, 100, 200), radiusPx = clamp(Number(cfg.msgRadius) || 16, 6, 26);
@@ -147,18 +176,20 @@ export function resolveMessageStyleTokens(cfg: MuseConfig, pageDark: boolean, sa
   const fill = (role: 'msgAi' | 'msgUser', alpha: number, base: RgbTuple) => {
     const mode = cfg[`${role}Mode`], first = `${role}Color` as const, second = `${role}Color2` as const;
     const rgb = mode === 'color' || mode === 'gradient' ? hexToRgb(cfg[first], DEFAULTS[first]) : base;
-    if (mode !== 'gradient') return { rgb, css: mode === 'transparent' ? 'transparent' : rgbaStr(rgb, alpha) };
-    const end = hexToRgb(cfg[second], DEFAULTS[second]);
-    return { rgb: mixRgb(rgb, end, 0.5), css: `linear-gradient(135deg,${rgbaStr(rgb, alpha)},${rgbaStr(end, alpha)})` };
+    const ends = mode === 'gradient' ? [rgb, hexToRgb(cfg[second], DEFAULTS[second])] : [rgb];
+    if (mode === 'transparent') return { rgb, css: 'transparent', fg: computeReadableFg(ends, 0, ctx.bgBounds) };
+    const r = readableSurface(ends, alpha, ctx.bgBounds);
+    const css = r.fills.length > 1 ? `linear-gradient(135deg,${r.fills.map((f) => rgbaStr(f, r.alpha)).join(',')})` : rgbaStr(r.fills[0], r.alpha);
+    return { rgb: mixRgb(r.fills[0], r.fills.at(-1)!, 0.5), css, fg: r.fg };
   };
   const base: RgbTuple = pageDark ? [18, 22, 32] : [255, 255, 255];
-  const { rgb: aiFill, css: aiBg } = fill('msgAi', aiAlpha,
+  const { rgb: aiFill, css: aiBg, fg: aiFg } = fill('msgAi', aiAlpha,
     isTinted ? mixRgb(base, ctx.bgRgb, pageDark ? 0.42 : 0.36) : base);
   const aiEff = aiTransparent ? 0 : aiAlpha, aiSurfaceDark = rgbLuminance(mixRgb(ctx.bgRgb, aiFill, aiEff)) < 0.45;
   const aiD = aiTransparent ? { border: 'transparent', shadow: 'none' } : deco(cfg.msgBorder, cfg.msgShadow, aiSurfaceDark);
 
   const userAlpha = clamp(Number(cfg.msgUserOpacity) || 20, 10, 100) / 100;
-  const { rgb: userFill, css: userBg } = fill('msgUser', userAlpha,
+  const { rgb: userFill, css: userBg, fg: userFg } = fill('msgUser', userAlpha,
     isTinted ? ctx.accentRgb : mixRgb(ctx.accentRgb, pageDark ? [40, 52, 82] : [255, 255, 255], 0.25));
   const userD = deco(cfg.msgBorder, cfg.msgShadow === 'none' ? 'none' : 'soft', rgbLuminance(mixRgb(ctx.bgRgb, userFill, userAlpha)) < 0.45);
 
@@ -168,17 +199,16 @@ export function resolveMessageStyleTokens(cfg: MuseConfig, pageDark: boolean, sa
   const compD = deco(cfg.msgBorder === 'none' ? 'subtle' : cfg.msgBorder, cfg.msgShadow === 'none' ? 'soft' : cfg.msgShadow, compDark);
   const headerAlpha = clamp(compAlpha - 0.18, 0.32, 0.78), sideAlpha = clamp(compAlpha - 0.08, 0.42, 0.82);
 
+  const comp = readableSurface([compBase], compAlpha, ctx.bgBounds), head = readableSurface([compBase], headerAlpha, ctx.bgBounds), side = readableSurface([compBase], sideAlpha, ctx.bgBounds);
   return {
     bgDark: ctx.bgDark, aiOn, userOn, aiTransparent, aiSurfaceDark, syncComposer: !!cfg.msgSyncComposer && (aiOn || userOn), radiusPx, backdropVal, touchBackdrop,
     aiBg, aiBackdrop: aiTransparent ? 'none' : backdropVal, aiBackdropTouch: aiTransparent ? 'none' : touchBackdrop, aiBorder: aiD.border, aiShadow: aiD.shadow, aiPad: aiTransparent ? '6px 2px' : '14px 18px',
-    aiFg: aiOn ? computeReadableFg(aiFill, aiEff, ctx.bgRgb, pageDark) : '',
+    aiFg: aiOn ? aiFg : '',
     userBg, userBackdrop: backdropVal, userBackdropTouch: touchBackdrop, userBorder: userD.border, userShadow: userD.shadow,
-    userFg: userOn ? computeReadableFg(userFill, userAlpha, ctx.bgRgb, pageDark) : '',
-    composerBg: rgbaStr(compBase, compAlpha), composerBorder: compD.border, composerShadow: compD.shadow,
-    headerBg: rgbaStr(compBase, headerAlpha), sideBg: rgbaStr(compBase, sideAlpha),
-    compFg: computeReadableFg(compBase, compAlpha, ctx.bgRgb, pageDark),
-    sideFg: computeReadableFg(compBase, sideAlpha, ctx.bgRgb, pageDark),
-    headerFg: computeReadableFg(compBase, headerAlpha, ctx.bgRgb, pageDark),
+    userFg: userOn ? userFg : '',
+    composerBg: rgbaStr(comp.fills[0], comp.alpha), composerBorder: compD.border, composerShadow: compD.shadow,
+    headerBg: rgbaStr(head.fills[0], head.alpha), sideBg: rgbaStr(side.fills[0], side.alpha),
+    compFg: comp.fg, sideFg: side.fg, headerFg: head.fg,
     sideBorder: compDark ? 'rgba(255,255,255,.10)' : 'rgba(15,23,42,.09)',
   };
 }

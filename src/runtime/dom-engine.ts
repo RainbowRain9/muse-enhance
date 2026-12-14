@@ -419,24 +419,25 @@ export class DomEngine {
 
   getChat(): ChatSnapshot & { via: string } {
     const scroll = findScrollContainer(), chat = scroll || findMessageLog() || document;
-    // Preview only ever displays/searches the head: collect at most ~1k chars, never clean full text.
-    const preview = (el: Element): string => {
+    // Preview title is truncated to 512 chars, but search text stays FULL: a keyword past the
+    // preview head must still match (batch-3 head-only search was reverted for this).
+    const fullText = (el: Element): string => {
       const sur = el.querySelector('[data-message-accessibility-surrogate]');
-      let raw = sur ? (sur.textContent || '').slice(0, 1024) : '';
+      let raw = sur ? (sur.textContent || '') : '';
       if (!raw) {
         const skipBar = !!el.querySelector('.mcb-code-bar'), walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-        for (let n = walker.nextNode(); n && raw.length < 1024; n = walker.nextNode())
+        for (let n = walker.nextNode(); n; n = walker.nextNode())
           if (!skipBar || !n.parentElement?.closest('.mcb-code-bar')) raw += `${n.nodeValue} `;
       }
-      return raw.replace(/\s+/g, ' ').trim().replace(/^(用户消息|助手消息|你|You)\s*[:：]\s*/i, '').slice(0, 512);
+      return raw.replace(/\s+/g, ' ').trim().replace(/^(用户消息|助手消息|你|You)\s*[:：]\s*/i, '');
     };
     for (const sel of USER_SELS) {
       const questions: ChatSnapshot['questions'] = [];
       for (const element of chat.querySelectorAll<HTMLElement>(sel)) {
         const parent = element.parentElement?.closest(sel);
-        const text = preview(element);
-        if (element.closest(`${OWN},[data-hatch-status-panel-surface]`) || (parent && chat.contains(parent) && preview(parent) === text && (text.length < 512 || (parent.textContent || '').length === (element.textContent || '').length))) continue;
-        if (text || element.dataset.messageId) questions.push({ element, text: text || '图片或附件' });
+        const searchText = fullText(element), text = searchText.slice(0, 512);
+        if (element.closest(`${OWN},[data-hatch-status-panel-surface]`) || (parent && chat.contains(parent) && fullText(parent) === searchText)) continue;
+        if (text || element.dataset.messageId) questions.push({ element, text: text || '图片或附件', searchText: searchText || '图片或附件' });
       }
       if (questions.length) return { scroll, via: sel, questions };
     }

@@ -1,5 +1,6 @@
 import { GM_registerMenuCommand } from '$';
 import { version as APP_VERSION } from '../package.json';
+import { ALL_CONFIG_KEYS, sanitizeConfigPatch } from './config/defaults';
 import { resolveEffectiveTone, syncActiveThemeForTone } from './config/theme-bundles';
 import { FeatureRegistry } from './core/plugin-registry';
 import { loadConfig, saveConfig } from './core/storage';
@@ -18,7 +19,7 @@ if (window.top === window.self) {
     getConfig: () => ({ ...config }),
     isDark: () => document.documentElement.classList.contains('mcb-dark'),
     // 插件自己掌管的界面状态（如手机端拖动后的 Timeline 停靠点）走同一条落盘与刷新链路。
-    setConfig: (patch) => { Object.assign(config, patch); saveConfig(config); applyPlugins(); settings?.sync(); },
+    setConfig: (patch) => { Object.assign(config, sanitizeConfigPatch(patch, ALL_CONFIG_KEYS).patch); saveConfig(config); applyPlugins(); settings?.sync(); },
   };
 
   let settings: SettingsHandle | null = null;

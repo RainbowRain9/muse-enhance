@@ -62,30 +62,32 @@
 
 ## 批次 4：体验与文档
 
-- [ ] **U3 无障碍全项** — 设置 Tab 补 id / `aria-controls` / tabpanel / 方向键 / roving tabindex，range 滑块补 focus-visible 焦点环，色板按钮补 `aria-label` / `aria-pressed`，Timeline 移动抽屉补 `role=dialog` 模态语义、桌面 ticks 防读屏重复朗读。验收：回归测试（键盘导航、焦点可见、ARIA 属性断言）。
-- [ ] **U4 对比度三盲区** — 渐变气泡取两端更差者算前景、图片背景取亮度分位数双界、消除 `computeReadableFg` 返回空串信任原生前景的区间。验收：属性测试（任意渐变端点 / 图片亮度分布下文字对比度 ≥ 4.5:1）。
-- [ ] **U5 themeMode 贯穿或改文案（二选一注明）** — 「始终浅色 / 深色」要么贯穿 Phycat 配色、强调色与设置面板 / Timeline 明暗（`mcb-dark`），要么改文案为「主题包明暗」，所选方案与理由记入本条完成说明。验收：回归测试（所选语义下明暗切换结果与文案一致）+ 文档核对。
-- [ ] **L-Safari 前缀与浏览器下限** — 18 处 `backdrop-filter` 补齐 `-webkit-` 前缀（或确认目标 Safari 版本后统一），README 写明浏览器下限（约 Safari 16.2 / Firefox 121+，落地时复核）。验收：回归测试（样式契约断言前缀覆盖）+ 文档核对。
-- [ ] **L-触屏 44px** — 触屏目标由 36px 提升到 HIG 44px（无法提升处注明理由，至少守 WCAG AA 24px）。验收：回归测试（关键控件最小尺寸断言）。
-- [ ] **L-reduced-motion 与 forced-colors** — 补齐 `prefers-reduced-motion` 兜底覆盖，并评估 `forced-colors` 支持（评估结论记入本条）。验收：回归测试（reduced-motion 下动画禁用断言）+ 文档核对。
-- [ ] **L-Callout 焦点** — Callout 仅折叠标记可聚焦，标题不再全部成为 Tab 停靠点。验收：回归测试（Tab 顺序只停折叠标记）。
-- [ ] **L-safe 去重** — `safe()` 报错去重，Muse 改版持续抛错时不刷屏控制台。验收：回归测试（同类错误重复触发只记录一次 / 限频）。
-- [ ] **L-README 同步 v0.19.3** — README 全面同步至 v0.19.3：设置 6 栏、入口形态、代码块设置路径、Phycat 套数与 JSON 导入、字体来源、自定义主题双槽位、分享码 / 自定义 CSS、文件预览、双域名不互通与 localStorage 产品决策、浏览器下限、原生设置融合语言限制。验收：文档核对（逐项与当前实现对照无过期描述）。
-- [ ] **L-ROADMAP 更新** — ROADMAP 基准由 v0.16 更新至 v0.19.3，修正 Phase 版本语义漂移，Phase 3 待排项与 v0.20 硬化批次对齐。验收：文档核对。
-- [ ] **L-AGENTS / SPEC 门禁清单补齐** — AGENTS.md 与 ENGINEERING_SPEC 门禁清单补 `check:budget` 与 web 检查（批次 2 后 verify 内含 web 检查时同步表述）。验收：文档核对（三处门禁描述一致）。
-- [ ] **L-性能测试去墙钟化** — 性能门禁改用操作计数 / 相对口径替代墙钟阈值，消除共享 runner 假红（2026-12-15 本机实测：默认并行 worker 下冷启动 125ms 超 100ms 阈值、200 条追加用例 5s 超时，限 worker 后全过且加速比 95.4x），加速比基线口径写明。验收：门禁（性能测试无墙钟阈值断言且仍能拦截全量重扫回归）。
-- [ ] **L-PBT seed 可注入** — 属性测试 seed 可经环境变量注入（默认固定保证可复现），失败输出 seed 与最小反例，CI 可轮换 seed 探索新输入。验收：回归测试（注入 seed 生效、失败可凭 seed 复现）。
-- [ ] **L-覆盖率工具评估** — 评估引入覆盖率工具（如 Vitest coverage）与阈值口径，结论（引入或暂缓及理由）记入本条。验收：文档核对（评估结论落档，引入时门禁可跑）。
-- [ ] **L-dispose 完整 + setConfig 过清洗器** — settings 全局监听与 host observer 纳入 `dispose()` 完整清理，插件 `setConfig` 统一过 `sanitizeConfigPatch`。验收：回归测试（dispose 后零残留监听 / 节点、非法 setConfig 被清洗）。
-- [ ] **L-设置懒构建评估** — 实测设置六栏 DOM 在 DOMContentLoaded 预建的启动成本，评估改为首次打开时懒构建（与批次 3 启动懒构建为同一事项，只在此处列）。验收：文档核对（实测数据与结论落档，实施时补回归测试）。
-- [ ] **L-字符串静默丢弃 / 截断诊断** — 字符串配置超 2048 字符静默丢弃、customCss 超 32KB 静默截断改为留诊断记录（并视情况 UI 提示），不再无声消失。验收：回归测试（超限导入产生诊断记录且行为可预期）。
-- [ ] **L-焦点还原与复制 aria-live** — 补齐剩余焦点还原路径，复制按钮结果经 `aria-live` 播报。验收：回归测试（关闭面板焦点回触发元素、复制播报断言）。
-- [ ] **L-原生设置融合语言限制注明** — README 注明原生设置融合文案正则仅覆盖中英，其他语言下入口可能不注入及替代打开方式。验收：文档核对。
-- [ ] **T4 IndexedDB 路径补测** — 用 fake-indexeddb 补本地壁纸 IndexedDB 保存 / 读取 / 清除与失败降级全路径测试。验收：回归测试（IndexedDB 路径覆盖且失败时回退 ambient 兜底）。
-- [ ] **T4 Playwright 评估（过重暂缓注明）** — 评估最小 Playwright 冒烟（几何 / 拖动 / 软键盘等 happy-dom 覆盖不到的面），若判定过重暂缓须注明理由与复评条件，不在本批强行引入。验收：文档核对（评估结论落档）。
-- [ ] **L-分层 spec 与现状对齐（二选一：改 spec 承认现状）** — ENGINEERING_SPEC 分层图承认 config↔core、features↔ui 现有双向依赖并标注禁止新增环，理由：v0.20 为硬化批不做下沉 storage / utils 的大重构，下沉留后续阶段再评估。验收：文档核对（spec 图与代码实际依赖一致）。
-- [ ] **L-CHANGELOG 无 tag 版本段标题修正** — 修正 CHANGELOG 中有条目无 tag 的版本段（v0.12–v0.13.5）标题表述，与 README「版本历史（Git Tags）」口径一致。验收：文档核对。
+- [x] **U3 无障碍全项** — 设置 Tab 补 id / `aria-controls` / tabpanel / 方向键 / roving tabindex，range 滑块补 focus-visible 焦点环，色板按钮补 `aria-label` / `aria-pressed`，Timeline 移动抽屉补 `role=dialog` 模态语义、桌面 ticks 防读屏重复朗读。验收：回归测试（键盘导航、焦点可见、ARIA 属性断言）。 完成说明：完成：Tab id/aria-controls/tabpanel/aria-labelledby、方向键/Home/End、roving tabindex；range focus-visible 环；色板 aria-label+aria-pressed（bg/msg 双通道同步）；Timeline 抽屉 role=dialog/aria-modal/aria-label、桌面 ticks aria-hidden。回归见 tests/batch4.test.ts。
+- [x] **U4 对比度三盲区** — 渐变气泡取两端更差者算前景、图片背景取亮度分位数双界、消除 `computeReadableFg` 返回空串信任原生前景的区间。验收：属性测试（任意渐变端点 / 图片亮度分布下文字对比度 ≥ 4.5:1）。 完成说明：完成：渐变两端取更差者、图片 p10/p90 分位数双界（采样与 hints 同步）、computeReadableFg 永不返回空串；无墨色达标时 readableSurface 微调填充保 AA。I1 属性测试扩展（任意端点/分布 ≥4.5）+ 黑→白渐变、黑白双界最小反例。
+- [x] **U5 themeMode 贯穿或改文案（二选一注明）** — 「始终浅色 / 深色」要么贯穿 Phycat 配色、强调色与设置面板 / Timeline 明暗（`mcb-dark`），要么改文案为「主题包明暗」，所选方案与理由记入本条完成说明。验收：回归测试（所选语义下明暗切换结果与文案一致）+ 文档核对。 完成说明：完成（选贯穿）：html.mcb-dark 改为有效明暗，始终浅/深同时决定 Phycat、强调色、设置面板、Timeline、代码自动主题；跟随系统/原生行为不变。回归断言四态切换。
+- [x] **L-Safari 前缀与浏览器下限** — 18 处 `backdrop-filter` 补齐 `-webkit-` 前缀（或确认目标 Safari 版本后统一），README 写明浏览器下限（约 Safari 16.2 / Firefox 121+，落地时复核）。验收：回归测试（样式契约断言前缀覆盖）+ 文档核对。 完成说明：完成：全部 backdrop-filter 补 -webkit- 前缀（样式契约断言覆盖率 100%）；README 浏览器下限写约 Safari 16.4 / Firefox 121+（复核：:has 需 Safari 16.4，高于原估 16.2；color-mix 需 16.2）。
+- [x] **L-触屏 44px** — 触屏目标由 36px 提升到 HIG 44px（无法提升处注明理由，至少守 WCAG AA 24px）。验收：回归测试（关键控件最小尺寸断言）。 完成说明：完成：粗指针下设置按钮/色板/开关行/滑杆/原生导航/代码块按钮/Timeline 按钮 44px；顶栏 36px 入口为与宿主按钮对齐保留（>WCAG AA 24px），README 注明。
+- [x] **L-reduced-motion 与 forced-colors** — 补齐 `prefers-reduced-motion` 兜底覆盖，并评估 `forced-colors` 支持（评估结论记入本条）。验收：回归测试（reduced-motion 下动画禁用断言）+ 文档核对。 完成说明：完成：reduced-motion 下设置面板（含子元素）与 Phycat/背景/Timeline/代码块过渡动画全关；forced-colors 基本适配（Canvas/CanvasText/Highlight 焦点与选中态）已落四份样式表，非仅评估。
+- [x] **L-Callout 焦点** — Callout 仅折叠标记可聚焦，标题不再全部成为 Tab 停靠点。验收：回归测试（Tab 顺序只停折叠标记）。 完成说明：完成：仅 +/- 折叠标记可聚焦（role=button、aria-controls 指向 callout、aria-expanded 同步）；无标记标题不进 Tab 序且不可折叠。
+- [x] **L-safe 去重** — `safe()` 报错去重，Muse 改版持续抛错时不刷屏控制台。验收：回归测试（同类错误重复触发只记录一次 / 限频）。 完成说明：完成：safe() 同 label+message 只报一次（诊断与控制台均去重）。
+- [x] **L-README 同步 v0.19.3** — README 全面同步至 v0.19.3：设置 6 栏、入口形态、代码块设置路径、Phycat 套数与 JSON 导入、字体来源、自定义主题双槽位、分享码 / 自定义 CSS、文件预览、双域名不互通与 localStorage 产品决策、浏览器下限、原生设置融合语言限制。验收：文档核对（逐项与当前实现对照无过期描述）。 完成说明：完成：同步 v0.19.3 全部功能（6 栏、36px 入口、代码块路径 Markdown→代码块、Phycat 16 套+JSON、jsDelivr 字体、双槽位、分享码/自定义 CSS、文件预览、双域名不互通、浏览器下限、原生融合中英限制）；批次 1–3 用户可见变化以 [未发布] 口径表述。
+- [x] **L-ROADMAP 更新** — ROADMAP 基准由 v0.16 更新至 v0.19.3，修正 Phase 版本语义漂移，Phase 3 待排项与 v0.20 硬化批次对齐。验收：文档核对。 完成说明：完成：基准更新 v0.19.3，Phase 3 改为 v0.20 硬化优先、效率工具暂缓，阶段五扩展（下下阶段先设计）对齐，过期现状描述修正。
+- [x] **L-AGENTS / SPEC 门禁清单补齐** — AGENTS.md 与 ENGINEERING_SPEC 门禁清单补 `check:budget` 与 web 检查（批次 2 后 verify 内含 web 检查时同步表述）。验收：文档核对（三处门禁描述一致）。 完成说明：核对完成：AGENTS 与 SPEC 门禁清单批次 2 已同步（verify 内含 web 检查 + check:budget 单独跑），本批复核无遗漏。
+- [x] **L-性能测试去墙钟化** — 性能门禁改用操作计数 / 相对口径替代墙钟阈值，消除共享 runner 假红（2026-12-15 本机实测：默认并行 worker 下冷启动 125ms 超 100ms 阈值、200 条追加用例 5s 超时，限 worker 后全过且加速比 95.4x），加速比基线口径写明。验收：门禁（性能测试无墙钟阈值断言且仍能拦截全量重扫回归）。 完成说明：完成：删除全部墙钟阈值断言，改同步性断言 + DOM 查询操作计数比（200 条追加增量 vs 全量 >50x，实测约 134x）；墙钟仅日志。vitest testTimeout 放宽至 20s（并行争用下 2s 用例曾超 5s 默认假红，仍可拦截真挂死）；默认并行 pnpm verify 全绿为验收点。
+- [x] **L-PBT seed 可注入** — 属性测试 seed 可经环境变量注入（默认固定保证可复现），失败输出 seed 与最小反例，CI 可轮换 seed 探索新输入。验收：回归测试（注入 seed 生效、失败可凭 seed 复现）。 完成说明：完成：PBT_SEED 环境变量注入（与各属性固定 seed 异或，默认固定可复现），失败输出 seed 与复现方式。
+- [x] **L-覆盖率工具评估** — 评估引入覆盖率工具（如 Vitest coverage）与阈值口径，结论（引入或暂缓及理由）记入本条。验收：文档核对（评估结论落档，引入时门禁可跑）。 完成说明：结论：暂缓引入。理由：需新增 devDependency（@vitest/coverage-v8 及其传递依赖）并增加 CI 时长；现有 428 项测试含属性/不变量/契约测试，覆盖率阈值对 DOM 宿主耦合代码易产生为凑数而写的低价值用例。复评条件：出现未覆盖路径导致的线上回归，或 CI 时长预算放宽时，引入 coverage 并只设趋势报告不设硬阈值先行。
+- [x] **L-dispose 完整 + setConfig 过清洗器** — settings 全局监听与 host observer 纳入 `dispose()` 完整清理，插件 `setConfig` 统一过 `sanitizeConfigPatch`。验收：回归测试（dispose 后零残留监听 / 节点、非法 setConfig 被清洗）。 完成说明：完成：settings dispose 清理全局监听（AbortController）/host observer/入口触发器/原生宿主/节点/样式/类名，零残留回归；插件 setConfig 过 sanitizeConfigPatch。
+- [x] **L-设置懒构建评估** — 实测设置六栏 DOM 在 DOMContentLoaded 预建的启动成本，评估改为首次打开时懒构建（与批次 3 启动懒构建为同一事项，只在此处列）。验收：文档核对（实测数据与结论落档，实施时补回归测试）。 完成说明：结论：暂缓实施，数据落档。实测（happy-dom，5 次）：mountSettings 预建约 862 个设置节点，耗时约 48–163ms（happy-dom 明显慢于真机浏览器，仅作量级参考）；预建发生在 body 就绪后的 refresh，不阻塞 document-start 首帧。暂缓理由：快捷键、入口触发器、原生设置宿主观察器与贴边/嵌入状态机都在 mountSettings 内，懒构建需先拆 shell 与面板两层，属结构重构且回归面大（原生融合/焦点/peek），收益（推迟约 862 节点构建）与风险不成比例。复评条件：真机实测预建造成可感知卡顿，或扩展版 popup 形态需要拆分 shell 时一并做。
+- [x] **L-字符串静默丢弃 / 截断诊断** — 字符串配置超 2048 字符静默丢弃、customCss 超 32KB 静默截断改为留诊断记录（并视情况 UI 提示），不再无声消失。验收：回归测试（超限导入产生诊断记录且行为可预期）。 完成说明：完成：>2048 丢弃与 customCss >32KB 截断产生去重诊断记录，复制诊断信息（configDiagnostics）可见。
+- [x] **L-焦点还原与复制 aria-live** — 补齐剩余焦点还原路径，复制按钮结果经 `aria-live` 播报。验收：回归测试（关闭面板焦点回触发元素、复制播报断言）。 完成说明：完成：独立面板关闭回触发元素（无则回入口触发器）、嵌入取消选中回原生导航按钮；设置/Phycat/代码块复制结果均经 aria-live/role=status 播报。
+- [x] **L-原生设置融合语言限制注明** — README 注明原生设置融合文案正则仅覆盖中英，其他语言下入口可能不注入及替代打开方式。验收：文档核对。 完成说明：完成：README 注明仅中英、其他语言入口可能不注入及替代打开方式。
+- [x] **T4 IndexedDB 路径补测** — 用 fake-indexeddb 补本地壁纸 IndexedDB 保存 / 读取 / 清除与失败降级全路径测试。验收：回归测试（IndexedDB 路径覆盖且失败时回退 ambient 兜底）。 完成说明：完成：手写 mock（无新依赖，不引入 fake-indexeddb）覆盖保存/读取/清除/无 IndexedDB 失败降级（ambient hint 兜底）。
+- [x] **T4 Playwright 评估（过重暂缓注明）** — 评估最小 Playwright 冒烟（几何 / 拖动 / 软键盘等 happy-dom 覆盖不到的面），若判定过重暂缓须注明理由与复评条件，不在本批强行引入。验收：文档核对（评估结论落档）。 完成说明：结论：暂缓。理由：Playwright 需新增 devDependency + 浏览器二进制（数百 MB 级）与 CI 浏览器安装/缓存维护，当前几何/拖动/软键盘已有 happy-dom 契约与真机清单覆盖，冒烟收益不足以抵成本。复评条件：出现 happy-dom 测不到的几何/拖动回归，或扩展版真机验证需要自动化时，再引入最小冒烟（单浏览器、单场景）。
+- [x] **L-分层 spec 与现状对齐（二选一：改 spec 承认现状）** — ENGINEERING_SPEC 分层图承认 config↔core、features↔ui 现有双向依赖并标注禁止新增环，理由：v0.20 为硬化批不做下沉 storage / utils 的大重构，下沉留后续阶段再评估。验收：文档核对（spec 图与代码实际依赖一致）。 完成说明：完成：SPEC 分层图承认 config↔core、features↔ui 现状环并标注禁止新增环。
+- [x] **L-CHANGELOG 无 tag 版本段标题修正** — 修正 CHANGELOG 中有条目无 tag 的版本段（v0.12–v0.13.5）标题表述，与 README「版本历史（Git Tags）」口径一致。验收：文档核对。 完成说明：完成：CHANGELOG v0.12.0–v0.13.5 段标题标注「开发期条目，无 Git tag」，README 版本历史标题与口径同步修正。
 
+> **批次 4 补充修正**：Timeline 搜索恢复全文可搜（预览标题仍截断 512 字，searchText 与预览分离），关键词在 512 字后仍命中，回归见 tests/batch4.test.ts。
+>
 > **批次 4 验收**：新增 / 更新属性测试并保留最小反例；`CHANGELOG.md` 记入 `[未发布]`；本节条目逐项勾选；全部门禁（`pnpm verify && pnpm check:budget && pnpm build:web && pnpm check:web`）全绿；本地提交不 push。
 
 ---
