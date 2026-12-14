@@ -8,6 +8,7 @@ export const el = <T extends HTMLElement = HTMLElement>(html: string): T => {
   return t.content.firstElementChild as T;
 };
 
+export const option = (textContent: string, value = '', title = '') => Object.assign(document.createElement('option'), { textContent, value, title });
 export const button = (id: string, text: string, extra = '') => `<button type="button" class="mcb-btn${extra}" id="mcb-${id}">${text}</button>`;
 export function selectButton(btn: HTMLElement, on: boolean, active = 'is-active', attr = 'aria-pressed') {
   btn.classList.toggle(active, on);

@@ -4,7 +4,7 @@ import { isBlockingOverlayOpen } from '../../core/overlay';
 import type { ChatSnapshot, FeatureContext, FeaturePlugin, TimelineConfig } from '../../types/config';
 import { chatBounds, composerTop, findComposerEditor, mobileDock, peekLimits, RAIL_WIDTH, sidePanels, timelineLayout, usesDrawer } from './layout';
 import { edgeScrollTop, isAtBottom, isReversedScroll, jumpScrollTop, scrollLimit } from './scroll';
-import css from './style.css?inline';
+import { timelineCss as css } from '../../styles';
 import { TimelineView } from './view';
 
 const PANE = '[data-hatch-chat-content],[data-hatch-chat-composer-anchor]';

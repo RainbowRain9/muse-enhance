@@ -81,7 +81,7 @@ export function formatFontFamily(raw: string | null | undefined, fallback = ''):
 
 export function resolveCalloutType(raw: string | null | undefined): string {
   const key = String(raw || '').trim().toLowerCase();
-  return CALLOUT_META[key] ? key : (CALLOUT_ALIAS[key] || 'note');
+  return Object.hasOwn(CALLOUT_META, key) ? key : Object.hasOwn(CALLOUT_ALIAS, key) ? CALLOUT_ALIAS[key] : 'note';
 }
 
 export function colorLuminance(colorStr: string | null | undefined): number {

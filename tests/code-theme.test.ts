@@ -8,6 +8,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { CODE_BLOCK_DEFAULTS, DEFAULTS } from '../src/config/defaults';
 import { BUILT_IN_THEMES, resolveThemePatch } from '../src/config/theme-bundles';
+import { isPhycatColor, resolvePhycatPalette, upsertCustomPhycatPalette } from '../src/config/phycat-palettes';
 import { hexToRgb, wcagContrast } from '../src/core/utils';
 import { CodeBlock } from '../src/features/code-block/block';
 import {
@@ -151,8 +152,10 @@ describe('auto code theme', () => {
         if (JSON.stringify(palette) !== JSON.stringify(again)) failures.push(`${label}: non-deterministic palette`);
         for (const key of REQUIRED_KEYS) {
           const value = palette[key];
-          if (typeof value !== 'string' || !HEX.test(value)) failures.push(`${label}.${key}=${String(value)}`);
+          if (!isPhycatColor(value)) failures.push(`${label}.${key}=${String(value)}`);
         }
+        const phy = resolvePhycatPalette(cfg, dark);
+        expect(palette).toMatchObject({ bg: phy['code-block-bg'], head: phy['code-block-header-bg'], kw: phy['code-keyword'], ink: phy['code-normal'] });
         const state = codeThemeState(cfg);
         if (state.id !== 'auto') failures.push(`${label}: state.id=${state.id}`);
         if (JSON.stringify(state.light) !== JSON.stringify(resolveCodeTheme(cfg, false))) failures.push(`${label}: state.light mismatch`);
@@ -160,6 +163,29 @@ describe('auto code theme', () => {
       }
     }
     expect(failures).toEqual([]);
+  });
+
+  it('links imported code colors in auto, but never overrides a manual theme', () => {
+    const rec = upsertCustomPhycatPalette({ label: 'Demo', light: { 'code-block-bg': '#123', 'code-block-header-bg': 'rgba(0,0,0,.1)', 'code-keyword': 'hsl(200 80% 50%)', 'code-important': '#abc' }, dark: { 'code-string': '#af3' } })!;
+    const cfg = { ...DEFAULTS, phycatCustomId: rec.id };
+    const state = codeThemeState(cfg);
+    expect(state.light).toMatchObject({ bg: '#123', head: 'rgba(0,0,0,.1)', kw: 'hsl(200 80% 50%)', important: '#abc' });
+    expect(state.dark.str).toBe('#af3');
+    const { pre, block } = mountBlock('<pre class="shiki"><code><span style="color:#c678dd">const</span></code></pre>');
+    block.update(cfg, state);
+    expect(pre.dataset.mcbCodeLinked).toBe('true');
+    expect(pre.querySelector('span')!.dataset.mcbTok).toBe('kw');
+    expect(document.querySelector('#mcb-code-theme')!.textContent).toContain('--mcb-code-kw:hsl(200 80% 50%)');
+    for (const t of CODE_THEMES) {
+      const fixed = codeThemeState({ ...cfg, codeTheme: t.id });
+      expect(fixed).toMatchObject({ linked: false, light: t.palette, dark: t.palette });
+      block.update(cfg, fixed);
+      expect(pre.hasAttribute('data-mcb-code-linked')).toBe(false);
+    }
+    const off = codeThemeState({ ...cfg, phycat: false });
+    expect(off.linked).toBe(false);
+    expect(off.light).toEqual(resolveCodeTheme({ codeTheme: 'auto' }, false));
+    localStorage.clear();
   });
 
   it('uses the existing neutral palettes for the default appearance theme', () => {

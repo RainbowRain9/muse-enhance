@@ -44,37 +44,37 @@
 > 参考 `obsidian-theme-phycat`（v0.3.10）及 `color-generator/index.html`（194 / 388 项 Style Settings JSON）。
 
 ### 2.1 Phycat 调色盘模型与 JSON 解析器
-- [ ] **定义完整 Phycat 调色盘 Token 模型**（`src/types/config.ts`、`src/config/presets.ts`）
+- [x] **定义完整 Phycat 调色盘 Token 模型**（`src/types/config.ts`、`src/config/presets.ts`）
   - 扩展 `PhycatPalette` / 新建 `PhycatFullPalette`：涵盖主辅色、加粗色、H1–H6 标题色、H2 三段渐变与胶囊文字色、高亮色与 Hover 色、代码块（背景/顶栏/语法 Token）、表格（背景/内边框/行悬停/单元格悬停）、复选框（未选背景/边框/对勾）、15 类 Callout 独立背景/悬停/边框/标题/水印色。
   - 保留现有 8 套内置 `phycatTheme` ID（`mint` / `sakura` / `sky` / `forest` / `prune` / `amber` / `terracotta` / `mono`）向后兼容，并补齐原版经典亮/暗预设（如 `vampire`、`abyss`、`radiation`、`everforest`、`golden`、`cherry`、`prussian`、`mauve` 等）。
-- [ ] **新增 Style Settings JSON 解析与导出模块**（`src/config/phycat-palettes.ts` 或 `src/core/phycat-json.ts`）
+- [x] **新增 Style Settings JSON 解析与导出模块**（`src/config/phycat-palettes.ts` 或 `src/core/phycat-json.ts`）
   - 解析 `phycat-colors@@<token>@@light|dark` 与 `phycat-headings@@h1..h6-light|dark-color`。
   - 支持单模式（194 项）与亮暗合并（388 项）JSON 自动识别；支持 HEX / RGB / RGBA / HSL / HSLA 校验；自动忽略 Obsidian 专属界面键（侧栏文件树、Modal、Database 等）。
   - 实现反向导出函数 `exportPhycatJson(palette, mode)`，支持导出为配色生成器兼容的 JSON。
 
 ### 2.2 多套自定义 Phycat 配色库与导入导出边界
-- [ ] **自定义 Phycat 配色库存储与管理**（`src/config/phycat-palettes.ts`、`src/types/config.ts`）
+- [x] **自定义 Phycat 配色库存储与管理**（`src/config/phycat-palettes.ts`、`src/types/config.ts`）
   - 存储结构支持多套命名配色 `{ id, label, createdAt, light?: Partial<PhycatFullPalette>, dark?: Partial<PhycatFullPalette> }`，支持对同一套配色分次补导入亮色或暗色（未导入侧回退默认 Sakura/Vampire 或当前内置配色）。
   - `MuseConfig` 增加自定义 Phycat 配色 ID 与风格选项字段（并在 `src/config/defaults.ts` 做默认值与 `sanitizeConfigPatch` 校验）：`phycatH1Align`（`'left' | 'center'`）、`phycatH2Style`（`'capsule' | 'twin'`）等。
-- [ ] **配置导入导出与分享码边界**（`src/core/config-io.ts`、`src/core/share-code.ts`）
+- [x] **配置导入导出与分享码边界**（`src/core/config-io.ts`、`src/core/share-code.ts`）
   - 全量配置 JSON 导出/导入包含自定义 Phycat 调色盘。
   - `MUSE1:` 短分享码默认不含完整 Phycat 调色盘（仅传内置 ID 或按需勾选附带，避免分享码过长）。
 
 ### 2.3 Markdown 渲染特性补齐
-- [ ] **标题体系升级**（`src/runtime/phycat.ts`、`src/runtime/style.css`）
+- [x] **标题体系升级**（`src/runtime/phycat.ts`、`src/runtime/style.css`）
   - H1 支持左对齐 / 居中对齐切换与底部渐变线动画。
   - H2 支持「胶囊」与「双子塔」两种风格切换，使用独立渐变三色与胶囊文字色（区分亮/暗可读性）。
   - H3–H6 应用对应标题色，H3–H6 补齐级别装饰/圆点（不遮挡点击与选择）。
-- [ ] **六色渐变高亮**（`src/runtime/phycat.ts`、`src/runtime/style.css`）
+- [x] **六色渐变高亮**（`src/runtime/phycat.ts`、`src/runtime/style.css`）
   - 扩展 `findHighlightSpans` 与渲染逻辑，识别 `==🔴...==`、`==🟠...==`、`==🟡...==`、`==🟢...==`、`==🔵...==`、`==🟣...==`，应用对应渐变色与悬停效果；普通 `==高亮==` 继续跟随主题主色。
-- [ ] **Callout 全色变量、复选框与 `<kbd>` 按键**（`src/runtime/phycat.ts`、`src/runtime/style.css`）
+- [x] **Callout 全色变量、复选框与 `<kbd>` 按键**（`src/runtime/phycat.ts`、`src/runtime/style.css`）
   - `enhanceCalloutBlock` 注入并应用每类 Callout 的完整背景、悬停背景、边框、标题色与水印色变量。
   - 美化任务列表复选框（`- [ ]` / `- [x]`）与 `<kbd>` 按键立体样式。
-- [ ] **代码块语法主题联动**（`src/features/code-block/theme.ts`、`src/features/code-block/style.css`）
+- [x] **代码块语法主题联动**（`src/features/code-block/theme.ts`、`src/features/code-block/style.css`）
   - 当 `cfg.codeTheme === 'auto'` 且开启 Phycat 并使用含 `code-*` 变量的自定义/扩展调色盘时，代码块背景、顶栏背景与语法高亮自动读取 Phycat `code-*` 变量；手动选定固定代码主题时保持固定主题优先。
 
 ### 2.4 Stage 2 测试验收
-- [ ] **补充单元测试**（`tests/phycat-json.test.ts`、`tests/code-theme.test.ts`、`tests/bugs-property.test.ts`）
+- [x] **补充单元测试**（`tests/phycat-json.test.ts`、`tests/code-theme.test.ts`、`tests/bugs-property.test.ts`）
   - 194 项单模式 / 388 项双模式 JSON 解析、非法颜色过滤与反向导出测试。
   - 六色渐变高亮边界匹配与反还原测试。
   - `codeTheme: 'auto'` 联动 Phycat 代码配色与手动覆盖优先级测试。

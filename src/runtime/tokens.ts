@@ -1,5 +1,6 @@
 import { DEFAULTS } from '../config/defaults';
-import { getBgPreset, FONT_PRESETS, MONO_PRESETS, getPhycatTheme } from '../config/presets';
+import { getBgPreset, FONT_PRESETS, MONO_PRESETS } from '../config/presets';
+import { resolvePhycatPalette } from '../config/phycat-palettes';
 import { clamp, formatFontFamily, hexToRgb, mixRgb, normalizeHex, rgbaStr, rgbLuminance, srgbRelativeLuminance, type RgbTuple } from '../core/utils';
 import type { MsgBorderStyle, MsgShadowStyle, MuseConfig } from '../types/config';
 
@@ -71,9 +72,9 @@ export function resolveBgView(cfg: MuseConfig, pageDark: boolean, sampled: RgbTu
 }
 
 export function getEffectiveBgContext(cfg: MuseConfig, pageDark: boolean, sampled: RgbTuple | null): BgContext {
-  const phy = getPhycatTheme(cfg.phycatTheme);
+  const phy = resolvePhycatPalette(cfg, pageDark);
   let bgRgb: RgbTuple = pageDark ? [18, 20, 28] : [248, 250, 252];
-  let accentRgb: RgbTuple = hexToRgb((pageDark ? phy.dark : phy.light).primary, '#4d6bfe');
+  let accentRgb: RgbTuple = hexToRgb(phy.primary, '#4d6bfe');
   if (cfg.bgMode === 'preset') {
     const p = getBgPreset(cfg.bgPreset);
     bgRgb = p.baseRgb; accentRgb = hexToRgb(p.accent, '#4d6bfe');

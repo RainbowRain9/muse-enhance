@@ -37,7 +37,7 @@ import { edgeScrollTop, isAtBottom, jumpScrollTop } from '../src/features/timeli
 import timelineCss from '../src/features/timeline/style.css?inline';
 import { bootRuntime, type RuntimeHandle } from '../src/runtime';
 import { DomEngine, isVisible } from '../src/runtime/dom-engine';
-import { enhancePhycat, findHighlightSpans, revertCallouts, revertHighlights } from '../src/runtime/phycat';
+import { enhancePhycat, findHighlightSpans, HL_EMOJI, revertCallouts, revertHighlights } from '../src/runtime/phycat';
 import { computeReadableFg, resolveMessageStyleTokens } from '../src/runtime/tokens';
 import runtimeCss from '../src/runtime/style.css?inline';
 import type { MuseConfig } from '../src/types/config';
@@ -201,6 +201,30 @@ describe('Historical Bugs -> Property-Based Tests', () => {
       },
       { runs: 150, seed: 202 },
     );
+  });
+
+  it('[phycat] six colored markers are bounded and lossless, including inline formatting', () => {
+    forAll(arb.record({ color: arb.constantFrom(...Object.keys(HL_EMOJI) as (keyof typeof HL_EMOJI)[]),
+      body: arb.string({ minLength: 1, maxLength: 24, chars: '中ab012' }) }), ({ color, body }) => {
+      const emoji = HL_EMOJI[color], token = `==${emoji}${body}==`;
+      expect(findHighlightSpans(token)).toEqual([{ start: 0, end: token.length, content: emoji + body, color }]);
+      for (const invalid of [`=${token}`, `${token}=`, `==${emoji}==`, `==${emoji} ${body}==`,
+        `==${emoji}${body} ==`, `==${emoji}a\n${body}==`, `==${emoji}a\r${body}==`, `==${emoji}a===${body}==`]) {
+        expect(findHighlightSpans(invalid)).toEqual([]);
+      }
+      const row = document.createElement('div');
+      row.innerHTML = `<p>${token} ==普通== ==${emoji}<strong>${body}</strong>== ${emoji}==<i>${body}</i>==</p>` +
+        `<pre>${token}</pre><code>${token}</code><span class="katex">${token}</span><kbd>${token}</kbd>`;
+      const original = row.innerHTML;
+      enhancePhycat(DEFAULTS, [row]);
+      const once = row.innerHTML;
+      expect(row.querySelectorAll('mark')).toHaveLength(2);
+      expect(row.querySelector('mark')!.textContent).toBe(body);
+      expect(row.querySelectorAll(`[data-mcb-hl="${color}"]`)).toHaveLength(2);
+      expect(row.querySelector('i')!.hasAttribute('data-mcb-hl')).toBe(false);
+      enhancePhycat(DEFAULTS, [row]); expect(row.innerHTML).toBe(once);
+      revertHighlights(row); expect(row.innerHTML).toBe(original);
+    }, { runs: 72, seed: 194388 });
   });
 
   // -------------------------------------------------------------------------

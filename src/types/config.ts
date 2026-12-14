@@ -4,7 +4,13 @@ export type BgScope = 'chat' | 'global';
 export type BgOverlayTone = 'auto' | 'light' | 'dark';
 export type BgFit = 'cover' | 'contain' | 'tile';
 export type BgPos = 'center' | 'top' | 'bottom';
-export type PhycatThemeId = 'mint' | 'sakura' | 'sky' | 'forest' | 'prune' | 'amber' | 'terracotta' | 'mono';
+export type PhycatThemeId =
+  | 'mint' | 'sakura' | 'sky' | 'forest' | 'prune' | 'amber' | 'terracotta' | 'mono'
+  | 'vampire' | 'abyss' | 'radiation' | 'everforest' | 'golden' | 'cherry' | 'prussian' | 'mauve';
+export type PhycatTone = 'light' | 'dark';
+export type PhycatH1Align = 'left' | 'center';
+export type PhycatH2Style = 'capsule' | 'twin';
+export type PhycatCalloutKind = 'note' | 'abstract' | 'info' | 'todo' | 'tip' | 'important' | 'success' | 'question' | 'warning' | 'caution' | 'failure' | 'danger' | 'bug' | 'example' | 'quote';
 export type MsgPresetId = 'auto' | 'frosted' | 'crystal' | 'tinted' | 'paper' | 'minimal' | 'custom';
 export type MsgAiMode = 'auto' | 'color' | 'gradient' | 'transparent';
 export type MsgUserMode = 'auto' | 'color' | 'gradient' | 'native';
@@ -96,6 +102,9 @@ export interface MuseConfig extends CodeBlockConfig, TimelineConfig, MdPreviewCo
   msgSyncComposer: boolean;
   phycat: boolean;
   phycatTheme: PhycatThemeId;
+  phycatCustomId: string;
+  phycatH1Align: PhycatH1Align;
+  phycatH2Style: PhycatH2Style;
   phycatCallout: boolean;
   phycatMark: boolean;
   phycatHeading: boolean;
@@ -110,8 +119,19 @@ export interface MuseConfig extends CodeBlockConfig, TimelineConfig, MdPreviewCo
 }
 
 export interface PhycatPalette { primary: string; secondary: string; bold: string; grad: string }
-export interface PhycatTheme { id: PhycatThemeId; label: string; light: PhycatPalette; dark: PhycatPalette }
-export interface CalloutMeta { label: string; icon: string; wm: string; light: string; dark: string }
+export type CalloutField = 'background' | 'hover-background' | 'border' | 'title-color' | 'watermark-color';
+export type PhycatToken = `phycat-callout-${PhycatCalloutKind}-${CalloutField}` | `h${1|2|3|4|5|6}`
+  | 'bg-color' | 'text-color' | 'text-color-secondary' | 'border-color' | 'background-modifier-hover'
+  | 'h1-underline-color' | 'h2-shadow-color' | 'h2-shadow-hover' | 'phycat-h2-color' | `phycat-h2-gradient-${'start'|'middle'|'end'}`
+  | 'hover-background-color' | 'phycat-highlight-hover-color' | 'checkmark-color' | 'checkbox-bg-unchecked' | 'checkbox-border-unchecked' | 'phycat-task-color-2'
+  | `table-${'bg'|'border-inner'|'row-hover-bg'|'cell-hover-text'}`
+  | `phycat-keyboard-${'background'|'border'|'border-top'|'border-bottom'|'box-shadow'|'hover-box-shadow'}`
+  | `code-${'block-bg'|'block-header-bg'|'normal'|'keyword'|'function'|'string'|'comment'|'property'|'value'|'punctuation'|'tag'|'operator'|'important'}`;
+export type PhycatFullPalette = PhycatPalette & Record<PhycatToken, string>;
+export type PhycatPalettePatch = Partial<Omit<PhycatFullPalette, 'grad'>>;
+export interface PhycatTheme { id: PhycatThemeId; label: string; light: PhycatFullPalette; dark: PhycatFullPalette }
+export interface CustomPhycatPalette { id: string; label: string; createdAt: string; light?: PhycatPalettePatch; dark?: PhycatPalettePatch; fallbackThemeId?: PhycatThemeId }
+export interface CalloutMeta { icon: string; wm: string; colors: string[] }
 export interface BgPreset {
   id: string;
   label: string;

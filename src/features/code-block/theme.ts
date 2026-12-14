@@ -1,23 +1,18 @@
 import { mountStyle } from '../../core/dom';
-import { DEFAULTS } from '../../config/defaults';
-import { getPhycatTheme } from '../../config/presets';
-import { hexToRgb, mixRgb, normalizeHex, parseRgb, rgbaStr, rgbLuminance, wcagContrast, type RgbTuple } from '../../core/utils';
-import type { CodeThemeId, MuseConfig } from '../../types/config';
+import { resolvePhycatPalette } from '../../config/phycat-palettes';
+import { colors } from '../../config/presets';
+import { parseRgb } from '../../core/utils';
+import type { CodeThemeId, MuseConfig, PhycatFullPalette } from '../../types/config';
 export type CodeToken = 'kw' | 'str' | 'num' | 'com' | 'fn' | 'type' | 'var' | 'const' | 'op' | 'punct';
 export interface CodePalette {
-  bg: string; head: string; surface: string; edge: string; ink: string; muted: string; hover: string; active: string; success: string; error: string;
-  kw: string; str: string; num: string; com: string; fn: string; type: string; var: string; const: string; op: string; punct: string;
+  bg: string; head: string; edge: string; ink: string; muted: string; hover: string; active: string; success: string; error: string;
+  important?: string; kw: string; str: string; num: string; com: string; fn: string; type: string; var: string; const: string; op: string; punct: string;
 }
 export interface CodeTheme { id: Exclude<CodeThemeId, 'auto'>; label: string; dark: boolean; palette: CodePalette }
-export interface CodeThemeState { id: CodeThemeId; light: CodePalette; dark: CodePalette }
-export type CodeThemeConfig = { codeTheme?: CodeThemeId } & Partial<Pick<MuseConfig, 'phycatTheme' | 'msgAiColor' | 'bgColor' | 'activeThemeId' | 'bgMode'>>;
-const PALETTE_KEYS = 'bg head edge ink muted hover active success error kw str num com fn type var const op punct'.split(' ') as (keyof CodePalette)[];
-const p = (raw: string): CodePalette => {
-  const v = raw.split(' '), out = {} as Record<keyof CodePalette, string>;
-  for (let i = 0; i < PALETTE_KEYS.length; i++) out[PALETTE_KEYS[i]] = v[i];
-  out.surface = out.bg;
-  return out;
-};
+export interface CodeThemeState { id: CodeThemeId; light: CodePalette; dark: CodePalette; linked: boolean }
+export type CodeThemeConfig = { codeTheme?: CodeThemeId } & Partial<Pick<MuseConfig, 'phycat' | 'phycatTheme' | 'phycatCustomId' | 'msgAiColor' | 'bgColor' | 'activeThemeId' | 'bgMode'>>;
+const PALETTE_KEYS = 'bg head edge ink muted hover active success error kw str num com fn type var const op punct'.split(' ');
+const p = (raw: string) => colors(PALETTE_KEYS, raw) as unknown as CodePalette;
 const t = (id: CodeTheme['id'], label: string, dark: boolean, v: string): CodeTheme => ({ id, label, dark, palette: p(v) });
 export const CODE_THEMES: readonly CodeTheme[] = [
   t('one-dark', 'One Dark', true, '#282c34 #21252b #3e4451 #abb2bf #7f848e rgba(255,255,255,.07) #61afef #98c379 #e06c75 #c678dd #98c379 #d19a66 #787f8c #61afef #e5c07b #e06c75 #d19a66 #56b6c2 #abb2bf'),
@@ -29,66 +24,43 @@ export const CODE_THEMES: readonly CodeTheme[] = [
   t('catppuccin-latte', 'Catppuccin Latte', false, '#eff1f5 #e6e9ef #ccd0da #4c4f69 #8c8fa1 rgba(76,79,105,.08) #1e66f5 #40a02b #d20f39 #8839ef #448441 #c05d2c #808497 #1e66f5 #ac7838 #aa7573 #c05d2c #1d87ba #5c5f77'),
   t('nord', 'Nord', true, '#2e3440 #272c36 #3b4252 #d8dee9 #7b88a1 rgba(216,222,233,.07) #88c0d0 #a3be8c #bf616a #81a1c1 #a3be8c #b48ead #8b95aa #88c0d0 #8fbcbb #d8dee9 #b48ead #81a1c1 #eceff4'),
 ];
-const NEUTRAL_LIGHT: CodePalette = { ...CODE_THEMES[4].palette, bg: '#f8f9fb', surface: '#f8f9fb', head: '#f1f3f6', edge: 'rgba(15,23,42,.12)', ink: '#475569', muted: '#64748b', hover: 'rgba(15,23,42,.075)', active: '#1d4ed8', success: '#047857', error: '#b91c1c' };
-const NEUTRAL_DARK: CodePalette = { ...CODE_THEMES[0].palette, bg: '#1a1d24', surface: '#1a1d24', head: '#252933', edge: 'rgba(255,255,255,.13)', ink: '#c0c8d4', muted: '#8b95a7', hover: 'rgba(255,255,255,.09)', active: '#93c5fd', success: '#6ee7b7', error: '#fca5a5', com: '#7f848e' };
-const toHex = (rgb: RgbTuple): string => `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
-/** 正文色必须对实际生成的背景达到 WCAG AA 4.5:1；按背景亮度选择黑/白方向，保留主题色相。 */
-function contrastHex(color: RgbTuple, bg: RgbTuple, target: RgbTuple, ratio: number, steps: number) {
-  for (let i = 0; i < steps && wcagContrast(color, bg) < ratio; i++) color = mixRgb(color, target, 0.35);
-  return toHex(color);
-}
-function deriveAuto(cfg: CodeThemeConfig, dark: boolean): CodePalette {
-  const base = dark ? NEUTRAL_DARK : NEUTRAL_LIGHT;
-  const phy = getPhycatTheme(cfg.phycatTheme);
-  const pal = dark ? phy.dark : phy.light;
-  const pageRgb = hexToRgb(normalizeHex(cfg.bgColor, base.bg));
-  const ai = normalizeHex(cfg.msgAiColor, base.surface), aiLum = rgbLuminance(hexToRgb(ai));
-  const surface = dark ? (aiLum < 0.42 ? ai : base.surface) : (aiLum > 0.58 ? ai : base.surface);
-  const bgRgb = mixRgb(hexToRgb(surface), pageRgb, dark ? 0.06 : 0.1);
-  const white: RgbTuple = [255, 255, 255], black: RgbTuple = [0, 0, 0];
-  const target = wcagContrast(white, bgRgb) >= wcagContrast(black, bgRgb) ? white : black;
-  const ink = contrastHex(hexToRgb(base.ink), bgRgb, target, 4.5, 8), inkRgb = hexToRgb(ink);
-  const primary = hexToRgb(pal.primary), secondary = hexToRgb(pal.secondary), bold = hexToRgb(pal.bold);
-  const readable = (color: RgbTuple) => contrastHex(color, bgRgb, inkRgb, 3, 4);
-  const active = readable(primary);
-  const bg = toHex(bgRgb), muted = toHex(mixRgb(inkRgb, bgRgb, dark ? 0.35 : 0.4));
-  return {
-    bg, surface: bg, head: toHex(mixRgb(bgRgb, inkRgb, dark ? 0.1 : 0.04)),
-    edge: toHex(mixRgb(bgRgb, inkRgb, 0.22)), ink, muted, hover: rgbaStr(inkRgb, dark ? 0.1 : 0.07),
-    active, success: readable(hexToRgb('#3fb950')), error: readable(hexToRgb('#f85149')),
-    kw: active, str: readable(secondary), num: readable(mixRgb(hexToRgb('#d19a66'), primary, 0.35)),
-    com: muted, fn: readable(mixRgb(primary, secondary, 0.4)), type: readable(bold),
-    var: readable(mixRgb(bold, primary, 0.45)), const: readable(mixRgb(primary, bold, 0.5)),
-    op: readable(mixRgb(secondary, primary, 0.35)), punct: ink,
-  };
-}
+const NEUTRAL_LIGHT = { ...CODE_THEMES[4].palette, bg: '#f8f9fb', head: '#f1f3f6', ink: '#475569', muted: '#64748b' };
+const NEUTRAL_DARK = { ...CODE_THEMES[0].palette, bg: '#1a1d24', head: '#252933', ink: '#c0c8d4', muted: '#8b95a7', com: '#7f848e' };
+const fromPhycat = (p: PhycatFullPalette): CodePalette => ({
+  bg: p['code-block-bg'], head: p['code-block-header-bg'], edge: p['border-color'],
+  ink: p['code-normal'], muted: p['code-comment'], hover: p['background-modifier-hover'], active: p['code-keyword'],
+  success: p['code-string'], error: p['code-tag'], kw: p['code-keyword'], str: p['code-string'], num: p['code-value'],
+  com: p['code-comment'], fn: p['code-function'], type: p['code-tag'], var: p['code-property'], const: p['code-value'],
+  op: p['code-operator'], punct: p['code-punctuation'], important: p['code-important'],
+});
 export function resolveCodeTheme(cfg: CodeThemeConfig, dark: boolean): CodePalette {
-  const fixed = CODE_THEMES.find((item) => item.id === cfg.codeTheme);
+  const fixed = CODE_THEMES.find(item => item.id === cfg.codeTheme);
   if (fixed) return fixed.palette;
-  if (cfg.activeThemeId === 'default' || (!cfg.activeThemeId && (cfg.phycatTheme ?? DEFAULTS.phycatTheme) === DEFAULTS.phycatTheme)) return dark ? NEUTRAL_DARK : NEUTRAL_LIGHT;
-  return deriveAuto(cfg, dark);
+  if (cfg.phycat) return fromPhycat(resolvePhycatPalette(cfg, dark));
+  return dark ? NEUTRAL_DARK : NEUTRAL_LIGHT;
 }
 export function codeThemeState(cfg: CodeThemeConfig): CodeThemeState {
-  return { id: cfg.codeTheme ?? 'auto', light: resolveCodeTheme(cfg, false), dark: resolveCodeTheme(cfg, true) };
+  const id = cfg.codeTheme ?? 'auto';
+  return { id, light: resolveCodeTheme(cfg, false), dark: resolveCodeTheme(cfg, true), linked: id === 'auto' && !!cfg.phycat };
 }
 export const AUTO_LIGHT = 'auto-light', AUTO_DARK = 'auto-dark';
 const HOST = ':is(pre[data-mcb-code],.mcb-code-bar,[data-mcb-code-toolbar])';
 const tok = (h: string, pr: string) => [...h.split(' ').map((x) => `.hljs-${x}`), ...pr.split(' ').map((x) => `.token.${x}`)].join(',');
 const TOKEN_CLASSES: Record<CodeToken, string> = {
-  kw: tok('keyword selector-tag literal doctag', 'keyword atrule important'),
+  kw: tok('keyword selector-tag literal doctag', 'keyword atrule'),
   str: tok('string regexp addition attribute', 'string char regex url'),
   num: tok('number symbol bullet', 'number boolean'),
   com: tok('comment quote', 'comment prolog doctype cdata'),
   fn: tok('title.function_ section', 'function method'),
-  type: tok('title.class_ type built_in', 'class-name builtin'),
-  var: tok('variable template-variable attr', 'variable parameter'),
+  type: tok('title.class_ type built_in tag name', 'class-name builtin tag'),
+  var: tok('variable template-variable attr', 'variable parameter property attr-name'),
   const: tok('constant', 'constant symbol'),
   op: tok('operator', 'operator'),
   punct: tok('punctuation meta', 'punctuation'),
 };
 const cssVars = (palette: CodePalette): string => [
   ...Object.entries(palette).map(([key, value]) => `--mcb-code-${key}:${value}`),
-  `--mcb-code-selection:${rgbaStr(hexToRgb(palette.active), 0.28)}`,
+  `--mcb-code-selection:color-mix(in srgb,var(--mcb-code-active) 28%,transparent)`,
   `--shiki-light:${palette.ink}`, `--shiki-dark:${palette.ink}`,
 ].join(';');
 const rule = (selector: string, palette: CodePalette): string => `${selector}{${cssVars(palette)}}`;
@@ -96,28 +68,28 @@ export function buildCodeThemeCss(autoLight: CodePalette = NEUTRAL_LIGHT, autoDa
   const rules = CODE_THEMES.map((item) => rule(`${HOST}[data-mcb-code-theme="${item.id}"]`, item.palette));
   rules.push(rule(`${HOST}[data-mcb-code-theme="auto"][data-mcb-code-auto-light="${AUTO_LIGHT}"]`, autoLight));
   rules.push(rule(`html.mcb-dark ${HOST}[data-mcb-code-theme="auto"][data-mcb-code-auto-dark="${AUTO_DARK}"]`, autoDark));
-  for (const [token, selector] of Object.entries(TOKEN_CLASSES)) {
-    rules.push(`pre[data-mcb-code]:not([data-mcb-code-theme="auto"]) :is(${selector},[data-mcb-tok="${token}"]){color:var(--mcb-code-${token})!important}`);
+  for (const host of ['pre[data-mcb-code]:not([data-mcb-code-theme="auto"])', 'pre[data-mcb-code][data-mcb-code-linked]']) {
+    for (const [token, selector] of Object.entries(TOKEN_CLASSES)) rules.push(`${host} :is(${selector},[data-mcb-tok="${token}"]){color:var(--mcb-code-${token})!important}`);
+    rules.push(`${host} :is(.token.important,.hljs-strong){color:var(--mcb-code-important,var(--mcb-code-kw))!important}`);
   }
   return rules.join('\n');
 }
-let themeStyle: HTMLStyleElement | undefined, themeCss = '', lastLight: CodePalette | undefined, lastDark: CodePalette | undefined;
+let themeStyle: HTMLStyleElement | undefined, lastLight: CodePalette | undefined, lastDark: CodePalette | undefined;
 const themeOwners = new Set<object>();
 export function retainCodeThemeStyle(owner: object, light: CodePalette, dark: CodePalette): void {
   themeOwners.add(owner);
-  if (themeStyle?.isConnected && themeCss && light === lastLight && dark === lastDark) return;
+  if (themeStyle?.isConnected && light === lastLight && dark === lastDark) return;
   if (!themeStyle?.isConnected) {
     themeStyle = mountStyle('mcb-code-theme');
-    themeCss = '';
   }
   const css = buildCodeThemeCss(light, dark);
-  if (css !== themeCss) { themeStyle.textContent = css; themeCss = css; }
+  if (css !== themeStyle.textContent) themeStyle.textContent = css;
   lastLight = light; lastDark = dark;
 }
 export function releaseCodeThemeStyle(owner: object): void {
   themeOwners.delete(owner);
   if (themeOwners.size) return;
-  themeStyle?.remove(); themeStyle = undefined; themeCss = ''; lastLight = undefined; lastDark = undefined;
+  themeStyle?.remove(); themeStyle = lastLight = lastDark = undefined;
 }
 export function classifyTokenColor(color: string): CodeToken | null {
   const raw = color.trim();
@@ -140,18 +112,18 @@ export function classifyTokenColor(color: string): CodeToken | null {
   if (h < 265) return l > 0.72 ? 'kw' : 'fn';
   return h < 330 ? 'kw' : 'var';
 }
-const seenTokens = new WeakMap<HTMLElement, CodeThemeId>();
-export function applyShikiTokens(pre: HTMLElement, themeId: CodeThemeId): number {
-  if (themeId === 'auto') { clearShikiTokens(pre); return 0; }
-  const dark = CODE_THEMES.find((item) => item.id === themeId)?.dark ?? false;
+const seenTokens = new WeakMap<HTMLElement, boolean>();
+export function applyShikiTokens(pre: HTMLElement, themeId: CodeThemeId, linked = false): number {
+  if (themeId === 'auto' && !linked) { clearShikiTokens(pre); return 0; }
+  const dark = linked ? document.documentElement.classList.contains('mcb-dark') : !!CODE_THEMES.find(t => t.id === themeId)?.dark;
   let written = 0;
   for (const span of pre.querySelectorAll<HTMLElement>('span')) {
     // 固定主题互切时必须按新主题重新读取 --shiki-light/--shiki-dark，不能永久跳过。
-    if (seenTokens.get(span) === themeId) continue;
+    if (seenTokens.get(span) === dark) continue;
     const style = span.style;
     const raw = style.getPropertyValue(dark ? '--shiki-dark' : '--shiki-light') || style.color ||
       style.getPropertyValue(dark ? '--shiki-light' : '--shiki-dark');
-    if (raw) seenTokens.set(span, themeId);
+    if (raw) seenTokens.set(span, dark);
     const token = raw && classifyTokenColor(raw);
     if (token) {
       if (span.dataset.mcbTok !== token) { span.dataset.mcbTok = token; written++; }

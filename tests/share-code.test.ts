@@ -27,7 +27,7 @@ import { arb, createRng, forAll, type Arb, type Rng } from './pbt';
 
 /** Mirrors the documented share surface: visual theme keys minus machine-local wallpaper markers, plus codeTheme. */
 const SHARE_KEYS = [
-  ...THEME_KEYS.filter((key) => key !== 'bgHasLocal' && key !== 'bgLocalMeta'),
+  ...THEME_KEYS.filter((key) => key !== 'bgHasLocal' && key !== 'bgLocalMeta' && key !== 'phycatCustomId'),
   'codeTheme',
 ] as const;
 type ShareKey = (typeof SHARE_KEYS)[number];
@@ -167,7 +167,7 @@ function kitchenSinkConfig(): MuseConfig {
     msgAiOpacity: 0, msgUserMode: 'native', msgUserColor: '#000000', msgUserColor2: '#ffffff',
     msgUserOpacity: 100, msgBlur: 32, msgSaturate: 200, msgRadius: 26, msgBorder: 'none',
     msgShadow: 'float', msgSyncComposer: false, phycat: false, phycatTheme: 'terracotta',
-    phycatCallout: false, phycatMark: false, phycatHeading: false, phycatWatermark: false,
+    phycatH1Align: 'center', phycatH2Style: 'twin', phycatCallout: false, phycatMark: false, phycatHeading: false, phycatWatermark: false,
     fontPreset: 'custom', customFont: 'Test Font', monoPreset: 'custom', customMono: 'Test Mono',
     fontScope: 'global', fontSize: 20, lineHeight: 2.1, letterSpacing: 0.08, loadWebFont: false,
     customFontUrl: 'https://example.com/font.css', codeTheme: 'catppuccin-latte',

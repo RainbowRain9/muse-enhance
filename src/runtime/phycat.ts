@@ -1,46 +1,43 @@
-import { OWN, setVars } from '../core/dom';
-import { CALLOUT_META, getPhycatTheme } from '../config/presets';
+import { mountStyle, OWN, setVars } from '../core/dom';
+import { CALLOUT_META, coFields } from '../config/presets';
+import { resolvePhycatPalette } from '../config/phycat-palettes';
 import { resolveCalloutType } from '../core/utils';
 import type { MuseConfig } from '../types/config';
 
 const CALLOUT_HEAD_RE = /^\s*\[!([a-zA-Z0-9_-]+)\]([+-])?(?:[ \t]+([^\n]*))?/;
-const MARK_SKIP_SEL = `pre,code,kbd,samp,.katex,.MathJax,mjx-container,svg,textarea,input,select,option,button,script,style,mark,[contenteditable="true"],${OWN},[data-mcb-callout-src="1"],[data-mcb-mark-delim="1"]`;
+const MARK_SKIP_SEL = `pre,code,kbd,samp,.katex,.MathJax,mjx-container,svg,textarea,input,select,option,button,script,style,mark,[contenteditable="true"],[data-mcb-gen],${OWN},[data-mcb-callout-src]`;
+export type HighlightColor = 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'purple';
+export const HL_EMOJI: Record<HighlightColor, string> = { red: '🔴', orange: '🟠', yellow: '🟡', green: '🟢', blue: '🔵', purple: '🟣' };
+const HL_COLORS = Object.fromEntries(Object.entries(HL_EMOJI).map(([k, v]) => [v, k])) as Record<string, HighlightColor>;
+const INLINE_OPEN = new RegExp(`(?<!=)==(${Object.keys(HL_COLORS).join('|')})?$`, 'u');
 
-export function findHighlightSpans(text: string): { start: number; end: number; content: string }[] {
-  const spans: { start: number; end: number; content: string }[] = [];
-  let i = 0;
-  while (i < text.length - 4) {
-    const open = text.indexOf('==', i);
-    if (open < 0) break;
-    if ((open > 0 && text[open - 1] === '=') || text[open + 2] === '=' || !text[open + 2] || /\s/.test(text[open + 2])) {
-      i = open + 1; while (text[i] === '=') i++; continue;
-    }
-    let search = open + 3, found = -1;
-    while (search < text.length - 1) {
-      const close = text.indexOf('==', search);
-      if (close < 0 || text.slice(open + 2, close).includes('\n')) break;
-      if (text[close - 1] !== '=' && !/\s/.test(text[close - 1]) && text[close + 2] !== '=') { found = close; break; }
-      search = close + 1; while (text[search] === '=') search++;
-    }
-    if (found > open + 2) { spans.push({ start: open, end: found + 2, content: text.slice(open + 2, found) }); i = found + 2; }
-    else i = open + 2;
+interface Highlight { start: number; end: number; content: string; color?: HighlightColor }
+export function findHighlightSpans(text: string): Highlight[] {
+  const spans: Highlight[] = [];
+  // Never cross another delimiter, an equality operator or a line break.
+  for (const m of text.matchAll(/(?<!=)==(?![\s=])((?:[^=\r\n\u2028\u2029]|=(?!=))+)(?<!\s)==(?!=)/g)) {
+    const content = m[1], color = HL_COLORS[content.slice(0, 2)];
+    if (color && (!content[2] || /[\s=]/.test(content[2]))) continue;
+    spans.push({ start: m.index!, end: m.index! + m[0].length, content, ...(color && { color }) });
   }
   return spans;
 }
 
 export function applyPhycatThemeVars(cfg: MuseConfig, doc: HTMLElement = document.documentElement): void {
-  const on = !!cfg.phycat;
-  for (const [s, v] of [['', 1], ['-callout', cfg.phycatCallout], ['-mark-on', cfg.phycatMark], ['-heading', cfg.phycatHeading], ['-wm', cfg.phycatWatermark]] as const) {
+  const { phycat: on, phycatHeading: heading } = cfg;
+  for (const [s, v] of [['', 1], ['-callout', cfg.phycatCallout], ['-mark-on', cfg.phycatMark], ['-heading', heading], ['-wm', cfg.phycatWatermark],
+    ['-h1-center', heading && cfg.phycatH1Align === 'center'], ['-h2-twin', heading && cfg.phycatH2Style === 'twin']] as const) {
     doc.classList.toggle(`mcb-phycat${s}`, on && !!v);
   }
-  const theme = getPhycatTheme(cfg.phycatTheme);
-  const pal = doc.classList.contains('mcb-dark') ? theme.dark : theme.light;
-  setVars(doc, { ...pal, hl: pal.primary }, '--phycat-');
+  const p = resolvePhycatPalette(cfg, doc.classList.contains('mcb-dark'));
+  const css = `:root{${Object.entries(p).map(([k,v]) => `--phycat-${k.replace(/^phycat-/, '')}:${v}`).join(';')}}`;
+  const sheet = document.getElementById('mcb-phy-vars') ?? mountStyle('mcb-phy-vars');
+  if (sheet.textContent !== css) sheet.textContent = css;
 }
 
 const wrapText = (node: ChildNode, attr: 'mcbCalloutSrc' | 'mcbMarkDelim', wrapFlag = false) => {
   const s = document.createElement('span');
-  s.dataset[attr] = '1';
+  s.dataset.mcbGen = '1'; s.dataset[attr] = '1';
   if (wrapFlag) s.dataset.mcbCalloutWrap = '1';
   node.parentNode?.insertBefore(s, node);
   s.appendChild(node);
@@ -50,12 +47,13 @@ export function revertCallouts(root: ParentNode = document): void {
   for (const bq of root.querySelectorAll<HTMLElement>('blockquote.mcb-callout')) {
     bq.classList.remove('mcb-callout');
     for (const a of ['data-mcb-callout', 'data-mcb-collapsed']) bq.removeAttribute(a);
-    for (const v of ['--co-l', '--co-d', '--co-wm']) bq.style.removeProperty(v);
+    for (const v of ['--co-wm', ...coFields.map(k => '--co-' + k)]) bq.style.removeProperty(v);
     bq.querySelector(':scope > .mcb-callout-title')?.remove();
     for (const el of bq.querySelectorAll<HTMLElement>('[data-mcb-callout-src="1"]')) {
       if (el.tagName === 'SPAN' && el.dataset.mcbCalloutWrap === '1') el.replaceWith(...el.childNodes);
       else el.removeAttribute('data-mcb-callout-src');
     }
+    for (const attr of ['class','style']) if (!bq.getAttribute(attr)) bq.removeAttribute(attr);
     bq.normalize();
   }
 }
@@ -92,14 +90,14 @@ function enhanceCalloutBlock(bq: HTMLElement): void {
 
   const [, rawType, foldFlag = '', rawTitle = ''] = m;
   const canonical = resolveCalloutType(rawType), meta = CALLOUT_META[canonical] || CALLOUT_META.note;
-  const title = rawTitle.trim() || (CALLOUT_META[rawType.toLowerCase()] ? meta.label : rawType[0].toUpperCase() + rawType.slice(1));
+  const title = rawTitle.trim() || rawType[0].toUpperCase() + rawType.slice(1);
   const hideNode = (n: ChildNode) => n.nodeType === 3 ? wrapText(n, 'mcbCalloutSrc', true) : n.nodeType === 1 && ((n as HTMLElement).dataset.mcbCalloutSrc = '1');
   if (nlNode) { (nlNode as Text).splitText(nl + 1); segs.forEach(hideNode); }
   else if (!br && host !== bq && !hitBlock) host.dataset.mcbCalloutSrc = '1';
   else { runNodes.forEach(hideNode); if (br) hideNode(br); }
 
   const bar = document.createElement('div');
-  bar.className = 'mcb-callout-title'; bar.setAttribute('role', 'button'); bar.tabIndex = 0; bar.title = '点击折叠 / 展开';
+  bar.dataset.mcbGen = '1'; bar.className = 'mcb-callout-title'; bar.setAttribute('role', 'button'); bar.tabIndex = 0; bar.title = '点击折叠 / 展开';
   bar.innerHTML = `<span class="mcb-callout-icon" aria-hidden="true">${meta.icon}</span><span class="mcb-callout-title-text"></span><span class="mcb-callout-fold" aria-hidden="true">▾</span>`;
   bar.children[1].textContent = title;
   const toggle = () => { const col = bq.dataset.mcbCollapsed === '1'; bq.dataset.mcbCollapsed = col ? '0' : '1'; bar.setAttribute('aria-expanded', String(col)); };
@@ -109,7 +107,7 @@ function enhanceCalloutBlock(bq: HTMLElement): void {
   bq.classList.add('mcb-callout');
   bq.dataset.mcbCallout = canonical;
   bq.dataset.mcbCollapsed = foldFlag === '-' ? '1' : '0';
-  setVars(bq, { l: meta.light, d: meta.dark, wm: JSON.stringify(meta.wm) }, '--co-');
+  setVars(bq, { wm: JSON.stringify(meta.wm), ...Object.fromEntries(coFields.map(k => [k, `var(--phycat-callout-${canonical}-${k})`])) }, '--co-');
   bar.setAttribute('aria-expanded', String(foldFlag !== '-'));
   bq.prepend(bar);
 }
@@ -117,9 +115,10 @@ function enhanceCalloutBlock(bq: HTMLElement): void {
 export function revertHighlights(root: ParentNode = document): void {
   for (const el of root.querySelectorAll<HTMLElement>('mark.mcb-phycat-mark[data-mcb-gen="1"], [data-mcb-mark-delim="1"]')) {
     const p = el.parentNode; if (!p) continue;
-    el.replaceWith(el.tagName === 'MARK' ? `==${el.textContent ?? ''}==` : el.textContent ?? ''); p.normalize();
+    const emoji = el.tagName === 'MARK' && el.dataset.mcbHl ? HL_EMOJI[el.dataset.mcbHl as HighlightColor] : '';
+    el.replaceWith(el.tagName === 'MARK' ? `==${emoji}${el.textContent ?? ''}==` : el.textContent ?? ''); p.normalize();
   }
-  for (const el of root.querySelectorAll<HTMLElement>('[data-mcb-mark-inline="1"]')) { el.classList.remove('mcb-phycat-mark'); el.removeAttribute('data-mcb-mark-inline'); }
+  for (const el of root.querySelectorAll<HTMLElement>('[data-mcb-mark-inline="1"]')) { el.removeAttribute('data-mcb-mark-inline'); delete el.dataset.mcbHl; }
 }
 
 function enhanceHighlightsInMessage(msg: Element): void {
@@ -127,11 +126,14 @@ function enhanceHighlightsInMessage(msg: Element): void {
   for (const el of msg.querySelectorAll<HTMLElement>('strong, em, b, i')) {
     if (el.dataset.mcbMarkInline === '1' || el.closest(MARK_SKIP_SEL)) continue;
     const prev = el.previousSibling, next = el.nextSibling;
-    if (prev?.nodeType === 3 && next?.nodeType === 3 && /(?:^|[^=])==$/.test(prev.nodeValue || '') && /^==(?:$|[^=])/.test(next.nodeValue || '')) {
-      wrapText((prev as Text).splitText((prev.nodeValue || '').length - 2), 'mcbMarkDelim');
+    const open = prev?.nodeType === 3 && INLINE_OPEN.exec(prev.nodeValue!);
+    if (open && next?.nodeType === 3 && /^==(?!=)/.test(next.nodeValue!) && /^[^\s=](?:.*[^\s=])?$/.test(el.textContent ?? '')) {
+      const color = HL_COLORS[open[1]];
+      wrapText((prev as Text).splitText(open.index), 'mcbMarkDelim');
       (next as Text).splitText(2);
       wrapText(next, 'mcbMarkDelim');
-      el.classList.add('mcb-phycat-mark'); el.dataset.mcbMarkInline = '1';
+      el.dataset.mcbMarkInline = '1';
+      if (color) el.dataset.mcbHl = color;
     }
   }
   const nodes: Text[] = [];
@@ -149,7 +151,8 @@ function enhanceHighlightsInMessage(msg: Element): void {
     let last = 0;
     for (const sp of spans) {
       if (sp.start > last) frag.append(text.slice(last, sp.start));
-      const mark = document.createElement('mark'); mark.className = 'mcb-phycat-mark'; mark.dataset.mcbGen = '1'; mark.textContent = sp.content;
+      const mark = document.createElement('mark'); mark.className = 'mcb-phycat-mark'; mark.dataset.mcbGen = '1'; mark.textContent = sp.color ? sp.content.slice(2) : sp.content;
+      if (sp.color) mark.dataset.mcbHl = sp.color;
       frag.append(mark); last = sp.end;
     }
     if (last < text.length) frag.append(text.slice(last));
@@ -158,9 +161,11 @@ function enhanceHighlightsInMessage(msg: Element): void {
 }
 
 export function enhancePhycat(cfg: MuseConfig, rows?: Iterable<Element>): void {
-  const msgs = rows ? [...rows] : [...document.querySelectorAll('#hatch-chat-scroll [data-message-item],[data-mcb-md-phy="1"]')];
-  if (!cfg.phycat || !cfg.phycatCallout) revertCallouts();
-  else for (const msg of msgs) for (const bq of msg.querySelectorAll<HTMLElement>('blockquote')) enhanceCalloutBlock(bq);
-  if (!cfg.phycat || !cfg.phycatMark) revertHighlights();
-  else for (const msg of msgs) enhanceHighlightsInMessage(msg);
+  const msgs = rows ?? document.querySelectorAll('#hatch-chat-scroll [data-message-item],[data-mcb-md-phy="1"]');
+  const callout = cfg.phycat && cfg.phycatCallout, mark = cfg.phycat && cfg.phycatMark;
+  for (const msg of msgs) {
+    if (callout) for (const bq of msg.querySelectorAll<HTMLElement>('blockquote')) enhanceCalloutBlock(bq);
+    else revertCallouts(msg);
+    if (mark) enhanceHighlightsInMessage(msg); else revertHighlights(msg);
+  }
 }

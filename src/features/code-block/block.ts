@@ -5,7 +5,7 @@ import { languageLabel, lineCount, numberGutter, readSource } from './source';
 import { applyShikiTokens, AUTO_DARK, AUTO_LIGHT, clearShikiTokens, codeThemeState, releaseCodeThemeStyle, retainCodeThemeStyle, type CodeThemeState } from './theme';
 
 type BlockConfig = Omit<CodeBlockConfig, 'codeTheme'> & { codeTheme?: CodeThemeId };
-function syncTheme(el: HTMLElement | null, id?: CodeThemeId) {
+function syncTheme(el: HTMLElement | null, id?: CodeThemeId, linked = false) {
   if (!el) return;
   const set = (name: string, value?: string) => {
     if (!value) el.removeAttribute(name);
@@ -14,6 +14,7 @@ function syncTheme(el: HTMLElement | null, id?: CodeThemeId) {
   set('data-mcb-code-theme', id);
   set('data-mcb-code-auto-light', id === 'auto' ? AUTO_LIGHT : undefined);
   set('data-mcb-code-auto-dark', id === 'auto' ? AUTO_DARK : undefined);
+  set('data-mcb-code-linked', id === 'auto' && linked ? 'true' : undefined);
 }
 
 const IC = {
@@ -80,9 +81,9 @@ export class CodeBlock {
     if (this.lines !== lines || !this.count.textContent) this.count.textContent = `${lines} 行`;
     this.lines = lines; this.render();
     const state = theme ?? codeThemeState(config);
-    for (const el of [this.pre, this.bar, this.toolbar]) syncTheme(el, state.id);
+    for (const el of [this.pre, this.bar, this.toolbar]) syncTheme(el, state.id, state.linked);
     retainCodeThemeStyle(this, state.light, state.dark);
-    applyShikiTokens(this.pre, state.id);
+    applyShikiTokens(this.pre, state.id, state.linked);
   }
 
   private render(): void {

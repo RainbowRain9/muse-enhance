@@ -1,8 +1,9 @@
 import { readJson, writeJson } from '../core/storage';
 import { clamp, colorLuminance, formatFontFamily, hexToRgb, normalizeHex } from '../core/utils';
 import type { CodeThemeId, MsgBorderStyle, MsgShadowStyle, MuseConfig, ThemeMode } from '../types/config';
-import { DEFAULTS, MAX_CUSTOM_CSS, sanitizeConfigPatch } from './defaults';
-import { BG_PRESETS, FONT_PRESETS, getPhycatTheme } from './presets';
+import { DEFAULTS, MAX_CUSTOM_CSS, THEME_ID_RE, sanitizeConfigPatch } from './defaults';
+import { BG_PRESETS, FONT_PRESETS } from './presets';
+import { resolvePhycatPalette } from './phycat-palettes';
 
 export const THEME_GROUPS = {
   bg: ['bgMode', 'bgPreset', 'bgColor', 'bgImageUrl', 'bgHasLocal', 'bgLocalMeta', 'bgScope',
@@ -10,7 +11,7 @@ export const THEME_GROUPS = {
   msg: ['msgPreset', 'msgAiMode', 'msgAiColor', 'msgAiColor2', 'msgAiOpacity',
     'msgUserMode', 'msgUserColor', 'msgUserColor2', 'msgUserOpacity',
     'msgBlur', 'msgSaturate', 'msgRadius', 'msgBorder', 'msgShadow', 'msgSyncComposer'],
-  phy: ['phycat', 'phycatTheme', 'phycatCallout', 'phycatMark', 'phycatHeading', 'phycatWatermark'],
+  phy: ['phycat', 'phycatTheme', 'phycatCustomId', 'phycatH1Align', 'phycatH2Style', 'phycatCallout', 'phycatMark', 'phycatHeading', 'phycatWatermark'],
   font: ['fontPreset', 'customFont', 'monoPreset', 'customMono', 'fontScope',
     'fontSize', 'lineHeight', 'letterSpacing', 'loadWebFont', 'customFontUrl'],
 } as const satisfies Record<string, readonly (keyof MuseConfig)[]>;
@@ -55,7 +56,7 @@ const MAX_CUSTOM = 24, MAX_BACKUPS = 5;
 const MATERIAL_IDS = new Set<string>(SURFACE_MATERIALS.map((m) => m.id));
 const MATERIAL_KEYS = ['msgPreset', 'msgAiMode', 'msgAiOpacity', 'msgBlur', 'msgSaturate', 'msgBorder', 'msgShadow'] as const;
 const MATERIAL_KEY_SET = new Set<ThemeKey>(MATERIAL_KEYS);
-const PALETTE_KEYS: readonly ThemeKey[] = ['bgMode', 'bgPreset', 'bgColor', 'bgImageUrl', 'bgHasLocal', 'phycatTheme', 'fontPreset', 'monoPreset', 'msgAiColor', 'msgUserMode', 'msgUserColor'];
+const PALETTE_KEYS: readonly ThemeKey[] = ['bgMode', 'bgPreset', 'bgColor', 'bgImageUrl', 'bgHasLocal', 'phycatTheme', 'phycatCustomId', 'fontPreset', 'monoPreset', 'msgAiColor', 'msgUserMode', 'msgUserColor'];
 
 export const resolveEffectiveTone = (mode: ThemeMode, pageDark: boolean): ThemeTone => mode === 'light' ? 'light' : mode === 'dark' ? 'dark' : (pageDark ? 'dark' : 'light');
 export function resolveThemePatch(theme: ThemeEntry, tone: ThemeTone): ThemePatch {
@@ -92,12 +93,7 @@ export function applyThemeEntry(cfg: MuseConfig, theme: ThemeEntry, tone: ThemeT
   cfg.activeThemeId = theme.id;
   if (prevMat) applyMaterialOverlay(cfg, prevMat);
 }
-export function applyBuiltInTheme(cfg: MuseConfig, theme: ThemeBundle, tone: ThemeTone, preserveMaterial = false): void {
-  applyThemeEntry(cfg, theme, tone, preserveMaterial);
-}
-export function applyCustomTheme(cfg: MuseConfig, theme: CustomTheme, tone: ThemeTone, preserveMaterial = false): void {
-  applyThemeEntry(cfg, theme, tone, preserveMaterial);
-}
+export const applyBuiltInTheme = applyThemeEntry, applyCustomTheme = applyThemeEntry;
 export function applyCustomThemeTone(cfg: MuseConfig, theme: CustomTheme, tone: ThemeTone): boolean {
   // 两槽都已补成 fallback 全量 patch；只迁移两槽确实不同且用户尚未覆盖的键。
   const target = resolveCustomThemePatch(theme, tone), other = resolveCustomThemePatch(theme, tone === 'dark' ? 'light' : 'dark');
@@ -112,26 +108,11 @@ export function applyCustomThemeTone(cfg: MuseConfig, theme: CustomTheme, tone: 
 }
 export const matchesTheme = (cfg: MuseConfig, patch: ThemePatch, keys: readonly ThemeKey[] = THEME_KEYS): boolean => keys.every((k) => !(k in patch) || cfg[k] === patch[k]);
 export const themePaletteMatches = (cfg: MuseConfig, patch: ThemePatch): boolean => matchesTheme(cfg, patch, PALETTE_KEYS);
-// 自定义槽位可能是部分 patch；至少命中一个调色板键才算绑定，避免把缺失键当通配。
-const paletteBound = (cfg: MuseConfig, patch: ThemePatch): boolean => {
-  let matched = false;
-  for (const k of PALETTE_KEYS) {
-    if (!(k in patch)) continue;
-    if (cfg[k] !== patch[k]) return false;
-    matched = true;
-  }
-  return matched;
-};
-/** tone 传入当前有效明暗时只校验该侧槽位（含 fallback），避免另一侧 fallback 与当前外观相同导致误绑定。 */
-export const themeIsBound = (cfg: MuseConfig, theme: ThemeEntry, tone?: ThemeTone): boolean => {
-  if (tone) return isCustomTheme(theme)
-    ? paletteBound(cfg, resolveCustomThemePatch(theme, tone))
-    : themePaletteMatches(cfg, theme[tone]);
-  if (isCustomTheme(theme)) {
-    return paletteBound(cfg, resolveCustomThemePatch(theme, 'light')) || paletteBound(cfg, resolveCustomThemePatch(theme, 'dark'));
-  }
-  return themePaletteMatches(cfg, theme.light) || (theme.id !== 'default' && themePaletteMatches(cfg, theme.dark));
-};
+// Both built-ins and resolved custom slots include the full fallback palette.
+export function themeIsBound(cfg: MuseConfig, theme: ThemeEntry, tone?: ThemeTone): boolean {
+  const matches = (t: ThemeTone) => themePaletteMatches(cfg, resolveThemePatch(theme, t));
+  return tone ? matches(tone) : matches('light') || (theme.id !== 'default' && matches('dark'));
+}
 export const sameThemePatch = (a: ThemePatch, b: ThemePatch): boolean => THEME_KEYS.every((k) => a[k] === b[k]);
 
 export function themeTone(patch: ThemePatch, fallback: ThemeTone = 'light'): ThemeTone {
@@ -151,7 +132,7 @@ export function themePreview(patch: ThemePatch, fallbackTone: ThemeTone = 'light
     : patch.bgMode === 'color' ? normalizeHex(patch.bgColor, tone === 'dark' ? '#14161a' : '#f6f3ec')
     : patch.bgMode === 'image' ? (tone === 'dark' ? 'linear-gradient(135deg,#1b2130,#2b2440 55%,#152235)' : 'linear-gradient(135deg,#dce6ff,#f2e6ff 55%,#dff4ff)')
     : fallbackBg(tone);
-  const pal = getPhycatTheme(patch.phycatTheme)[tone];
+  const pal = resolvePhycatPalette(patch, tone === 'dark');
   const ai = patch.bgMode === 'off' && patch.msgAiMode === 'auto' ? (tone === 'dark' ? '#262b38' : '#ffffff') : normalizeHex(patch.msgAiColor, tone === 'dark' ? '#24283b' : '#ffffff');
   const aiFrameless = patch.msgAiMode === 'transparent' || (patch.msgAiOpacity ?? 64) <= 0;
   const u1 = normalizeHex(patch.msgUserColor, '#4d6bfe'), u2 = normalizeHex(patch.msgUserColor2, '#8b5cf6'), uOp = (patch.msgUserOpacity ?? 22) / 100;
@@ -172,8 +153,7 @@ const BASE = themePatch(DEFAULTS);
 /** 始终返回全量 patch：已有槽位也先铺 fallback 底再覆盖，避免 partial 槽位产生半成品主题。 */
 export function resolveCustomThemePatch(theme: CustomTheme, tone: ThemeTone): ThemePatch {
   const fallback = getBuiltInTheme(theme.fallbackThemeId || 'default')?.[tone] ?? BASE;
-  const slot = tone === 'dark' ? theme.dark : theme.light;
-  return slot ? { ...fallback, ...slot } : fallback;
+  return { ...fallback, ...theme[tone] };
 }
 const FRAMELESS: ThemePatch = {
   bgMode: 'color', bgScope: 'global', msgPreset: 'minimal', msgAiMode: 'transparent', msgAiOpacity: 0,
@@ -241,11 +221,10 @@ function loadList<T>(key: string, limit: number, read: (rec: Record<string, unkn
   return list;
 }
 const timestamp = (v?: unknown) => typeof v === 'string' ? v : new Date().toISOString();
-const THEME_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const BUILT_IN_IDS = new Set(BUILT_IN_THEMES.map((t) => t.id));
 function migratedThemeId(raw: unknown, seen: Set<string>, seq: { n: number }): string {
-  if (typeof raw === 'string' && THEME_ID_RE.test(raw) && !BUILT_IN_IDS.has(raw) && !seen.has(raw)) return raw;
   if (typeof raw === 'string' && THEME_ID_RE.test(raw) && !BUILT_IN_IDS.has(raw)) {
+    if (!seen.has(raw)) return raw;
     for (let n = 2; ; n++) {
       const suffix = `-${n}`, id = `${raw.slice(0, 64 - suffix.length)}${suffix}`;
       if (!seen.has(id) && !BUILT_IN_IDS.has(id)) return id;
@@ -261,18 +240,17 @@ export function loadCustomThemes(): CustomTheme[] {
   return loadList(CUSTOM_KEY, MAX_CUSTOM, (rec) => {
     const label = typeof rec.label === 'string' ? rec.label.trim().slice(0, 24) : '';
     if (!label) return null;
-    const dualMode = 'light' in rec || 'dark' in rec;
-    const light = dualMode ? sanitizeThemePatch(rec.light) : null;
-    const dark = dualMode ? sanitizeThemePatch(rec.dark) : null;
-    let slots: Pick<CustomTheme, 'light' | 'dark'>;
-    if (dualMode) {
-      if (!light && !dark) return null;
-      slots = { ...(light ? { light } : {}), ...(dark ? { dark } : {}) };
+    const slots: Pick<CustomTheme, 'light' | 'dark'> = {};
+    if ('light' in rec || 'dark' in rec) {
+      for (const tone of ['light','dark'] as const) {
+        const patch = sanitizeThemePatch(rec[tone]);
+        if (patch) slots[tone] = patch;
+      }
+      if (!slots.light && !slots.dark) return null;
     } else {
       const patch = sanitizeThemePatch(rec.patch);
       if (!patch) return null;
-      const tone = themeTone(patch, rec.tone === 'dark' ? 'dark' : 'light');
-      slots = tone === 'dark' ? { dark: patch } : { light: patch };
+      slots[themeTone(patch, rec.tone === 'dark' ? 'dark' : 'light')] = patch;
     }
     const id = migratedThemeId(rec.id, seen, seq);
     seen.add(id);
@@ -283,7 +261,7 @@ export function loadCustomThemes(): CustomTheme[] {
 export function getThemeBundleOrCustom(id: string, custom?: readonly CustomTheme[]): ThemeEntry | undefined {
   return getBuiltInTheme(id) ?? (custom ?? loadCustomThemes()).find((t) => t.id === id);
 }
-export const saveCustomThemes = (list: CustomTheme[]): void => writeJson(CUSTOM_KEY, list.slice(0, MAX_CUSTOM));
+export const saveCustomThemes = (list: CustomTheme[]): void => { writeJson(CUSTOM_KEY, list.slice(0, MAX_CUSTOM)); };
 export function addCustomTheme(label: string, cfg: MuseConfig, tone?: ThemeTone): CustomTheme {
   const patch = themePatch(cfg), slot = tone ?? themeTone(patch), list = loadCustomThemes();
   // 当前绑定的是自定义主题时，继承它已解析出的内置回退，避免新主题无谓退回「原版增强」。
@@ -293,7 +271,7 @@ export function addCustomTheme(label: string, cfg: MuseConfig, tone?: ThemeTone)
     : current?.id ?? 'default';
   const theme: CustomTheme = {
     id: uid('custom'), label: label.trim().slice(0, 24), createdAt: timestamp(), fallbackThemeId,
-    ...(slot === 'dark' ? { dark: patch } : { light: patch }),
+    [slot]: patch,
   };
   saveCustomThemes([theme, ...list.filter((i) => i.id !== theme.id)]);
   return theme;
@@ -301,7 +279,7 @@ export function addCustomTheme(label: string, cfg: MuseConfig, tone?: ThemeTone)
 export function updateCustomThemeSlot(id: string, cfg: MuseConfig, tone: ThemeTone): CustomTheme | undefined {
   const list = loadCustomThemes(), idx = list.findIndex((t) => t.id === id);
   if (idx < 0) return undefined;
-  const patch = themePatch(cfg), theme: CustomTheme = { ...list[idx], ...(tone === 'dark' ? { dark: patch } : { light: patch }) };
+  const patch = themePatch(cfg), theme: CustomTheme = { ...list[idx], [tone]: patch };
   list[idx] = theme;
   saveCustomThemes(list);
   return theme;
@@ -321,7 +299,7 @@ export function loadThemeBackups(): ThemeBackup[] {
     };
   });
 }
-export const saveThemeBackups = (list: ThemeBackup[]): void => writeJson(BACKUP_KEY, list.slice(0, MAX_BACKUPS));
+export const saveThemeBackups = (list: ThemeBackup[]): void => { writeJson(BACKUP_KEY, list.slice(0, MAX_BACKUPS)); };
 export function pushThemeBackup(cfg: MuseConfig, label = '切换前外观', opts: ThemeBackupOptions = {}): ThemeBackup {
   const patch = themePatch(cfg), list = loadThemeBackups();
   const includeCss = !!opts.includeCss;
@@ -388,5 +366,5 @@ export function clearStaleActiveTheme(cfg: MuseConfig, tone: ThemeTone): boolean
 
 export const activeThemeLabel = (cfg: MuseConfig, custom?: readonly CustomTheme[], tone: ThemeTone = 'light'): string => {
   const id = findActiveTheme(cfg, custom, tone);
-  return getBuiltInTheme(id ?? '')?.label ?? (custom ?? loadCustomThemes()).find((t) => t.id === id)?.label ?? '自定义搭配';
+  return getThemeBundleOrCustom(id ?? '', custom)?.label ?? '自定义搭配';
 };

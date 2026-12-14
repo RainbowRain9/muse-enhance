@@ -8,7 +8,7 @@ import type { ChatSnapshot, MuseConfig } from '../types/config';
 import { applyCustomCss, CUSTOM_CSS_STYLE_ID, isSafeMode, removeCustomCss } from './custom-css';
 import { DomEngine, chatScope, findChatPane, findComposer, findMessageLog, findScrollContainer } from './dom-engine';
 import { applyPhycatThemeVars, enhancePhycat } from './phycat';
-import runtimeCss from './style.css?inline';
+import { runtimeCss } from '../styles';
 import { getActiveOverlay, resolveBgView, resolveBodyFont, resolveMessageStyleTokens, resolveMonoFont, resolveScrimColor } from './tokens';
 
 export interface RuntimeHooks {
@@ -273,7 +273,7 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
       if (hints.dark !== dark) { hints.dark = dark; saveRuntimeHints({ dark }); }
       document.getElementById('mcb-root')?.classList.toggle('mcb-dark', dark);
       const need: [boolean, string][] = [[cfg.bgMode !== 'off', 'bg-on'], [expectAiOn, 'msg-ai-on'], [expectUserOn, 'msg-user-on'], [cfg.bubbles, 'bubbles'], [cfg.polish, 'polish'], [cfg.phycat, 'phycat']];
-      const wiped = !initial && (!style.isConnected || !doc.style.getPropertyValue('--mcb-width') || need.some(([on, k]) => on && !doc.classList.contains(`mcb-${k}`)));
+      const wiped = !initial && (!style.isConnected || !document.getElementById('mcb-phy-vars') || !doc.style.getPropertyValue('--mcb-width') || need.some(([on, k]) => on && !doc.classList.contains(`mcb-${k}`)));
       if (initial || wiped || prev !== dark) {
         doc.classList.toggle('mcb-dark', dark); hooks.onThemeToneChange?.(dark);
         if (wiped) return applyAppearance();
@@ -423,6 +423,6 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
     async clearLocalBg() { await deleteLocalBgRecord(); setLocalBgBlob(null); cfg.bgHasLocal = false; cfg.bgLocalMeta = ''; bgLoadError = ''; saveConfig(cfg); applyAppearance(); },
     dispose() {
       for (const key of ['--mcb-vv-bottom', '--mcb-vv-height']) doc.style.removeProperty(key);
-      abort.abort(); stopActions(); pendingRows.clear(); domObs.disconnect(); themeObs.disconnect(); if (rafId) cancelAnimationFrame(rafId); engine.dispose(); removeCustomCss(); },
+      abort.abort(); stopActions(); pendingRows.clear(); domObs.disconnect(); themeObs.disconnect(); if (rafId) cancelAnimationFrame(rafId); engine.dispose(); document.getElementById('mcb-phy-vars')?.remove(); removeCustomCss(); },
   };
 }

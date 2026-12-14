@@ -6,9 +6,9 @@ const BG_DB = 'muse-chat-beautify-db', BG_STORE = 'assets', BG_KEY = 'local-bg',
 export interface RuntimeHints { dark?: boolean; ambientRgb?: [number, number, number]; bgLeft?: number; bgWidth?: number }
 
 export const readJson = (key: string): unknown => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
-export const writeJson = (key: string, value: unknown): void => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} };
+export const writeJson = (key: string, value: unknown) => { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; } };
 export const loadConfig = (): MuseConfig => ({ ...DEFAULTS, ...sanitizeConfigPatch(readJson(STORE_KEY), ALL_CONFIG_KEYS).patch });
-export const saveConfig = (cfg: MuseConfig) => writeJson(STORE_KEY, cfg);
+export const saveConfig = (cfg: MuseConfig) => { writeJson(STORE_KEY, cfg); };
 
 export function loadRuntimeHints(): RuntimeHints {
   const { dark, ambientRgb, bgLeft, bgWidth } = (readJson(HINTS_KEY) ?? {}) as RuntimeHints, out: RuntimeHints = {};
@@ -18,7 +18,7 @@ export function loadRuntimeHints(): RuntimeHints {
   if (bgWidth != null && Number.isFinite(bgWidth) && bgWidth >= 200) out.bgWidth = Math.round(bgWidth);
   return out;
 }
-export const saveRuntimeHints = (patch: RuntimeHints) => writeJson(HINTS_KEY, { ...loadRuntimeHints(), ...patch });
+export const saveRuntimeHints = (patch: RuntimeHints) => { writeJson(HINTS_KEY, { ...loadRuntimeHints(), ...patch }); };
 
 async function withBgStore<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T> | void): Promise<T> {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {

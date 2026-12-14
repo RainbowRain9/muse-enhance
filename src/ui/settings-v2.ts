@@ -2,7 +2,8 @@ import { OWN, ROW, mountStyle, queryIn } from '../core/dom';
 import { icon as ico } from '../core/icons';
 import { version as APP_VERSION } from '../../package.json';
 import { DEFAULTS, MAX_CUSTOM_CSS, WIDTH_PRESETS } from '../config/defaults';
-import { BG_COLOR_SWATCHES, BG_PRESETS, getBgPreset, FONT_PRESETS, MONO_PRESETS, MSG_AI_SWATCHES, MSG_USER_SWATCHES, PHYCAT_THEMES } from '../config/presets';
+import { loadCustomPhycatPalettes, saveCustomPhycatPalettes } from '../config/phycat-palettes';
+import { BG_COLOR_SWATCHES, BG_PRESETS, getBgPreset, FONT_PRESETS, MONO_PRESETS, MSG_AI_SWATCHES, MSG_USER_SWATCHES } from '../config/presets';
 import { SURFACE_MATERIALS, THEME_GROUPS, applyMaterialOverlay, applyThemeEntry, clearStaleActiveTheme, getThemeBundleOrCustom, resolveEffectiveTone, resolveThemePatch, themeIsBound, type MaterialId } from '../config/theme-bundles';
 import { exportConfigToJson } from '../core/config-io';
 import { encodeThemeShareCode, parseConfigInput, SHARE_KEYS } from '../core/share-code';
@@ -12,12 +13,13 @@ import { createCodeBlockControls } from '../features/code-block/settings';
 import { createMdPreviewControls } from '../features/md-preview/settings';
 import { createTimelineControls } from '../features/timeline/settings';
 import type { RuntimeHandle } from '../runtime';
-import { resolveBgView, resolveBodyFont, resolveMessageStyleTokens, resolveMonoFont, resolveScrimColor } from '../runtime/tokens';
-import settingsV2Css from '../styles/settings-v2.css?inline';
+import { resolveBgView, resolveScrimColor } from '../runtime/tokens';
+import { settingsV2Css } from '../styles';
 import type { MuseConfig, SettingsTabId } from '../types/config';
 import { EntryTriggerController, INPUTS } from './entry-trigger';
 import { fields, el, trapTab, button, selectButton } from './controls';
 import { NativeSettingsHost } from './native-settings-host';
+import { createPhycatControls } from './phycat-controls';
 import { createThemeBundleControls } from './theme-bundles';
 
 const TABS: readonly [SettingsTabId, string, string, string][] = [
@@ -79,7 +81,6 @@ export function mountSettingsV2(
     <div class="mcb-v2-content" id="mcb-v2-content">${TABS.map(([id], i) => `<div class="mcb-v2-panel" data-v2-panel="${id}"${i ? ' hidden' : ''}></div>`).join('')}</div>`;
 
   const q = queryIn(settingsEl);
-  const paint = (id: string, styles: Partial<CSSStyleDeclaration>) => Object.assign(q(id).style, styles);
   const focus = (el?: HTMLElement | null) => el?.focus({ preventScroll: true });
   const tabs = settingsEl.querySelectorAll<HTMLButtonElement>('.mcb-v2-tab-btn'), panels = settingsEl.querySelectorAll<HTMLElement>('.mcb-v2-panel');
   const panelOf = (id: SettingsTabId) => q(`[data-v2-panel="${id}"]`);
@@ -134,7 +135,7 @@ export function mountSettingsV2(
   panelOf('appearance').append(
     group('主题预设包', [shareRow, themes.controls]),
     note('切换前自动备份，自定义主题仅存本机。'),
-    group(null, [el('<div class="mcb-bg-preview"><div class="mcb-bg-preview-media" id="mcb-bg-preview-media"></div><div class="mcb-bg-preview-scrim" id="mcb-bg-preview-scrim"></div><div class="mcb-bg-preview-card" id="mcb-bg-preview-card"></div></div>')], 'mcb-v2-card-preview'),
+    group(null, [el('<div class="mcb-bg-preview"><div id="mcb-bg-preview-media"></div><div id="mcb-bg-preview-scrim"></div><div id="mcb-bg-preview-card"></div></div>')], 'mcb-v2-card-preview'),
     group('背景画布', [mkSeg('mcb-bg-mode-seg', 'bgMode', 'bg-mode', [['off', '关闭'], ['preset', '渐变'], ['color', '纯色'], ['image', '图片']]), bgPresetWrap, bgColorWrap, bgImageWrap]),
     group('遮罩与氛围', [bgCtrls]),
     group(null, [mkReset('mcb-bg-reset', '重置背景设置', THEME_GROUPS.bg, clearImage)]),
@@ -174,7 +175,7 @@ export function mountSettingsV2(
   const sugStyleRow = mkSeg('mcb-sug-style-seg', 'chatSuggestionStyle', 'sug-style', [['rail', '导引条'], ['pill', '胶囊'], ['soft', '极简']], '建议按钮风格');
   syncers.push(() => { sugStyleRow.hidden = !cfg.chatSuggestions; });
   panelOf('bubbles').append(
-    group(null, [el('<div class="mcb-msg-preview"><div class="mcb-msg-pv-bg" id="mcb-msg-pv-bg"></div><div class="mcb-msg-pv-scrim" id="mcb-msg-pv-scrim"></div><div class="mcb-msg-pv-row is-user"><div class="mcb-msg-pv-bubble" id="mcb-msg-pv-user">提问气泡</div></div><div class="mcb-msg-pv-row is-ai"><div class="mcb-msg-pv-bubble" id="mcb-msg-pv-ai">回复气泡预览</div></div></div>')], 'mcb-v2-card-preview'),
+    group(null, [el('<div class="mcb-msg-preview"><div id="mcb-msg-pv-media"></div><div id="mcb-msg-pv-scrim"></div><div class="mcb-msg-pv-row is-user"><div class="mcb-msg-pv-bubble" id="mcb-msg-pv-user">提问气泡</div></div><div class="mcb-msg-pv-row is-ai"><div class="mcb-msg-pv-bubble" id="mcb-msg-pv-ai">回复气泡预览</div></div></div>')], 'mcb-v2-card-preview'),
     bubbleBanner,
     group('对话布局与质感', [mkChk('mcb-bubbles-toggle', 'bubbles', '两侧对话布局'), el(`<div class="mcb-col"><label>气泡质感（保留配色）</label><div class="mcb-msg-grid" id="mcb-msg-presets">${SURFACE_MATERIALS.map((p) => `<button class="mcb-msg-preset" type="button" data-msg-preset="${p.id}"><b>${p.label}</b><small>${p.desc}</small></button>`).join('')}</div></div>`)]),
     group('对话建议', [mkChk('mcb-sug-toggle', 'chatSuggestions', '美化对话建议按钮'), sugStyleRow]),
@@ -207,25 +208,17 @@ export function mountSettingsV2(
     mkReset('mcb-font-reset', '重置字体设置', THEME_GROUPS.font),
   ]);
   fontGrp.dataset.v2Anchor = 'font';
-  const phyCtrls = el('<div id="mcb-phy-controls"></div>');
-  phyCtrls.append(
-    el(`<div class="mcb-col"><label>主题配色方案</label><div id="mcb-phy-themes">${PHYCAT_THEMES.map((t) => `<button class="mcb-phy-chip" type="button" data-phy-theme="${t.id}"><span class="mcb-phy-dot" style="background:${t.light.grad}"></span><span>${t.label}</span></button>`).join('')}</div></div>`),
-    mkChk('mcb-phy-callout', 'phycatCallout', '解析 Callout'),
-    mkChk('mcb-phy-mark', 'phycatMark', '加粗与高亮'),
-    mkChk('mcb-phy-heading', 'phycatHeading', '标题与分割线'),
-    mkChk('mcb-phy-wm', 'phycatWatermark', 'Callout 水印'),
-  );
+  const phy = createPhycatControls(cfg, commit);
   const phyGrp = group('Phycat Markdown 风格', [
-    el('<div class="mcb-phy-preview"><div class="mcb-phy-pv-h2">二级标题</div><div>支持 <span class="mcb-phy-pv-bold">强调色加粗</span>、<span class="mcb-phy-pv-mark">==荧光高亮==</span> 与 <span class="mcb-phy-pv-em">波浪斜体</span></div><div class="mcb-phy-pv-co"><b>💡 Tip 提示框</b>：&gt; [!type]，+/- 折叠</div></div>'),
-    mkChk('mcb-phy-toggle', 'phycat', '启用 Phycat Markdown 风格'), phyCtrls,
-    mkReset('mcb-phy-reset', '重置 Phycat 设置', THEME_GROUPS.phy),
+    el('<div class="mcb-preview" data-mcb-md-phy="preview"><h2>二级标题</h2><div><strong>强调色加粗</strong>、<mark>荧光高亮</mark> 与 <em>波浪斜体</em></div><div class="mcb-phy-pv-co">💡 Tip 提示框：&gt; [!type]，+/- 折叠</div></div>'),
+    phy.controls,
   ]);
   phyGrp.dataset.v2Anchor = 'phycat';
   const applyPlugin = () => { saveConfig(cfg); onAppearance?.(); };
   const codeBlock = createCodeBlockControls(cfg, applyPlugin);
   const mdPreview = createMdPreviewControls(cfg, commit);
   panelOf('typography').append(
-    group(null, [el('<div class="mcb-preview"><div id="mcb-preview-text">Muse 12345</div><div class="mcb-preview-code" id="mcb-preview-code">const muse = () =&gt; "0O 1lI != ===";</div></div>')], 'mcb-v2-card-preview'),
+    group(null, [el('<div class="mcb-preview"><div id="mcb-preview-text">Muse 12345</div><div id="mcb-preview-code">const muse = () =&gt; "0O 1lI != ===";</div></div>')], 'mcb-v2-card-preview'),
     fontGrp, phyGrp, group('文件预览 Markdown', [mdPreview.controls]), group('代码块', [codeBlock.controls]), group('基础视觉增强', [mkChk('mcb-polish-toggle', 'polish', '阅读排版与视觉增强')]),
   );
 
@@ -265,6 +258,7 @@ export function mountSettingsV2(
     group('配置备份与分享', [
       el(`<div class="mcb-v2-io-actions">${button('v2-export-btn', '复制配置 JSON')}${button('v2-share-code-btn', '复制分享码')}</div>`),
       el('<div class="mcb-row"><label for="mcb-v2-share-css">分享码附带自定义 CSS</label><input id="mcb-v2-share-css" type="checkbox"></div>'),
+      el('<div class="mcb-row"><label for="mcb-v2-share-phycat">分享码附带当前自定义 Phycat 配色</label><input id="mcb-v2-share-phycat" type="checkbox"></div>'),
       el(`<div class="mcb-v2-btn-row">${button('v2-import-toggle', '导入配置或分享码')}</div>`),
       el(`<div class="mcb-v2-io-box" id="mcb-v2-import-box" hidden><textarea id="mcb-v2-import-text" placeholder="粘贴分享码（MUSE1:...）或配置 JSON"></textarea>${button('v2-import-apply', '应用导入')}</div>`),
       el(status('io')),
@@ -282,7 +276,6 @@ export function mountSettingsV2(
   choices(settingsEl, 'w', 'width', 'mcb-chip-on', v => { cfg.width = Number(v); });
   choices(settingsEl, 'bg-preset', 'bgPreset', 'mcb-tile-on', v => { cfg.bgMode = 'preset'; cfg.bgPreset = v; });
   choices(settingsEl, 'msg-preset', 'msgPreset', 'mcb-msg-on', v => applyMaterialOverlay(cfg, v as MaterialId));
-  choices(settingsEl, 'phy-theme', 'phycatTheme', 'mcb-phy-on', v => { cfg.phycat = true; cfg.phycatTheme = v as MuseConfig['phycatTheme']; });
   const bgUrl = q<HTMLInputElement>('#mcb-bg-url'), bgFile = q<HTMLInputElement>('#mcb-bg-file'), bgStatus = q('#mcb-bg-status');
   bgUrl.oninput = debounce(() => { cfg.bgImageUrl = bgUrl.value.trim(); if (cfg.bgImageUrl && cfg.bgHasLocal) cfg.bgHasLocal = false; commit(); }, 250);
   q('#mcb-bg-upload-btn').onclick = () => bgFile.click();
@@ -302,7 +295,7 @@ export function mountSettingsV2(
     sync();
     const dark = isDark(), tone = resolveEffectiveTone(cfg.themeMode, dark), sampled = runtime?.getSampledBgRgb() ?? null;
     root!.classList.toggle('mcb-dark', dark);
-    themes.sync(); timeline.sync(); codeBlock.sync(); mdPreview.sync();
+    themes.sync(); timeline.sync(); codeBlock.sync(); mdPreview.sync(); phy.sync();
     const bound = cfg.activeThemeId ? getThemeBundleOrCustom(cfg.activeThemeId) : undefined;
     if (!bound || bound.id === 'default' || !themeIsBound(cfg, bound, tone)) bubbleBanner.hidden = true;
     else {
@@ -318,28 +311,14 @@ export function mountSettingsV2(
     const bgErr = runtime?.getBgLoadError() || '';
     bgStatus.classList.toggle('mcb-err', !!bgErr);
     bgStatus.textContent = bgErr || (cfg.bgHasLocal ? `本地图：${cfg.bgLocalMeta || '已缓存'}` : cfg.bgImageUrl ? '网络图片' : '本地支持 PNG / JPG / WebP / GIF');
-    const t = resolveMessageStyleTokens(cfg, dark, sampled);
+    const { previewCss, src } = resolveBgView(cfg, dark, sampled, runtime?.getLocalBgUrl());
     const scrim = cfg.bgMode === 'off' ? 'transparent' : resolveScrimColor(cfg, dark);
-    const { src: imgSrc, previewCss: bgCss } = resolveBgView(cfg, dark, sampled, runtime?.getLocalBgUrl());
-    paint('#mcb-bg-preview-media', { filter: cfg.bgBlur > 0 ? `blur(${Math.min(10, cfg.bgBlur * 0.5)}px)` : '', background: bgCss });
-    q('#mcb-bg-preview-scrim').style.backgroundColor = scrim;
-    const pvCard = q('#mcb-bg-preview-card'), pvGlass = cfg.bgMode !== 'off' && cfg.bgGlass && !t.aiTransparent;
-    pvCard.textContent = cfg.bgMode === 'off' ? '原生背景' : cfg.bgMode === 'preset' ? `渐变：${getBgPreset(cfg.bgPreset).label}` : cfg.bgMode === 'color' ? `纯色：${bgCss}` : imgSrc ? '壁纸预览' : '请添加图片';
-    Object.assign(pvCard.style, { backgroundColor: pvGlass ? 'var(--mcb-ai-bg)' : 'transparent', color: cfg.bgMode === 'off' ? '' : ((pvGlass ? t.aiSurfaceDark : t.bgDark) ? '#f3f4f6' : '#111827') });
-    paint('#mcb-msg-pv-bg', { filter: cfg.bgBlur > 0 ? `blur(${Math.min(8, cfg.bgBlur * 0.4)}px)` : '', background: bgCss || (dark ? 'linear-gradient(135deg,#111520,#191e2e)' : 'linear-gradient(135deg,#eef2ff,#f8fafc)') });
-    q('#mcb-msg-pv-scrim').style.backgroundColor = scrim;
-    for (const role of ['ai', 'user'] as const) {
-      const on = t[`${role}On`];
-      paint(`#mcb-msg-pv-${role}`, {
-        background: on ? t[`${role}Bg`] : role === 'ai' ? 'var(--mcb-panel)' : 'var(--mcb-input-bg)',
-        border: `1px solid ${on ? t[`${role}Border`] : 'var(--mcb-border)'}`, borderRadius: `${Math.min(18, t.radiusPx)}px`,
-        color: on && t[`${role}Fg`] || 'var(--mcb-fg)',
-      });
+    for (const id of ['#mcb-bg-preview', '#mcb-msg-pv']) {
+      Object.assign(q(id + '-media').style, { filter: `blur(${Math.min(10, cfg.bgBlur / 2)}px)`, background: previewCss });
+      q(id + '-scrim').style.backgroundColor = scrim;
     }
+    q('#mcb-bg-preview-card').textContent = cfg.bgMode === 'off' ? '原生背景' : cfg.bgMode === 'preset' ? getBgPreset(cfg.bgPreset).label : cfg.bgMode === 'color' ? previewCss : src ? '壁纸预览' : '请添加图片';
     fontUrl.value = cfg.customFontUrl || '';
-    paint('#mcb-preview-text', { fontFamily: resolveBodyFont(cfg) || '', fontSize: cfg.fontSize >= 13 ? `${cfg.fontSize}px` : '14px', lineHeight: cfg.lineHeight >= 1.4 ? String(cfg.lineHeight) : '1.6', letterSpacing: cfg.letterSpacing > 0 ? `${cfg.letterSpacing}em` : 'normal' });
-    q('#mcb-preview-code').style.fontFamily = resolveMonoFont(cfg) || 'ui-monospace, monospace';
-    phyCtrls.hidden = !cfg.phycat;
   };
 
   // Navigation, Dual-host, IO & Shortcuts
@@ -408,12 +387,13 @@ export function mountSettingsV2(
   const showIo = (msg: string, st: 'ok' | 'err' | '' = '') => setMsg(ioMsgEl, msg, st);
   const copy = async (target: HTMLElement, share = true) => {
     const includeCss = q<HTMLInputElement>('#mcb-v2-share-css').checked && !!cfg.customCss.trim();
+    const includePhycat = q<HTMLInputElement>('#mcb-v2-share-phycat').checked && !!cfg.phycatCustomId;
     let text: string;
-    try { text = share ? await encodeThemeShareCode(cfg, { includeCss }) : exportConfigToJson(cfg); }
+    try { text = share ? await encodeThemeShareCode(cfg, { includeCss, includePhycat }) : exportConfigToJson(cfg); }
     catch (err) { setMsg(target, err instanceof Error ? err.message : '导出失败', 'err'); return; }
     try {
       await navigator.clipboard.writeText(text);
-      setMsg(target, share ? `分享码已复制（${includeCss ? '含' : '不含'}自定义 CSS）` : '配置 JSON 已复制 ✓', 'ok');
+      setMsg(target, share ? `分享码已复制（${includeCss ? '含' : '不含'}自定义 CSS，${includePhycat ? '含自定义 Phycat 配色' : '不含完整配色'}）` : '配置 JSON 已复制 ✓', 'ok');
     } catch {
       switchTab('general'); importBoxEl.hidden = false; importTextEl.value = text; importTextEl.select();
       showIo('请手动复制上方内容', 'err');
@@ -427,14 +407,18 @@ export function mountSettingsV2(
   q('#mcb-v2-import-apply').onclick = async () => {
     const res = await parseConfigInput(importTextEl.value);
     if (!res.ok) { showIo(res.error, 'err'); return; }
-    const count = Object.keys(res.patch).length, src = res.via === 'share' ? '分享码' : '配置 JSON';
+    const count = Object.keys(res.patch).length + (res.palettes?.length ?? 0), src = res.via === 'share' ? '分享码' : '配置 JSON';
     if (res.includesCss) res.patch.customCssEnabled = res.patch.customCssLive = false;
     themes.backup(`导入${src}前`, res.includesCss);
-    // 分享码只编码与 DEFAULTS 的差量，应用前需先还原视觉键并清除本机壁纸/主题绑定，避免旧主题残留。
+    if (res.palettes?.length) {
+      const incoming = new Set(res.palettes.map(p => p.id));
+      if (!saveCustomPhycatPalettes([...res.palettes, ...loadCustomPhycatPalettes().filter(p => !incoming.has(p.id))])) return showIo('配色库已满或无法写入', 'err');
+    }
+    // 分享码只编码与 DEFAULTS 的差量，未附带调色盘时清除本机自定义绑定，避免旧配置残留。
     if (res.via === 'share') {
       const dst = cfg as unknown as Record<keyof MuseConfig, unknown>;
       for (const k of SHARE_KEYS) dst[k] = DEFAULTS[k];
-      cfg.bgHasLocal = false; cfg.bgLocalMeta = ''; cfg.activeThemeId = '';
+      cfg.bgHasLocal = false; cfg.bgLocalMeta = cfg.activeThemeId = cfg.phycatCustomId = '';
     }
     Object.assign(cfg, res.patch);
     refreshConfig();

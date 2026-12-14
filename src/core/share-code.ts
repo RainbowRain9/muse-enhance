@@ -1,20 +1,21 @@
 import { DEFAULTS, MAX_CUSTOM_CSS, sanitizeConfigPatch } from '../config/defaults';
+import { getCustomPhycatPalette, sanitizeCustomPhycatPalettes } from '../config/phycat-palettes';
 import { THEME_KEYS } from '../config/theme-bundles';
-import type { MuseConfig } from '../types/config';
+import type { CustomPhycatPalette, MuseConfig } from '../types/config';
 import { parseImportedConfig } from './config-io';
 
-export interface ShareCodeOptions { includeCss?: boolean }
-export interface ShareDecodeResult { patch: Partial<MuseConfig>; includesCss: boolean }
+export interface ShareCodeOptions { includeCss?: boolean; includePhycat?: boolean }
+export interface ShareDecodeResult { patch: Partial<MuseConfig>; includesCss: boolean; palettes?: CustomPhycatPalette[] }
 
 export const MAX_SHARE_CODE_LENGTH = Math.ceil(((MAX_CUSTOM_CSS * 2 + 8192) * 4) / 3) + 32;
 const PREFIX_DEFLATE = 'MUSE1:';
 const PREFIX_RAW = 'MUSE1R:';
 
 export const SHARE_KEYS: readonly (keyof MuseConfig)[] = [
-  ...THEME_KEYS.filter((k) => k !== 'bgHasLocal' && k !== 'bgLocalMeta'),
+  ...THEME_KEYS.filter((k) => k !== 'bgHasLocal' && k !== 'bgLocalMeta' && k !== 'phycatCustomId'),
   'codeTheme',
 ];
-const SHARE_IMPORT_KEYS: readonly (keyof MuseConfig)[] = [...SHARE_KEYS, 'customCss'];
+const SHARE_IMPORT_KEYS: readonly (keyof MuseConfig)[] = [...SHARE_KEYS, 'customCss', 'phycatCustomId'];
 
 function encodeBase64Url(bytes: Uint8Array): string {
   let bin = '';
@@ -50,7 +51,12 @@ export async function encodeThemeShareCode(cfg: MuseConfig, opts: ShareCodeOptio
   for (const key of SHARE_KEYS) if (cfg[key] !== DEFAULTS[key]) delta[key] = cfg[key];
   if (opts.includeCss && cfg.customCss) delta.customCss = cfg.customCss;
   if (delta.bgMode === 'image' && cfg.bgHasLocal && !String(cfg.bgImageUrl || '').trim()) delta.bgMode = 'off';
-  const bytes = new TextEncoder().encode(JSON.stringify(delta));
+  const payload: Record<string, unknown> = delta;
+  if (opts.includePhycat && cfg.phycatCustomId) {
+    const rec = getCustomPhycatPalette(cfg.phycatCustomId);
+    if (rec) { payload.phycatCustomId = rec.id; payload.phycatPalettes = [rec]; }
+  }
+  const bytes = new TextEncoder().encode(JSON.stringify(payload));
   let deflated: string | null = null;
   try { deflated = PREFIX_DEFLATE + encodeBase64Url(await pipeRaw(bytes, 'CompressionStream')); } catch {}
   if (deflated && deflated.length <= MAX_SHARE_CODE_LENGTH) return deflated;
@@ -87,7 +93,9 @@ export async function decodeThemeShareCode(
     if (!matched && Object.keys(parsed as Record<string, unknown>).length > 0) return fail('未找到主题字段');
     const includesCss = Object.hasOwn(patch, 'customCss');
     if (includesCss) { patch.customCssEnabled = false; patch.customCssLive = false; }
-    return { ok: true, patch, includesCss };
+    const palettes = sanitizeCustomPhycatPalettes(parsed.phycatPalettes).filter(p => p.id === patch.phycatCustomId);
+    if (!palettes.length) delete patch.phycatCustomId;
+    return { ok: true, patch, includesCss, ...(palettes.length ? { palettes } : {}) };
   } catch {
     return fail('分享码不完整或无效');
   }
@@ -96,7 +104,7 @@ export async function decodeThemeShareCode(
 export async function parseConfigInput(
   text: string,
 ): Promise<
-  { ok: true; patch: Partial<MuseConfig>; via: 'share' | 'json'; includesCss: boolean } | { ok: false; error: string }
+  { ok: true; patch: Partial<MuseConfig>; via: 'share' | 'json'; includesCss: boolean; palettes?: CustomPhycatPalette[] } | { ok: false; error: string }
 > {
   const share = isThemeShareCode(text);
   const res = share ? await decodeThemeShareCode(text) : parseImportedConfig(text);

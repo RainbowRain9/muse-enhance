@@ -1,13 +1,13 @@
 import { queryIn, setVars } from '../core/dom';
 import { icon as svgIcon } from '../core/icons';
 import {
-  BUILT_IN_THEMES, activeThemeLabel, addCustomTheme, applyBuiltInTheme, applyCustomTheme, applyCustomThemeTone,
+  BUILT_IN_THEMES, activeThemeLabel, addCustomTheme, applyThemeEntry, applyCustomThemeTone,
   applyThemePatch, findActiveTheme, getBuiltInTheme, getThemeBundleOrCustom, isCustomTheme, loadCustomThemes,
   loadThemeBackups, matchesTheme, popThemeBackup, pushThemeBackup, removeCustomTheme, resolveEffectiveTone,
   resolveThemePatch, themeFontFamily, themeIsBound, themePreview, updateCustomThemeSlot,
   type CustomTheme, type ThemeEntry, type ThemePatch, type ThemeTone,
 } from '../config/theme-bundles';
-import { fields, el, button, selectButton } from './controls';
+import { fields, el, button, option, selectButton } from './controls';
 import type { MuseConfig } from '../types/config';
 
 const TRASH = svgIcon('<path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m5 5v5m4-5v5"/>');
@@ -18,10 +18,6 @@ const toneLabel = (tone: ThemeTone): string => tone === 'dark' ? '深色' : '浅
 const slotsOf = (theme: CustomTheme): SlotKind => theme.light && theme.dark ? 'dual' : theme.dark ? 'dark' : 'light';
 const slotBadge = (slots: SlotKind): string => slots === 'dual' ? '双模' : slots === 'dark' ? '深' : '浅';
 const fallbackLabel = (theme: CustomTheme): string => getBuiltInTheme(theme.fallbackThemeId || 'default')?.label ?? '原版增强';
-const slotTitle = (slots: SlotKind, theme: CustomTheme): string => slots === 'dual'
-  ? '浅色与深色槽位均已保存'
-  : slots === 'light' ? `仅保存浅色槽位，深色回退到「${fallbackLabel(theme)}」`
-  : `仅保存深色槽位，浅色回退到「${fallbackLabel(theme)}」`;
 const slotDesc = (slots: SlotKind, theme: CustomTheme): string => slots === 'dual'
   ? '双模 · 浅色 + 深色'
   : slots === 'light' ? `仅浅色 · 深色回退「${fallbackLabel(theme)}」`
@@ -92,8 +88,7 @@ export function createThemeBundleControls(cfg: MuseConfig, commit: () => void, g
     const tone = effTone();
     if (cfg.activeThemeId === theme.id && matchesTheme(cfg, resolveThemePatch(theme, tone))) return status(`当前：${theme.label}`);
     backup(activeThemeLabel(cfg, custom, tone));
-    if (isCustomTheme(theme)) applyCustomTheme(cfg, theme, tone, false);
-    else applyBuiltInTheme(cfg, theme, tone, false);
+    applyThemeEntry(cfg, theme, tone);
     commit(); sync();
     status(`已应用 ${theme.label}（${toneLabel(tone)}），已备份`);
   }
@@ -118,12 +113,12 @@ export function createThemeBundleControls(cfg: MuseConfig, commit: () => void, g
       if (isCustomTheme(theme)) {
         const slots = slotsOf(theme), meta = card.querySelector('.mcb-theme-meta')!;
         card.dataset.slots = slots;
-        const badge = el('<span class="mcb-theme-slot-badge mcb-theme-badge"></span>');
-        badge.textContent = slotBadge(slots); badge.title = slotTitle(slots, theme);
+        const badge = el('<span class="mcb-theme-badge"></span>');
+        badge.textContent = slotBadge(slots); badge.title = slotDesc(slots, theme);
         meta.prepend(badge);
         card.querySelector('.mcb-theme-desc')!.textContent = '自定义搭配';
         const note = el('<span class="mcb-theme-slot-note"></span>');
-        note.textContent = slotDesc(slots, theme); meta.append(note);
+        note.textContent = badge.title; meta.append(note);
       } else card.querySelector('.mcb-theme-desc')!.textContent = theme.description;
       card.onclick = () => apply(theme); cards.set(card, theme); wrap.append(card);
       if (isCustomTheme(theme)) {
@@ -153,7 +148,7 @@ export function createThemeBundleControls(cfg: MuseConfig, commit: () => void, g
     const tone = effTone(), currentTone = lastTone ?? tone, bound = getThemeBundleOrCustom(cfg.activeThemeId, custom);
     if (!bound || !themeIsBound(cfg, bound, currentTone)) cfg.activeThemeId = '';
     else if (isCustomTheme(bound)) applyCustomThemeTone(cfg, bound, tone);
-    else if (bound.id !== 'default') applyBuiltInTheme(cfg, bound, tone, true);
+    else if (bound.id !== 'default') applyThemeEntry(cfg, bound, tone, true);
     commit(); sync();
     status(`${bound?.label ?? '主题'} · ${cfg.themeMode === 'auto' ? '跟随系统：' : '始终'}${toneLabel(tone)}`);
   }
@@ -163,16 +158,7 @@ export function createThemeBundleControls(cfg: MuseConfig, commit: () => void, g
   function syncForm() {
     if (form.hidden) return;
     const tone = effTone(), other: ThemeTone = tone === 'dark' ? 'light' : 'dark';
-    const frag = document.createDocumentFragment(), fresh = document.createElement('option');
-    fresh.value = ''; fresh.textContent = '新建自定义主题'; frag.append(fresh);
-    for (const theme of custom) {
-      const opt = document.createElement('option');
-      opt.value = theme.id;
-      opt.textContent = `更新：${theme.label}`;
-      opt.title = `${theme[tone] ? '覆盖' : '补齐'}${toneLabel(tone)}槽位`;
-      frag.append(opt);
-    }
-    targetSelect.replaceChildren(frag);
+    targetSelect.replaceChildren(option('新建自定义主题'), ...custom.map(t => option(`更新：${t.label}`, t.id, `${t[tone] ? '覆盖' : '补齐'}${toneLabel(tone)}槽位`)));
     if (!custom.some((t) => t.id === saveTarget)) saveTarget = '';
     targetSelect.value = saveTarget;
     const target = custom.find((t) => t.id === saveTarget);
@@ -180,7 +166,7 @@ export function createThemeBundleControls(cfg: MuseConfig, commit: () => void, g
     saveHintEl.textContent = target ? `更新${toneLabel(tone)}槽位` : `保存为${toneLabel(tone)}模式`;
     okBtn.textContent = target ? '更新' : '保存';
     okBtn.dataset.suffix = target ? `${toneLabel(tone)}槽位` : `为${toneLabel(tone)}`;
-    okBtn.setAttribute('aria-label', target ? `更新${toneLabel(tone)}槽位` : `保存为${toneLabel(tone)}`);
+    okBtn.setAttribute('aria-label', okBtn.textContent + okBtn.dataset.suffix);
     if (!target) {
       hintEl.textContent = `当前保存槽位：${toneLabel(tone)}；未配置的${toneLabel(other)}会回退到内置主题`;
     } else {
@@ -191,18 +177,13 @@ export function createThemeBundleControls(cfg: MuseConfig, commit: () => void, g
   }
   const hideForm = () => { form.hidden = true; nameInput.value = ''; saveTarget = ''; targetSelect.value = ''; };
   const saveCustom = () => {
-    const tone = effTone();
-    if (saveTarget) {
-      const theme = updateCustomThemeSlot(saveTarget, cfg, tone);
-      if (!theme) { status('主题已不存在，请重新选择', true); custom = loadCustomThemes(); render(); return; }
-      applyCustomTheme(cfg, theme, tone, false); custom = loadCustomThemes(); hideForm(); commit(); render();
-      status(`已更新「${theme.label}」的${toneLabel(tone)}槽位`); return;
-    }
-    const label = nameInput.value.trim();
-    if (!label) { status('请输入主题名称', true); nameInput.focus({ preventScroll: true }); return; }
-    const theme = addCustomTheme(label, cfg, tone);
-    applyCustomTheme(cfg, theme, tone, false); custom = loadCustomThemes(); hideForm(); commit(); render();
-    status(`已保存「${label}」`);
+    const tone = effTone(), label = nameInput.value.trim();
+    if (!saveTarget && !label) { status('请输入主题名称', true); nameInput.focus({ preventScroll: true }); return; }
+    const theme = saveTarget ? updateCustomThemeSlot(saveTarget, cfg, tone) : addCustomTheme(label, cfg, tone);
+    custom = loadCustomThemes();
+    if (!theme) { status('主题已不存在，请重新选择', true); render(); return; }
+    status(saveTarget ? `已更新「${theme.label}」的${toneLabel(tone)}槽位` : `已保存「${label}」`);
+    applyThemeEntry(cfg, theme, tone); hideForm(); commit(); render();
   };
   saveBtn.onclick = () => {
     form.hidden = false; nameInput.value = ''; saveTarget = '';

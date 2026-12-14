@@ -35,6 +35,7 @@ export function normalizeEntryMode(raw: unknown): EntryMode {
   return 'native';
 }
 
+export const THEME_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 export const STORE_KEY = 'muse-chat-beautify:v1';
 /** Shared phone breakpoint: entry trigger, native host, DOM width release and Timeline drawer. */
 export const NARROW_MAX_WIDTH = 640;
@@ -92,6 +93,9 @@ export const DEFAULTS: MuseConfig = {
   msgSyncComposer: true,
   phycat: true,
   phycatTheme: 'mint',
+  phycatCustomId: '',
+  phycatH1Align: 'left',
+  phycatH2Style: 'capsule',
   phycatCallout: true,
   phycatMark: true,
   phycatHeading: true,
@@ -109,28 +113,31 @@ export const COLOR_CONFIG_KEYS = new Set<keyof MuseConfig>([
   'bgColor', 'msgAiColor', 'msgAiColor2', 'msgUserColor', 'msgUserColor2',
 ]);
 
-const VALID_ENTRY_MODES = new Set(['native', 'topbar', 'floating', 'rail', 'both']);
+const choices = (values: string) => new Set(values.split(' '));
+const VALID_ENTRY_MODES = choices('native topbar floating rail both');
 const ENUM_CONFIG_SETS: Partial<Record<keyof MuseConfig, ReadonlySet<string>>> = {
-  bgMode: new Set(['off', 'preset', 'color', 'image']),
+  bgMode: choices('off preset color image'),
   bgPreset: new Set(BG_PRESETS.map((p) => p.id)),
-  bgScope: new Set(['chat', 'global']),
-  bgOverlayTone: new Set(['auto', 'light', 'dark']),
-  bgFit: new Set(['cover', 'contain', 'tile']),
-  bgPos: new Set(['center', 'top', 'bottom']),
-  msgPreset: new Set(['auto', 'frosted', 'crystal', 'tinted', 'paper', 'minimal', 'custom']),
-  msgAiMode: new Set(['auto', 'color', 'gradient', 'transparent']),
-  msgUserMode: new Set(['auto', 'color', 'gradient', 'native']),
-  msgBorder: new Set(['none', 'subtle', 'luminous']),
-  msgShadow: new Set(['none', 'soft', 'float']),
+  bgScope: choices('chat global'),
+  bgOverlayTone: choices('auto light dark'),
+  bgFit: choices('cover contain tile'),
+  bgPos: choices('center top bottom'),
+  msgPreset: choices('auto frosted crystal tinted paper minimal custom'),
+  msgAiMode: choices('auto color gradient transparent'),
+  msgUserMode: choices('auto color gradient native'),
+  msgBorder: choices('none subtle luminous'),
+  msgShadow: choices('none soft float'),
   phycatTheme: new Set(PHYCAT_THEMES.map((t) => t.id)),
+  phycatH1Align: choices('left center'),
+  phycatH2Style: choices('capsule twin'),
   fontPreset: new Set(FONT_PRESETS.map((f) => f.id)),
   monoPreset: new Set(MONO_PRESETS.map((f) => f.id)),
-  fontScope: new Set(['chat', 'global']),
-  timelinePosition: new Set(['left', 'right']),
-  timelineTrigger: new Set(['hover', 'click']),
-  codeTheme: new Set(['auto', 'one-dark', 'tokyo-night', 'tokyo-night-day', 'github-dark', 'github-light', 'catppuccin-mocha', 'catppuccin-latte', 'nord']),
-  themeMode: new Set(['auto', 'light', 'dark']),
-  chatSuggestionStyle: new Set(['rail', 'pill', 'soft']),
+  fontScope: choices('chat global'),
+  timelinePosition: choices('left right'),
+  timelineTrigger: choices('hover click'),
+  codeTheme: choices('auto one-dark tokyo-night tokyo-night-day github-dark github-light catppuccin-mocha catppuccin-latte nord'),
+  themeMode: choices('auto light dark'),
+  chatSuggestionStyle: choices('rail pill soft'),
 };
 
 // Slider step is a UI increment, not the precision of an imported value (e.g. lineHeight 1.78).
@@ -159,53 +166,22 @@ export function sanitizeConfigPatch<K extends keyof MuseConfig>(
   const patch: Partial<Record<K, unknown>> = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { patch: {}, matched: 0 };
   const source = raw as Record<string, unknown>;
-  let matched = 0;
-
   for (const key of allowedKeys) {
-    if (excludeKeys?.has(key) || !(key in source)) continue;
-    const value = source[key];
-    const fallback = DEFAULTS[key];
-
-    if (typeof fallback === 'boolean') {
-      if (typeof value === 'boolean') { patch[key] = value; matched++; }
-      continue;
+    if (excludeKeys?.has(key) || !Object.hasOwn(source, key)) continue;
+    const value = source[key], fallback = DEFAULTS[key];
+    if (typeof value !== typeof fallback) continue;
+    if (typeof value === 'boolean') patch[key] = value;
+    else if (typeof value === 'number' && Number.isFinite(value)) patch[key] = sanitizeConfigNumber(key, value);
+    else if (typeof value === 'string') {
+      if (key === 'customCss') { patch[key] = value.slice(0, MAX_CUSTOM_CSS); continue; }
+      if (value.length > 2048 || (key === 'activeThemeId' && value.length > 64)) continue;
+      if (key === 'phycatCustomId' && value && !THEME_ID_RE.test(value)) continue;
+      if (key === 'entryMode' && !VALID_ENTRY_MODES.has(value)) continue;
+      if (ENUM_CONFIG_SETS[key]?.has(value) === false) continue;
+      patch[key] = key === 'entryMode' ? normalizeEntryMode(value) : COLOR_CONFIG_KEYS.has(key) ? normalizeHex(value, String(fallback)) : value;
     }
-    if (typeof fallback === 'number') {
-      if (typeof value === 'number' && Number.isFinite(value)) {
-        patch[key] = sanitizeConfigNumber(key, value);
-        matched++;
-      }
-      continue;
-    }
-    if (typeof value !== 'string') continue;
-    // 自定义 CSS 单独限流：超长时截断而非整段丢弃，其余字符串仍保持 2048 上限。
-    if (key === 'customCss') {
-      patch[key] = value.slice(0, MAX_CUSTOM_CSS);
-      matched++;
-      continue;
-    }
-    if (value.length > 2048) continue;
-    if (key === 'entryMode') {
-      if (!VALID_ENTRY_MODES.has(value)) continue;
-      patch[key] = normalizeEntryMode(value);
-      matched++;
-      continue;
-    }
-    if (key === 'activeThemeId' && value.length > 64) continue;
-    if (COLOR_CONFIG_KEYS.has(key)) {
-      patch[key] = normalizeHex(value, String(fallback));
-      matched++;
-      continue;
-    }
-    const allowed = ENUM_CONFIG_SETS[key];
-    if (allowed) {
-      if (allowed.has(value)) { patch[key] = value; matched++; }
-      continue;
-    }
-    patch[key] = value;
-    matched++;
   }
-  return { patch: patch as Partial<Pick<MuseConfig, K>>, matched };
+  return { patch: patch as Partial<Pick<MuseConfig, K>>, matched: Object.keys(patch).length };
 }
 
 export const ALL_CONFIG_KEYS = Object.keys(DEFAULTS) as (keyof MuseConfig)[];

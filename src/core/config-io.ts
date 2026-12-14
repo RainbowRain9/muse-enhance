@@ -1,11 +1,13 @@
 import { ALL_CONFIG_KEYS, sanitizeConfigPatch } from '../config/defaults';
-import type { MuseConfig } from '../types/config';
+import { loadCustomPhycatPalettes, sanitizeCustomPhycatPalettes } from '../config/phycat-palettes';
+import type { CustomPhycatPalette, MuseConfig } from '../types/config';
 
 export interface ExportedConfigBundle {
   schema: 'muse-chat-beautify-config';
   version: number;
   exportedAt: string;
   config: Partial<MuseConfig>;
+  phycatPalettes?: CustomPhycatPalette[];
 }
 
 const schema = 'muse-chat-beautify-config';
@@ -16,10 +18,11 @@ export function exportConfigToJson(cfg: MuseConfig): string {
   const clean: Partial<MuseConfig> = { ...cfg };
   delete clean.bgHasLocal; delete clean.bgLocalMeta;
   if (clean.bgMode === 'image' && !clean.bgImageUrl) clean.bgMode = 'off';
-  return JSON.stringify({ schema, version: 1, exportedAt: new Date().toISOString(), config: clean } satisfies ExportedConfigBundle, null, 2);
+  const phycatPalettes = loadCustomPhycatPalettes();
+  return JSON.stringify({ schema, version: 1, exportedAt: new Date().toISOString(), config: clean, ...(phycatPalettes.length ? { phycatPalettes } : {}) } satisfies ExportedConfigBundle, null, 2);
 }
 
-export function parseImportedConfig(rawText: string): { ok: true; patch: Partial<MuseConfig> } | { ok: false; error: string } {
+export function parseImportedConfig(rawText: string): { ok: true; patch: Partial<MuseConfig>; palettes?: CustomPhycatPalette[] } | { ok: false; error: string } {
   const trimmed = String(rawText || '').trim();
   if (!trimmed) return fail('请先粘贴导出的配置 JSON');
   let parsed: unknown;
@@ -30,5 +33,6 @@ export function parseImportedConfig(rawText: string): { ok: true; patch: Partial
   const { patch, matched } = sanitizeConfigPatch(isBundle ? obj.config : obj, ALL_CONFIG_KEYS, TRANSIENT_KEYS);
   if (!matched) return fail('未找到有效配置');
   if (isBundle && patch.customCss === '') { delete patch.customCss; delete patch.customCssEnabled; delete patch.customCssLive; }
-  return { ok: true, patch };
+  const palettes = isBundle ? sanitizeCustomPhycatPalettes(obj.phycatPalettes) : [];
+  return { ok: true, patch, ...(palettes.length ? { palettes } : {}) };
 }

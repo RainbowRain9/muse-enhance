@@ -4,15 +4,15 @@ import type { CodeBlockConfig, FeatureContext, FeaturePlugin, MuseConfig } from 
 import { CodeBlock } from './block';
 import { ACTION } from './native-toolbar';
 import { codeThemeState, type CodeThemeState } from './theme';
-import css from './style.css?inline';
+import { codeCss as css } from '../../styles';
 
-const MESSAGE_PRE = ':is([data-message-item],[data-message-role],[role="log"],[data-mcb-md="1"]) pre';
+const MESSAGE = '[data-message-item],[data-message-role],[role="log"],[data-mcb-md="1"]', MESSAGE_PRE = `:is(${MESSAGE}) pre`;
 const EXCL = `${OWN},[data-mcb-gen],[data-message-accessibility-surrogate],[contenteditable="true"],.katex,.MathJax,mjx-container`;
 const eligible = (pre: HTMLPreElement) => pre.isConnected && pre.matches(MESSAGE_PRE) && !pre.closest(EXCL) && !pre.parentElement?.closest('pre') && !pre.querySelector('textarea,[contenteditable="true"]');
 
 const blocks = new Map<HTMLPreElement, CodeBlock>(), dirty = new Set<HTMLPreElement>();
 const optKeys = Object.keys(CODE_BLOCK_DEFAULTS) as (keyof CodeBlockConfig)[];
-const watchKeys: (keyof MuseConfig)[] = [...optKeys, 'phycatTheme', 'msgAiColor', 'bgColor', 'activeThemeId', 'bgMode'];
+const watchKeys: (keyof MuseConfig)[] = [...optKeys, 'phycat', 'phycatTheme', 'phycatCustomId'];
 let config: MuseConfig = DEFAULTS, theme: CodeThemeState = codeThemeState(DEFAULTS), style: HTMLStyleElement | undefined, obs: MutationObserver | undefined, ro: ResizeObserver | undefined, frame = 0, rescan = false;
 
 function flush(): void {
@@ -27,7 +27,7 @@ function flush(): void {
   dirty.clear();
 }
 const schedule = () => { if (!frame) frame = requestAnimationFrame(flush); };
-const refreshMsg = (el: Element) => el.closest('[data-message-item],[data-message-role],[role="log"],[data-mcb-md="1"]')?.querySelectorAll<HTMLPreElement>('pre').forEach((p) => dirty.add(p));
+const refreshMsg = (el: Element) => el.closest(MESSAGE)?.querySelectorAll<HTMLPreElement>('pre').forEach((p) => dirty.add(p));
 
 function changed(rs: MutationRecord[]): void {
   for (const r of rs) {
@@ -74,6 +74,6 @@ function dispose(): void {
 
 export const codeBlockPlugin: FeaturePlugin = {
   id: 'code-block', name: '代码块美化', init: apply, onRefresh: apply,
-  onAppearance(ctx) { const next = ctx.getConfig(); if (watchKeys.some((k) => next[k] !== config[k])) apply(ctx); },
+  onAppearance(ctx) { const next = ctx.getConfig(); if ((next.phycatCustomId && next.codeTheme === 'auto') || watchKeys.some((k) => next[k] !== config[k])) apply(ctx); },
   dispose,
 };
