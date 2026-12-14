@@ -114,27 +114,33 @@ export const MSG_AI_SWATCHES = sw('#ffffff霜雪白 #fbf7ef暖米纸 #f0f6ff冰�
 export const MSG_USER_SWATCHES = sw('#4d6bfe晴空靛 #0ea5e9海风蓝 #10b981青翠绿 #8b5cf6紫罗兰 #ec4899樱桃粉 #f59e0b暖琥珀 #334155石墨青 #1e293b曜石黑');
 
 const fp = (id: string, label: string, family = '', url = ''): FontPreset => ({ id, label, family, url });
-const GF = 'https://fonts.googleapis.com/css2?family=';
+/** 在线字体统一走 jsDelivr（国内可达）；一个预设可含多份样式表（按字重拆分），运行时逐个挂载。 */
+const JD = 'https://cdn.jsdelivr.net/npm/';
+const web = (pkg: string, ...files: string[]) => files.map((f) => `${JD}${pkg}/${f}`).join('\n');
+// 在线字体在前；族名栈里本机同名家族排在 "X Variable" 之前，装过的用户不必下载。
+// 没有公开 WebFont 的系统字体沉底，并写明适用设备。
+// 取舍：更纱黑体没有 Gothic 的可用包，用的是同源的 UI 版；Maple Mono CN 只有 400 / 500 两个字重。
+// HarmonyOS Sans 与 MiSans 的字体许可要求在使用处注明版权方，字体排版栏的说明即为此保留。
 export const FONT_PRESETS = [
   fp('default', '网站默认'),
-  fp('lxgw-wenkai', '霞鹜文楷', '"LXGW WenKai","LXGW WenKai GB","LXGW WenKai Screen","Kaiti SC",serif', 'https://cdn.jsdelivr.net/npm/lxgw-wenkai-screen-webfont@1.7.0/style.css'),
-  fp('noto-sans', '思源黑体', '"Source Han Sans SC","Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif', `${GF}Noto+Sans+SC:wght@400;500;600;700&display=swap`),
-  fp('noto-serif', '思源宋体', '"Source Han Serif SC","Noto Serif SC","Songti SC",serif', `${GF}Noto+Serif+SC:wght@400;500;600;700&display=swap`),
-  fp('pingfang', '苹方 / 系统无衬线', '"PingFang SC",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif'),
-  fp('harmony', 'HarmonyOS Sans（本地）', '"HarmonyOS Sans SC","HarmonyOS Sans","PingFang SC",sans-serif'),
-  fp('misans', 'MiSans（本地）', '"MiSans","PingFang SC",sans-serif'),
-  fp('sarasa', '更纱黑体（本地）', '"Sarasa Gothic SC","Sarasa UI SC","PingFang SC",sans-serif'),
-  fp('yahei', '微软雅黑（本地）', '"Microsoft YaHei UI","Microsoft YaHei",sans-serif'),
+  fp('lxgw-wenkai', '霞鹜文楷', '"LXGW WenKai","LXGW WenKai GB","LXGW WenKai Screen","Kaiti SC",serif', web('lxgw-wenkai-screen-webfont@1.7.0', 'style.css')),
+  fp('noto-sans', '思源黑体', '"Source Han Sans SC","Noto Sans SC","Noto Sans SC Variable","PingFang SC","Microsoft YaHei",sans-serif', web('@fontsource-variable/noto-sans-sc@5.3.2', 'wght.css')),
+  fp('noto-serif', '思源宋体', '"Source Han Serif SC","Noto Serif SC","Noto Serif SC Variable","Songti SC",serif', web('@fontsource-variable/noto-serif-sc@5.3.2', 'wght.css')),
+  fp('harmony', 'HarmonyOS Sans', '"HarmonyOS Sans SC","HarmonyOS Sans","PingFang SC",sans-serif', web('harmonyos-sans-sc-webfont-splitted@1.1.0/dist', 'Regular.css', 'Medium.css', 'Semibold.css', 'Bold.css')),
+  fp('misans', 'MiSans', '"MiSans","MiSans VF","PingFang SC",sans-serif', web('misans@5.0.0/lib/Normal', 'MiSansVF.min.css')),
+  fp('sarasa', '更纱黑体', '"Sarasa Gothic SC","Sarasa UI SC","PingFang SC",sans-serif', web('@ordchaos/sarasa-ui-sc@1.0.44/dist', '400/result.css', '600/result.css', '700/result.css')),
   fp('custom', '自定义字体名…'),
+  fp('pingfang', '苹方 / 系统无衬线（系统自带，无需下载）', '"PingFang SC",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif'),
+  fp('yahei', '微软雅黑（Windows 自带）', '"Microsoft YaHei UI","Microsoft YaHei",sans-serif'),
 ];
 export const MONO_PRESETS = [
   fp('default', '网站默认'),
-  fp('jetbrains', 'JetBrains Mono', '"JetBrains Mono","PingFang SC",monospace', `${GF}JetBrains+Mono:wght@400;500;600&display=swap`),
-  fp('fira', 'Fira Code', '"Fira Code","PingFang SC",monospace', `${GF}Fira+Code:wght@400;500;600&display=swap`),
-  fp('maple', 'Maple Mono（本地）', '"Maple Mono NF CN","Maple Mono CN","Maple Mono",monospace'),
-  fp('cascadia', 'Cascadia Code（本地）', '"Cascadia Code","Cascadia Mono",Consolas,monospace'),
-  fp('sfmono', 'SF Mono / Menlo（本地）', '"SF Mono",Menlo,Monaco,Consolas,monospace'),
+  fp('jetbrains', 'JetBrains Mono', '"JetBrains Mono","JetBrains Mono Variable","PingFang SC",monospace', web('@fontsource-variable/jetbrains-mono@5.3.1', 'index.css')),
+  fp('fira', 'Fira Code', '"Fira Code","Fira Code Variable","PingFang SC",monospace', web('@fontsource-variable/fira-code@5.3.1', 'index.css')),
+  fp('maple', 'Maple Mono', '"Maple Mono NF CN","Maple Mono CN","Maple Mono",monospace', web('@automann/maple-mono-cn@7.9.2/dist', 'regular.css', 'medium.css')),
+  fp('cascadia', 'Cascadia Code', '"Cascadia Code","Cascadia Code Variable","Cascadia Mono",Consolas,monospace', web('@fontsource-variable/cascadia-code@5.3.1', 'index.css')),
   fp('custom', '自定义代码字体…'),
+  fp('sfmono', 'SF Mono / Menlo（Mac 自带）', '"SF Mono",Menlo,Monaco,Consolas,monospace'),
 ];
 
 export const GENERIC_FAMILIES = new Set('serif sans-serif monospace cursive fantasy system-ui ui-serif ui-sans-serif ui-monospace ui-rounded -apple-system blinkmacsystemfont emoji math fangsong'.split(' '));

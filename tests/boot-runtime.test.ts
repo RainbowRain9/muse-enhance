@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULTS } from '../src/config/defaults';
+import { FONT_PRESETS, MONO_PRESETS } from '../src/config/presets';
 import { bootRuntime, type RuntimeHandle } from '../src/runtime';
 
 const config = { ...DEFAULTS };
@@ -288,6 +289,47 @@ describe('legacy runtime bubbles switch', () => {
 
 describe('web font loading policy', () => {
   const url = 'https://example.com/mcb-font.css';
+  const fontLinks = () => [...document.head.querySelectorAll<HTMLLinkElement>('link[data-mcb-font-link]')].map((l) => l.href);
+
+  it('ships every downloadable preset from jsDelivr with a pinned version, online fonts first and system fonts named by device', () => {
+    expect({ body: FONT_PRESETS.filter((p) => p.url).map((p) => p.id), mono: MONO_PRESETS.filter((p) => p.url).map((p) => p.id) }).toEqual({
+      body: ['lxgw-wenkai', 'noto-sans', 'noto-serif', 'harmony', 'misans', 'sarasa'],
+      mono: ['jetbrains', 'fira', 'maple', 'cascadia'],
+    });
+    for (const presets of [FONT_PRESETS, MONO_PRESETS]) {
+      for (const p of presets.filter((s) => s.url)) {
+        // 国内可达的单一 CDN，版本写死；样式表声明的族名排在回退栈里，本机没装时才会用到后面的系统字体。
+        for (const u of p.url.split('\n')) expect(u).toMatch(/^https:\/\/cdn\.jsdelivr\.net\/npm\/[\w.@/-]+@\d+\.\d+\.\d+\/[\w./-]+\.css$/);
+        expect(p.family.startsWith('"')).toBe(true);
+      }
+      expect(presets[0].id).toBe('default');
+      expect(presets.slice(1, 1 + presets.filter((s) => s.url).length).every((s) => !!s.url)).toBe(true);
+      expect(presets.slice(1 + presets.filter((s) => s.url).length).every((s) => !s.url)).toBe(true);
+      for (const p of presets) expect(p.label).not.toContain('本地');
+      for (const p of presets.filter((s) => !s.url && s.id !== 'default' && s.id !== 'custom')) expect(p.label).toMatch(/（.+自带/);
+    }
+  });
+
+  it('mounts every stylesheet of the selected presets, swaps them with the preset and drops them when disabled', () => {
+    // Links stay where the DOM first appended them, so compare as sets.
+    const want = () => [...FONT_PRESETS.find((p) => p.id === config.fontPreset)!.url.split('\n'), ...MONO_PRESETS.find((p) => p.id === config.monoPreset)!.url.split('\n')].sort();
+    const links = () => fontLinks().sort();
+    try {
+      config.fontPreset = 'harmony'; config.monoPreset = 'maple'; runtime.applyAppearance();
+      expect(links()).toEqual(want());
+      expect(links()).toHaveLength(6);
+      config.fontPreset = 'noto-sans'; runtime.applyAppearance();
+      expect(links()).toEqual(want());
+      expect(links()).toHaveLength(3);
+      config.loadWebFont = false; runtime.applyAppearance();
+      expect(links()).toEqual([]);
+      config.loadWebFont = true; config.fontPreset = 'yahei'; config.monoPreset = 'default'; runtime.applyAppearance();
+      expect(links()).toEqual([]);
+    } finally {
+      config.loadWebFont = DEFAULTS.loadWebFont; config.fontPreset = DEFAULTS.fontPreset; config.monoPreset = DEFAULTS.monoPreset;
+      runtime.applyAppearance();
+    }
+  });
 
   it('loads custom font URLs only when web fonts are enabled and not in safe mode', () => {
     const appended: HTMLLinkElement[] = [];

@@ -180,7 +180,8 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
     if (!document.head) return;
     const urls = new Set<string>();
     if (cfg.loadWebFont) {
-      for (const u of [FONT_PRESETS.find((p) => p.id === cfg.fontPreset)?.url, MONO_PRESETS.find((p) => p.id === cfg.monoPreset)?.url]) if (u) urls.add(u);
+      for (const p of [FONT_PRESETS.find((p) => p.id === cfg.fontPreset), MONO_PRESETS.find((p) => p.id === cfg.monoPreset)])
+        for (const u of (p?.url ?? '').split(/\s+/)) if (u) urls.add(u);
       if (!isSafeMode()) {
         for (const raw of String(cfg.customFontUrl || '').split(/[\n,]+/)) { const u = raw.trim(); if (/^https?:\/\/\S+$/i.test(u)) urls.add(u); }
       }

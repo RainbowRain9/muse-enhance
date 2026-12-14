@@ -211,7 +211,8 @@ export function mountSettings(
   const mdPreview = createMdPreviewControls(cfg, commit);
   panelOf('typography').append(
     group(null, [el('<div class="mcb-preview"><div id="mcb-preview-text">Muse 12345</div><div id="mcb-preview-code">const muse = () =&gt; "0O 1lI != ===";</div></div>')], 'mcb-v2-card-preview'),
-    fontGrp, group('基础视觉增强', [mkChk('mcb-polish-toggle', 'polish', '阅读排版与视觉增强')]),
+    fontGrp, note('在线字体由 jsDelivr 加载，关闭「自动加载在线 WebFont」后只用本机已安装的字体；HarmonyOS Sans 版权归华为，MiSans 版权归小米。'),
+    group('基础视觉增强', [mkChk('mcb-polish-toggle', 'polish', '阅读排版与视觉增强')]),
   );
 
   // Tab 4: Markdown. The preview card carries data-mcb-md-phy so the live Phycat rules paint it.

@@ -146,6 +146,7 @@ flowchart LR
 ### 6.2 每次提交 / 发版前强制检查清单
 - [ ] **元数据稳定**：`@name` 与 `@namespace`（`https://github.com/RainbowRain9/muse-enhance`）未变动，`@run-at` 保持 `document-start`。
 - [ ] **无重复实现**：新增配置只在 `src/types/config.ts` 与 `src/config/defaults.ts` 定义；未复制已有预设/工具/清洗函数。
+- [ ] **字体来源单一**：在线字体预设只引用 cdn.jsdelivr.net 上写死版本的样式表（国内可达，宿主已放行），按字重拆分的多份样式表写在同一个 `url` 里；没有公开 WebFont 的系统字体排在列表末尾并写明适用设备。
 - [ ] **零延迟检查**：未新增 `setInterval`、长 `debounce`、`innerText`、无限定全树 `querySelectorAll('div')` 或全清重打属性逻辑。
 - [ ] **体积检查**：未突破单文件与产物预算；如逼近上限，先删冗余再加功能。
 - [ ] **测试覆盖**：新增功能含单测，修复 Bug 含属性测试（PBT）与不变量断言。

@@ -8,6 +8,10 @@
 
 ## [未发布]
 
+### 优化
+
+- 字体预设全部改为在线 WebFont，统一经国内可达的 jsDelivr 加载：思源黑体、思源宋体、JetBrains Mono、Fira Code 不再走 Google Fonts；HarmonyOS Sans、MiSans、更纱黑体、Maple Mono、Cascadia Code 不再要求本机安装，选中即从 CDN 加载，手机上同样生效。在线字体排在列表前面，微软雅黑、苹方 / 系统无衬线、SF Mono / Menlo 没有公开 WebFont，移到末尾并标注适用设备。
+
 ### 修复
 
 - 修复「外观主题」预设卡片与「Markdown → 代码高亮主题」色块全部显示为选中描边的问题：现在只有当前选中的主题带强调色边框和对勾，其余恢复为普通细边框，悬停时轻微提亮。
@@ -17,6 +21,7 @@
 
 - 新增主题卡片与代码主题色块的选中描边排他性属性测试（`tests/bugs-property.test.ts`），并在 `tests/settings.test.ts` 中守护描边规则的状态门槛。
 - 配置新增派生来源 `themeOriginId`（套用主题时写入，调色解绑后保留），并补充另存、自定义来源、备份恢复、删除来源与导入的属性测试、不变量断言和回归测试。
+- 字体预设在 `tests/boot-runtime.test.ts` 中守护 CDN 来源、固定版本、排序与多份样式表逐个挂载。
 
 ## [0.19.2] - 2026-12-14
 
