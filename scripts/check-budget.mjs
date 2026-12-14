@@ -17,9 +17,10 @@ for (const path of readdirSync(src, { recursive: true })) {
 }
 const bytes = bundle.byteLength, gzip = gzipSync(bundle).byteLength;
 console.log(JSON.stringify({ bytes, gzip, lines, tooLong }));
-// Raised with the maintainer for Stage 3: the retired 350 kB / 100 kB caps left 7 bytes of gzip headroom, which
-// would fail any later fix. ~3% headroom now; user-visible behavior is never cut just to fit.
-if (bytes > 360000 || gzip > 103000 || lines > 6000 || tooLong.length) {
+// Raised with the maintainer for Stage 3 (350 kB / 100 kB -> 360 kB / 103 kB) and again for the phone Timeline dock
+// and motion (-> 371 kB / 106 kB, source lines 6,000 -> 6,300) once dedupe and dead-code cleanup were exhausted.
+// ~3% headroom; user-visible behavior is never cut just to fit.
+if (bytes > 371000 || gzip > 106000 || lines > 6300 || tooLong.length) {
   console.error('Release blocked: userscript or source exceeds the §2.4 budget.');
   process.exitCode = 1;
 }

@@ -24,7 +24,7 @@ import { findBlockingOverlay, isBlockingOverlayOpen } from '../src/core/overlay'
 import { colorLuminance, hexToRgb, rgbLuminance, srgbRelativeLuminance, wcagContrast } from '../src/core/utils';
 import { lineCount, readSource } from '../src/features/code-block/source';
 import {
-  chatBounds, DRAWER_BREAKPOINT, DRAWER_MAX_RATIO, mobileDock, RAIL_WIDTH, SAFE_EDGE,
+  chatBounds, dockFraction, DRAWER_BREAKPOINT, mobileDock, RAIL_WIDTH, SAFE_EDGE,
   timelineLayout, TOUCH_INSET, TOUCH_TARGET, usesDrawer,
 } from '../src/features/timeline/layout';
 import { edgeScrollTop, isAtBottom, jumpScrollTop } from '../src/features/timeline/scroll';
@@ -227,7 +227,7 @@ describe('Implicit Invariants: Formal Verification & Counterexample Regressions'
     // Counterexample 6a: box={0,140,0,600}, vw=260 previously produced panelWidth=218 -> right edge 358 > 260!
     const layout = timelineLayout(
       { left: 0, right: 140, top: 0, bottom: 600 },
-      { timeline: true, timelinePosition: 'right', timelineTrigger: 'hover', timelineOffset: 10, timelineWidth: 280, timelineCompact: false },
+      { ...DEFAULTS, timelineOffset: 10, timelineWidth: 280 },
       260,
     );
     expect(layout).not.toBeNull();
@@ -248,7 +248,7 @@ describe('Implicit Invariants: Formal Verification & Counterexample Regressions'
     expect(bounds.right).toBeGreaterThanOrEqual(bounds.left);
   });
 
-  it('I6: 360–430px bottom-sheet layouts use the 44px dock geometry instead of the stale desktop panel model', () => {
+  it('I6: 360–430px bottom-sheet layouts dock a 44px mid-screen handle instead of using the stale desktop panel model', () => {
     for (const [vw, vh] of [[360, 780], [390, 844], [430, 932]] as const) {
       for (const position of ['left', 'right'] as const) {
         for (const offset of [4, 8, 32]) {
@@ -262,19 +262,50 @@ describe('Implicit Invariants: Formal Verification & Counterexample Regressions'
           expect(layout).not.toBeNull();
           // <=640px is a real bottom sheet: judge it by its dock, never by panelSide geometry.
           expect(usesDrawer(!!layout!.small, vw)).toBe(true);
-          const dock = mobileDock(vw, vh, vh - 120, null);
+          // A 120px top bar and a composer 120px above the bottom: the default handle sits at the exact screen middle.
+          const dock = mobileDock(vw, vh, { lo: 0, hi: vw }, { lo: 120, hi: vh - 120 }, position, DEFAULTS.timelineDock / 100)!;
           expect(dock).not.toBeNull();
-          expect(dock!.right).toBe(TOUCH_INSET);
-          expect(dock!.bottom).toBe(120 + TOUCH_INSET);
-          expect(dock!.size).toBe(TOUCH_TARGET);
-          expect(dock!.left).toBeGreaterThanOrEqual(TOUCH_INSET);
-          expect(dock!.left + dock!.size).toBeLessThanOrEqual(vw - TOUCH_INSET);
-          expect(dock!.top).toBeGreaterThanOrEqual(SAFE_EDGE);
-          expect(dock!.top + dock!.size).toBeLessThanOrEqual(vh - TOUCH_INSET);
-          expect(dock!.maxHeight).toBe(Math.floor(vh * DRAWER_MAX_RATIO));
+          expect(dock.size).toBe(TOUCH_TARGET);
+          expect(position === 'left' ? dock.left : vw - dock.left - dock.size).toBe(TOUCH_INSET);
+          expect(dock.top + dock.size / 2).toBe(vh / 2);
+          expect(dock.top).toBeGreaterThanOrEqual(120);
+          expect(dock.top + dock.size).toBeLessThanOrEqual(vh - 120);
         }
       }
     }
+
+    // I6 (dock): any phone viewport, top bar, composer, edge, share and transient room keeps the handle inside the safe
+    // viewport and the chat band, on its edge, unmoved by a room that still contains it, and reversible through a drop.
+    forAll(
+      arb.record({
+        vw: arb.int(300, 640), vh: arb.int(320, 1000), bar: arb.int(0, 200), lift: arb.int(0, 260),
+        side: arb.constantFrom<'left' | 'right'>('left', 'right'), share: arb.int(-20, 120),
+        roomTop: arb.int(0, 200), roomLift: arb.int(0, 420),
+      }),
+      ({ vw, vh, bar, lift, side, share, roomTop, roomLift }) => {
+        const span = { lo: 0, hi: vw }, band = { lo: bar, hi: vh - lift };
+        const dock = mobileDock(vw, vh, span, band, side, share / 100, { lo: roomTop, hi: vh - roomLift });
+        const lo = Math.max(band.lo, roomTop, SAFE_EDGE), hi = Math.min(band.hi, vh - roomLift, vh - SAFE_EDGE);
+        // Null exactly when no transient room can hold the handle.
+        if (hi - lo < TOUCH_TARGET) return expect(dock).toBeNull();
+        expect(dock).not.toBeNull();
+        expect(dock!.size).toBe(TOUCH_TARGET);
+        // On its own edge, TOUCH_INSET inside the usable width.
+        expect(dock!.left).toBe(side === 'left' ? TOUCH_INSET : vw - TOUCH_INSET - TOUCH_TARGET);
+        expect(dock!.top).toBeGreaterThanOrEqual(lo);
+        expect(dock!.top + TOUCH_TARGET).toBeLessThanOrEqual(hi);
+        // The share of the screen's free travel, then held inside the room.
+        const want = SAFE_EDGE + Math.min(Math.max(share / 100, 0), 1) * (vh - 2 * SAFE_EDGE - TOUCH_TARGET);
+        expect(dock!.top).toBe(Math.round(Math.min(Math.max(want, lo), hi - TOUCH_TARGET)));
+        // A room that still contains the resting spot changes nothing; a larger share never lands higher.
+        const rest = mobileDock(vw, vh, span, band, side, share / 100)!;
+        if (rest.top >= lo && rest.top + TOUCH_TARGET <= hi) expect(dock!.top).toBe(rest.top);
+        if (share < 100) expect(mobileDock(vw, vh, span, band, side, share / 100 + 0.01, { lo: roomTop, hi: vh - roomLift })!.top).toBeGreaterThanOrEqual(dock!.top);
+        // The share read back from any docked spot restores that spot when nothing transient is in the way.
+        expect(mobileDock(vw, vh, span, { lo: 0, hi: vh }, side, dockFraction(dock!.top, vh))!.top).toBe(dock!.top);
+      },
+      { runs: 300, seed: 6107 },
+    );
 
     forAll(
       arb.record({
@@ -290,10 +321,10 @@ describe('Implicit Invariants: Formal Verification & Counterexample Regressions'
         const layout = timelineLayout(box, { ...DEFAULTS, timelinePosition: position, timelineOffset: offset }, vw);
         expect(layout).not.toBeNull();
         if (usesDrawer(!!layout!.small, vw)) {
-          const dock = mobileDock(vw, 800);
+          const dock = mobileDock(vw, 800, { lo: 0, hi: vw }, { lo: 0, hi: 800 }, position, DEFAULTS.timelineDock / 100);
           expect(dock).not.toBeNull();
           expect(dock!.left).toBeGreaterThanOrEqual(TOUCH_INSET);
-          expect(dock!.left + dock!.size).toBeLessThanOrEqual(vw);
+          expect(dock!.left + dock!.size).toBeLessThanOrEqual(vw - TOUCH_INSET);
           expect(dock!.top).toBeGreaterThanOrEqual(SAFE_EDGE);
           expect(dock!.top + dock!.size).toBeLessThanOrEqual(800);
           return;

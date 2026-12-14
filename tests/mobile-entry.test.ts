@@ -3,7 +3,7 @@
  * Mobile default-native entry guard.
  *
  * At 360×780 / 390×844 / 430×932 the default `native` preference must still expose a
- * tappable entry: an anchored 32px topbar icon when a call control exists, otherwise the
+ * tappable entry: an anchored 36px topbar icon (Muse's own top-bar button size) when a call control exists, otherwise the
  * safe floating fallback. These tests click the real button, verify it opens the real
  * settings surface, recover after a blocking overlay closes, and survive resize.
  */
@@ -55,14 +55,14 @@ function visibleEntry(): HTMLButtonElement {
 }
 
 function expectOnScreen(btn: HTMLButtonElement): void {
-  const width = parseFloat(btn.style.width) || 32;
-  const height = parseFloat(btn.style.height) || 32;
+  const width = parseFloat(btn.style.width) || 36;
+  const height = parseFloat(btn.style.height) || 36;
   const right = parseFloat(btn.style.right);
   const top = parseFloat(btn.style.top);
   expect(Number.isFinite(right)).toBe(true);
   expect(Number.isFinite(top)).toBe(true);
-  expect(width).toBe(32);
-  expect(height).toBe(32);
+  expect(width).toBe(36);
+  expect(height).toBe(36);
   expect(viewport.width - right - width).toBeGreaterThanOrEqual(0);
   expect(right).toBeGreaterThanOrEqual(0);
   expect(top).toBeGreaterThanOrEqual(0);

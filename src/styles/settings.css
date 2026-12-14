@@ -49,22 +49,35 @@ html.mcb-dark .mcb-native-nav-btn:hover { background: #ffffff12; color: #f9fafb;
 #mcb-root.mcb-v2 .mcb-trigger-fallback { left: 62px; bottom: 16px; width: 36px; height: 36px; border-radius: 11px; opacity: .86; }
 #mcb-root.mcb-v2 .mcb-trigger-fallback:hover { opacity: 1; transform: translateY(-1px); }
 
-#mcb-root.mcb-v2 #mcb-backdrop { position: fixed; inset: 0; z-index: 2147483001; background: var(--v2-backdrop); transition: background-color .18s; touch-action: none; overscroll-behavior: contain; }
+#mcb-root.mcb-v2 #mcb-backdrop { position: fixed; inset: 0; z-index: 2147483001; background: var(--v2-backdrop); transition: background-color .18s; touch-action: none; overscroll-behavior: contain; animation: mcb-v2-fade .15s ease; }
 html.mcb-sheet-lock, html.mcb-sheet-lock body { overflow: hidden !important; overscroll-behavior: none !important; }
 #mcb-root.mcb-v2.mcb-v2-peek #mcb-backdrop { background: #0000; pointer-events: none; }
 #mcb-root.mcb-v2.mcb-v2-scrubbing #mcb-backdrop { background: #0f172a08; }
+/* Leaving surfaces stay mounted until `afterExit` hides them and take no touches meanwhile; scoped like the resting rule, which would otherwise win the cascade. */
+#mcb-root.mcb-v2 #mcb-backdrop[data-state="closed"] { pointer-events: none; animation: mcb-v2-fade-out .15s ease forwards; }
 #mcb-settings:not([hidden]) { display: flex !important; box-sizing: border-box; container-type: inline-size; flex-direction: column; overflow: hidden; color: var(--mcb-fg); font-size: 13px; line-height: 1.5; background: #0000; border: 0; }
 /* Standalone window and Peek drawer share one opaque light-white / deep-charcoal surface; the embedded host above stays transparent. */
 #mcb-settings:not(.mcb-v2-embedded) {
   position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 2147483002;
   width: min(92vw,600px); height: min(82vh,640px); max-height: 86vh;
   border-radius: 20px; background: var(--v2-bg); border: 1px solid var(--mcb-border);
-  box-shadow: var(--v2-shadow); animation: mcb-v2-pop .16s cubic-bezier(.2,.85,.3,1);
+  box-shadow: var(--v2-shadow);
+  /* Muse's Dialog motion: zoom in from 95% + fade, 150ms. Each mode only supplies its start transform and durations. */
+  --v2-from: translate(-50%,-50%) scale(.95); --v2-in: .15s; --v2-out: .15s;
+  animation: mcb-v2-in var(--v2-in) cubic-bezier(.4,0,.2,1);
 }
-#mcb-root.mcb-v2-peek #mcb-settings:not(.mcb-v2-embedded) { left: auto; right: 16px; top: 50%; transform: translateY(-50%); width: min(92vw,452px); height: min(86vh,700px); box-shadow: 0 18px 50px #0f172a38, 0 0 0 1px var(--mcb-border); animation: none; }
+#mcb-settings[data-state="closed"]:not(.mcb-v2-embedded) { pointer-events: none; animation: mcb-v2-out var(--v2-out) cubic-bezier(.4,0,.2,1) forwards; }
+#mcb-root.mcb-v2-peek #mcb-settings:not(.mcb-v2-embedded) { left: auto; right: 16px; top: 50%; transform: translateY(-50%); width: min(92vw,452px); height: min(86vh,700px); box-shadow: 0 18px 50px #0f172a38, 0 0 0 1px var(--mcb-border); --v2-from: translateY(-50%) scale(.95); }
 #mcb-root.mcb-v2-scrubbing #mcb-settings:not(.mcb-v2-embedded) { opacity: .92; }
-@keyframes mcb-v2-pop { from { opacity: 0; transform: translate(-50%,-48%) scale(.98); } to { opacity: 1; transform: translate(-50%,-50%) scale(1); } }
+/* `--v2-alpha` is the sheet's opacity at both ends of its travel (Muse's Dialog fades, its Sheet only slides); the fade-out is a separate animation because a CSS animation only restarts when its name changes. */
+@keyframes mcb-v2-in { from { transform: var(--v2-from); opacity: var(--v2-alpha, 0); } 30% { opacity: 1; } }
+@keyframes mcb-v2-out { to { transform: var(--v2-from); opacity: var(--v2-alpha, 0); } }
+@keyframes mcb-v2-fade { from { opacity: 0; } }
+@keyframes mcb-v2-fade-out { to { opacity: 0; } }
 #mcb-settings.mcb-v2-embedded { position: static; width: 100%; height: 100%; flex: 1 1 auto; min-height: 0; }
+/* A tab's content settles in with a short rise, the same easing Muse uses for its open state. */
+#mcb-settings .mcb-v2-panel:not([hidden]) { animation: mcb-v2-tab .15s cubic-bezier(.15,1,.4,1); }
+@keyframes mcb-v2-tab { from { opacity: 0; transform: translateY(4px); } }
 
 /* Header, Tabs & Controls */
 #mcb-settings button { appearance: none; cursor: pointer; }
@@ -229,17 +242,20 @@ html.mcb-msg-user-on #mcb-msg-pv-user { background: var(--mcb-user-bg,var(--mcb-
 
 /* Phones: standalone settings becomes a full-width bottom sheet; triggers stay clear of the notch and composer. */
 @media (max-width: 640px) {
-  #mcb-root #mcb-trigger-topbar { width: 32px; height: 32px; padding: 0; }
+  #mcb-root #mcb-trigger-topbar { width: 36px; height: 36px; padding: 0; }
   #mcb-root #mcb-trigger-topbar > span { display: none; }
   #mcb-root #mcb-trigger-fallback { inset: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) auto auto; }
+  #mcb-root.mcb-v2 .mcb-trigger:active { transform: scale(.92); }
   /* The vh line is the old-WebView fallback; !important keeps the CSS minifier from collapsing it. */
+  /* Muse's native Sheet motion: slide in from the bottom 500ms, out 300ms, scrim fade 150ms. */
   #mcb-settings:not(.mcb-v2-embedded) {
     inset: auto 0 0; bottom: var(--mcb-vv-bottom, 0px); width: 100vw; max-width: 100%; height: min(88vh, 720px);
     height: min(88dvh, 720px) !important; max-height: var(--mcb-vv-height, none); overscroll-behavior: contain;
-    transform: none; border-radius: 20px 20px 0 0; padding-bottom: env(safe-area-inset-bottom); animation: none;
+    transform: none; border-radius: 20px 20px 0 0; padding-bottom: env(safe-area-inset-bottom);
+    --v2-from: translateY(100%); --v2-in: .5s; --v2-out: .3s; --v2-alpha: 1;
   }
   #mcb-root.mcb-v2-peek #mcb-settings:not(.mcb-v2-embedded) {
-    inset: auto 0 0; bottom: var(--mcb-vv-bottom, 0px); width: 100vw;
+    inset: auto 0 0; bottom: var(--mcb-vv-bottom, 0px); width: 100vw; --v2-from: translateY(100%);
     height: 46vh; height: 46dvh !important; transform: none;
   }
   #mcb-root.mcb-v2-scrubbing #mcb-settings:not(.mcb-v2-embedded) { opacity: .86; }
@@ -270,5 +286,5 @@ html.mcb-msg-user-on #mcb-msg-pv-user { background: var(--mcb-user-bg,var(--mcb-
   .mcb-v2-ver { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  #mcb-root.mcb-v2 :is(#mcb-settings:not(.mcb-v2-embedded),#mcb-backdrop,.mcb-trigger), .mcb-native-nav-btn { animation: none !important; transition: none !important; }
+  #mcb-root.mcb-v2 :is(#mcb-settings:not(.mcb-v2-embedded),#mcb-backdrop,.mcb-trigger), #mcb-backdrop[data-state="closed"], #mcb-settings[data-state="closed"], #mcb-settings .mcb-v2-panel, .mcb-native-nav-btn { animation: none !important; transition: none !important; }
 }

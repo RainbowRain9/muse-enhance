@@ -29,7 +29,7 @@ import {
   type MaterialId,
   type ThemeTone,
 } from '../src/config/theme-bundles';
-import { mountStyle, setVars, shouldSuppressScrollAnchor } from '../src/core/dom';
+import { afterExit, mountStyle, setVars, shouldSuppressScrollAnchor } from '../src/core/dom';
 import { findBlockingOverlay, isBlockingOverlayOpen } from '../src/core/overlay';
 import { loadConfig, saveConfig } from '../src/core/storage';
 import { hexToRgb, mixRgb, wcagContrast } from '../src/core/utils';
@@ -39,16 +39,19 @@ import { loadCustomPhycatPalettes, saveCustomPhycatPalettes } from '../src/confi
 import { classifyTokenColor } from '../src/features/code-block/theme';
 import { lineCount, readSource } from '../src/features/code-block/source';
 import {
-  chatBounds, DRAWER_BREAKPOINT, DRAWER_MAX_RATIO, mobileDock, RAIL_WIDTH, SAFE_EDGE,
+  chatBounds, DRAWER_BREAKPOINT, mobileDock, RAIL_WIDTH, SAFE_EDGE,
   timelineLayout, TOUCH_INSET, TOUCH_TARGET, usesDrawer,
 } from '../src/features/timeline/layout';
 import { edgeScrollTop, isAtBottom, jumpScrollTop } from '../src/features/timeline/scroll';
+import { TimelineView } from '../src/features/timeline/view';
 import timelineCss from '../src/features/timeline/style.css?inline';
 import { bootRuntime, type RuntimeHandle } from '../src/runtime';
 import { DomEngine, isVisible } from '../src/runtime/dom-engine';
 import { enhancePhycat, findHighlightSpans, HL_EMOJI, revertCallouts, revertHighlights } from '../src/runtime/phycat';
 import { computeReadableFg, resolveAccentTokens, resolveMessageStyleTokens } from '../src/runtime/tokens';
 import runtimeCss from '../src/runtime/style.css?inline';
+import settingsCss from '../src/styles/settings.css?inline';
+import { animationName, compareSpec, cssRules, specificity, subjectIds, type CssRule } from './motion-css';
 import { codeCss } from '../src/styles';
 import type { MuseConfig } from '../src/types/config';
 import { EntryTriggerController } from '../src/ui/entry-trigger';
@@ -402,7 +405,7 @@ describe('Historical Bugs -> Property-Based Tests', () => {
         const box = { left, right, top: 0, bottom: height };
         const cfg = {
           timeline: true, timelinePosition: pos, timelineTrigger: 'hover' as const,
-          timelineOffset: offset, timelineWidth: width, timelineCompact: false,
+          timelineOffset: offset, timelineWidth: width, timelineCompact: false, timelineDock: DEFAULTS.timelineDock,
         };
         const layout = timelineLayout(box, cfg, vw);
         const boxW = Math.floor(right - left);
@@ -845,23 +848,22 @@ describe('Historical Bugs -> Property-Based Tests', () => {
 
   // -------------------------------------------------------------------------
   // Bug 9 — Mobile drawer / narrow Timeline (2026-12):
-  // squeezed rails must become a 44px safe-area dock; overlapping sidebars cannot invert bounds.
+  // squeezed rails become a 44px handle docked mid-screen on an edge; overlapping sidebars cannot invert bounds.
   // -------------------------------------------------------------------------
-  it('[mobile-drawer] uses drawer rules instead of stale panel geometry and keeps dock bounds inside the phone', () => {
+  it('[mobile-drawer] uses drawer rules instead of stale panel geometry and keeps the docked handle inside the phone', () => {
     expect(usesDrawer(false, DRAWER_BREAKPOINT)).toBe(true);
     expect(usesDrawer(false, DRAWER_BREAKPOINT + 1)).toBe(false);
     expect(usesDrawer(true, 4096)).toBe(true);
-    expect(mobileDock(0, 844)).toBeNull();
-    expect(mobileDock(390, 0)).toBeNull();
-    expect(mobileDock(390, 60)).toBeNull();
-    expect(mobileDock(390, 844, null, 20)).toBeNull();
+    const full = { lo: 0, hi: 390 }, tall = { lo: 0, hi: 844 };
+    expect(mobileDock(0, 844, full, tall, 'right', 0.5)).toBeNull();
+    expect(mobileDock(390, 0, full, tall, 'right', 0.5)).toBeNull();
+    expect(mobileDock(390, 60, full, { lo: 0, hi: 50 }, 'right', 0.5)).toBeNull();
+    expect(mobileDock(390, 844, { lo: 0, hi: 20 }, tall, 'right', 0.5)).toBeNull();
 
-    const dock = mobileDock(390, 844, 700, null)!;
-    expect(dock.right).toBe(TOUCH_INSET);
-    expect(dock.bottom).toBe(844 - 700 + TOUCH_INSET);
-    expect(dock.size).toBe(TOUCH_TARGET);
-    expect(dock.top + dock.size).toBe(700 - TOUCH_INSET);
-    expect(dock.maxHeight).toBe(Math.floor(844 * DRAWER_MAX_RATIO));
+    // Counterexample (v0.19.2 and earlier): the handle was pinned to the bottom-right corner on the composer line,
+    // covering the end of the last text lines; it now rests at the exact screen middle on the configured edge.
+    const dock = mobileDock(390, 844, full, { lo: 0, hi: 692 }, 'right', 0.5)!;
+    expect(dock).toEqual({ left: 390 - TOUCH_INSET - TOUCH_TARGET, top: 400, size: TOUCH_TARGET });
 
     // happy-dom has no layout: assert the shipped sheet rules instead of inventing measurements.
     expect(timelineCss).toContain('max-height: 62dvh');
@@ -874,38 +876,35 @@ describe('Historical Bugs -> Property-Based Tests', () => {
     forAll(
       arb.record({
         vw: arb.int(0, 1600), vh: arb.int(0, 1200),
-        composer: arb.int(-200, 1600), peek: arb.int(-200, 1800),
+        bar: arb.int(-200, 1600), composer: arb.int(-200, 1600), peek: arb.int(-200, 1800),
+        peekRight: arb.bool(), side: arb.constantFrom<'left' | 'right'>('left', 'right'), share: arb.int(0, 100),
       }),
-      ({ vw, vh, composer, peek }) => {
-        const c = composer > 0 ? composer : null;
-        const p = peek >= 0 ? peek : null;
-        const d = mobileDock(vw, vh, c, p);
+      ({ vw, vh, bar, composer, peek, peekRight, side, share }) => {
+        // The band runs from the top bar down to 8px above the composer. A right-hand Peek drawer caps the usable
+        // width at its left edge; a bottom Peek sheet caps the room at its top.
+        const c = composer > 0 ? composer : null, p = peek >= 0 ? peek : null;
+        const band = { lo: bar, hi: c != null ? c - 8 : vh };
+        const span = !peekRight && p != null && p < vw ? { lo: 0, hi: p } : { lo: 0, hi: vw };
+        const room = peekRight && p != null ? { lo: bar, hi: p } : band;
+        const d = mobileDock(vw, vh, span, band, side, share / 100, room);
         if (!d) {
-          const limit = p != null && p < vw ? Math.max(0, p) : vw;
-          const left = vw - (vw - limit + TOUCH_INSET) - TOUCH_TARGET;
-          const top = vh - Math.max(TOUCH_INSET, (c ? vh - c : 0) + TOUCH_INSET) - TOUCH_TARGET;
-          expect(vw <= 0 || vh <= 0 || left < TOUCH_INSET || top < SAFE_EDGE).toBe(true);
+          const lo = Math.max(band.lo, room.lo, SAFE_EDGE), hi = Math.min(band.hi, room.hi, vh - SAFE_EDGE);
+          const left = side === 'left' ? TOUCH_INSET : Math.floor(vw) - TOUCH_INSET - TOUCH_TARGET;
+          // Null exactly for an empty viewport, no horizontal room, or a room too short for the handle.
+          expect(vw <= 0 || vh <= 0 || left < span.lo || left + TOUCH_TARGET > span.hi || hi - lo < TOUCH_TARGET).toBe(true);
           return;
         }
         expect(d.size).toBe(TOUCH_TARGET);
-        expect(d.maxHeight).toBe(Math.floor(vh * DRAWER_MAX_RATIO));
-        expect(d.left).toBeGreaterThanOrEqual(TOUCH_INSET);
-        expect(d.right).toBeGreaterThanOrEqual(TOUCH_INSET);
         expect(d.top).toBeGreaterThanOrEqual(SAFE_EDGE);
-        expect(d.left + d.size).toBeLessThanOrEqual(vw - TOUCH_INSET);
-        expect(d.right + d.size).toBeLessThanOrEqual(vw);
-        expect(d.top + d.size).toBeLessThanOrEqual(vh - TOUCH_INSET);
-        const lift = c != null && c <= vh ? c : vh;
-        expect(d.top + d.size).toBe(lift - TOUCH_INSET);
-        if (p != null) {
-          const limit = Math.max(0, Math.min(p, vw));
-          expect(d.right).toBe(vw - limit + TOUCH_INSET);
-          expect(d.left + d.size).toBe(limit - TOUCH_INSET);
-        } else {
-          expect(d.right).toBe(TOUCH_INSET);
-        }
+        expect(d.top + d.size).toBeLessThanOrEqual(vh - SAFE_EDGE);
+        // Never on the composer line and never under the Peek sheet.
+        expect(d.top + d.size).toBeLessThanOrEqual(room.hi);
+        if (side === 'right') expect(d.left + d.size).toBe(span.hi - TOUCH_INSET);
+        else expect(d.left).toBe(TOUCH_INSET);
+        expect(d.left).toBeGreaterThanOrEqual(span.lo);
+        expect(d.left + d.size).toBeLessThanOrEqual(span.hi);
       },
-      { runs: 250, seed: 1717 },
+      { runs: 300, seed: 1717 },
     );
 
     forAll(
@@ -923,7 +922,8 @@ describe('Historical Bugs -> Property-Based Tests', () => {
         expect(layout).not.toBeNull();
         // Never infer a phone drawer from panelSide: the drawer's real contract is the dock.
         expect(usesDrawer(!!layout!.small, vw)).toBe(true);
-        const d = mobileDock(vw, vw === 360 ? 780 : vw === 390 ? 844 : 932)!;
+        const vh = vw === 360 ? 780 : vw === 390 ? 844 : 932;
+        const d = mobileDock(vw, vh, { lo: 0, hi: vw }, { lo: 0, hi: vh }, position, DEFAULTS.timelineDock / 100)!;
         expect(d.left).toBeGreaterThanOrEqual(TOUCH_INSET);
         expect(d.left + d.size).toBeLessThanOrEqual(vw - TOUCH_INSET);
         expect(d.top).toBeGreaterThanOrEqual(SAFE_EDGE);
@@ -1203,9 +1203,15 @@ describe('Historical Bugs -> Property-Based Tests', () => {
         const gap = parseFloat(style.getPropertyValue('--mcb-vv-bottom'));
         expect(gap).toBe(844 - height - offset);
         expect(parseFloat(style.getPropertyValue('--mcb-vv-height'))).toBe(height);
-        const dock = mobileDock(390, height, 700 - offset)!;
-        expect(844 - gap - dock.bottom).toBe(Math.min(700, height + offset) - TOUCH_INSET);
+        // The dock works in the same visual-viewport coordinates as the gap: the composer is at 700 - offset and the
+        // room ends 8px above it, so the handle always clears both the keyboard and the composer.
+        const composer = 700 - offset, room = { lo: 0, hi: Math.min(composer - 8, height) };
+        const dock = mobileDock(390, height, { lo: 0, hi: 390 }, { lo: 0, hi: composer - 8 }, 'right', 0.5, room)!;
+        expect(dock).not.toBeNull();
         expect(dock.top).toBeGreaterThanOrEqual(SAFE_EDGE);
+        expect(dock.top + dock.size).toBeLessThanOrEqual(room.hi);
+        // Mid-screen is half of the visible travel, which always fits above the composer for these heights.
+        expect(dock.top).toBe(Math.round(SAFE_EDGE + (height - 2 * SAFE_EDGE - TOUCH_TARGET) / 2));
       };
       probe(500, 0);
       forAll(arb.tuple(arb.int(250, 700), arb.int(0, 144)), ([h, top]) => probe(h, top), { runs: 50 });
@@ -1516,8 +1522,9 @@ describe('Historical Bugs -> Property-Based Tests', () => {
         const height = parseFloat(shown.style.height) || TOUCH_TARGET;
         const right = parseFloat(shown.style.right);
         const top = parseFloat(shown.style.top);
-        expect(width).toBe(32);
-        expect(height).toBe(32);
+        // Muse's own top-bar buttons are 36px (size-9); the trigger matches them when it sits beside one.
+        expect(width).toBe(36);
+        expect(height).toBe(36);
         expect(Number.isFinite(right)).toBe(true);
         expect(Number.isFinite(top)).toBe(true);
         const left = vw - right - width;
@@ -1536,6 +1543,141 @@ describe('Historical Bugs -> Property-Based Tests', () => {
       },
       { runs: 150, seed: 2019 },
     );
+  });
+
+  it('[mobile-gift] the trigger sits beside the gift control through a header-wide click layer whenever the row has room', () => {
+    // v0.19.2 only recognised call buttons, so on Muse phones (menu, centred avatar, unlabelled gift icon) the trigger
+    // dropped below the top bar instead of standing next to the gift. Markup taken from the live DOM.
+    forAll(
+      arb.record({
+        vw: arb.int(320, 640), vh: arb.int(560, 1000), inset: arb.int(0, 48), margin: arb.int(12, 72), labelled: arb.bool(),
+      }),
+      ({ vw, vh, inset, margin, labelled }) => {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: vw });
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: vh });
+        document.body.replaceChildren();
+        const root = document.createElement('div');
+        root.id = 'mcb-root';
+        document.body.appendChild(root);
+        const make = (tag: string, attrs: Record<string, string>, box: DOMRect) => {
+          const el = document.createElement(tag);
+          for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+          mockRect(el, box); document.body.appendChild(el); return el;
+        };
+        const top = inset + 12, giftLeft = vw - margin - 36;
+        const layer = make('a', { href: '#' }, rect(0, inset, vw, 60));
+        make('button', { 'aria-label': '菜单' }, rect(12, top, 36, 36));
+        const avatar = make('div', { role: 'button', 'aria-label': 'Kain' }, rect(vw / 2 - 28, top - 12, 56, 56));
+        // aria-label="邀请" data-testid="hatch-invite-friends-button"; phones render the icon without a text label.
+        make('button', labelled ? { 'aria-label': '邀请', 'data-testid': 'hatch-invite-friends-button' } : {}, rect(giftLeft, top, 36, 36));
+        const ctrl = new EntryTriggerController({ root, getMode: () => 'native', onToggle: () => {} });
+        ctrl.update();
+        const topbar = root.querySelector<HTMLElement>('#mcb-trigger-topbar')!, fallback = root.querySelector<HTMLElement>('#mcb-trigger-fallback')!;
+        // A labelled control anchors anywhere in the top bar; an unlabelled one only while it hugs the right edge.
+        const anchored = labelled || margin <= 48;
+        // The centred avatar is a real control and only blocks the spot when it reaches the 36px the trigger needs.
+        // When it does, the trigger takes the gift's other side if 8px + 36px fit inside the 10px page margin.
+        const spot = giftLeft - 8 - 36, a = avatar.getBoundingClientRect();
+        const leftBlocked = a.right + 2 > spot && a.left - 2 < giftLeft - 8;
+        const rightOk = vw - margin + 8 + 36 <= vw - 10;
+        if (!anchored || (leftBlocked && !rightOk)) {
+          expect(topbar.hidden).toBe(true);
+          expect(fallback.hidden).toBe(false);
+          return;
+        }
+        expect(layer.getBoundingClientRect().width).toBe(vw);
+        expect(topbar.hidden).toBe(false);
+        expect(fallback.hidden).toBe(true);
+        // Same size and row as the gift button, 8px away on whichever side is free.
+        expect([topbar.style.width, topbar.style.height, topbar.style.top]).toEqual(['36px', '36px', `${top}px`]);
+        if (leftBlocked) expect(parseFloat(topbar.style.right)).toBe(margin - 8 - 36); // gift.right + 8 + 36 from the right edge
+        else expect(vw - parseFloat(topbar.style.right)).toBe(giftLeft - 8);
+        root.remove();
+      },
+      { runs: 250, seed: 2020 },
+    );
+  });
+
+  // -------------------------------------------------------------------------
+  // Bug 13b — Phone pill over its own button (2026-12):
+  // the docked pill is a positioned pseudo-element of .mcb-rail, so it painted over the
+  // static handle button: backdrop-filter blurred the icon away and a tap on the 28px
+  // pill hit the container, not the button.
+  // -------------------------------------------------------------------------
+  it('[mobile-pill] the handle button is stacked above the docked pill in every drawer state', () => {
+    mountStyle('mcb-timeline-style', timelineCss);
+    forAll(
+      arb.record({
+        drawer: arb.bool(), dragging: arb.bool(), side: arb.constantFrom<'left' | 'right'>('left', 'right'),
+      }),
+      ({ drawer, dragging, side }) => {
+        const view = new TimelineView(vi.fn(), vi.fn());
+        document.body.replaceChildren(view.nav);
+        view.nav.dataset.drawer = String(drawer); view.nav.dataset.small = String(drawer); view.nav.dataset.position = side;
+        view.nav.toggleAttribute('data-dragging', dragging);
+        const btn = getComputedStyle(view.nav.querySelector<HTMLElement>('#mcb-timeline-open')!);
+        // Drawer: above the pill (z-index: auto = 0) on either edge, resting or dragging. Desktop: nothing to cover.
+        if (drawer) { expect(Number(btn.zIndex)).toBeGreaterThan(0); expect(btn.position).toBe('relative'); }
+        else { expect(btn.zIndex).toBe(''); expect(btn.position).toBe(''); }
+        view.dispose();
+      },
+      { runs: 60, seed: 2021 },
+    );
+    // The pill itself never leaves the default layer, so the button is the only thing above it.
+    const pill = /#mcb-timeline\[data-drawer="true"\]\[data-small="true"\] \.mcb-rail::before\s*\{[^}]*\}/.exec(timelineCss)?.[0] ?? '';
+    expect(pill).toMatch(/content: ''/);
+    expect(pill).not.toMatch(/z-index/);
+  });
+
+  // -------------------------------------------------------------------------
+  // Bug 13c — Scrim without an exit (2026-12):
+  // a CSS animation only restarts when animation-name changes, so `reverse` on the
+  // finished fade-in left nothing running and afterExit hid the scrim the moment it closed.
+  // -------------------------------------------------------------------------
+  it('[motion-exit] a close always leaves a running exit, whatever ran before and however long ago it finished', () => {
+    vi.useFakeTimers();
+    try {
+      /** Resting and leaving animation of the surface `id` as the cascade resolves them: the most specific rule of each state. */
+      const names = (css: string, id: string): [string, string] => {
+        const rules = cssRules(css).filter((r) => animationName(r.body) && !/animation\s*:[^;]*!important/.test(r.body) && subjectIds(r.selector).includes(id));
+        const win = (rs: CssRule[]) => rs.sort((x, y) => compareSpec(specificity(y.selector), specificity(x.selector)) || y.index - x.index)[0];
+        const closed = rules.filter((r) => /\[data-state="closed"\]/.test(r.selector));
+        return [animationName(win(rules.filter((r) => !closed.includes(r))).body), animationName(win(closed).body)];
+      };
+      const surfaces: [string, string, string][] = [
+        [settingsCss, '#mcb-settings', 'sheet'], [settingsCss, '#mcb-backdrop', 'scrim'],
+        [timelineCss, '#mcb-timeline', 'directory'], [timelineCss, '#mcb-timeline-scrim', 'scrim'],
+      ];
+      // Counterexample: with the v0.19.2 scrim rule both states resolve to one animation, so the first close hides it at once.
+      expect(names(settingsCss.replace(/mcb-v2-fade-out/g, 'mcb-v2-fade'), '#mcb-backdrop')).toEqual(['mcb-v2-fade', 'mcb-v2-fade']);
+      expect(names(settingsCss, '#mcb-backdrop')).toEqual(['mcb-v2-fade', 'mcb-v2-fade-out']);
+      forAll(
+        arb.record({ surface: arb.int(0, surfaces.length - 1), gaps: arb.array(arb.int(0, 2000), { minLength: 6, maxLength: 6 }), reopen: arb.array(arb.bool(), { minLength: 6, maxLength: 6 }) }),
+        ({ surface, gaps, reopen }) => {
+          const [css, id, name] = surfaces[surface];
+          const [rest, exit] = names(css, id);
+          const el = document.createElement('div');
+          document.body.replaceChildren(el);
+          // Engine rule: one animation object per name; it starts only when the name changes and ends 300ms later.
+          let now = 0, run = { name: rest, start: -1e6 };
+          el.getAnimations = () => now - run.start >= 300 ? [] : [{ playState: 'running', effect: { getComputedTiming: () => ({ endTime: 300 }) } }] as unknown as Animation[];
+          const enter = (closed: boolean) => { const next = closed ? exit : rest; if (next !== run.name) run = { name: next, start: now }; el.dataset.state = closed ? 'closed' : 'open'; };
+          const hide = vi.fn();
+          for (let i = 0; i < 6; i++) {
+            now += gaps[i];
+            enter(true);
+            afterExit(el, hide);
+            expect(hide, `${name}: never hidden before its exit has run`).not.toHaveBeenCalled();
+            if (!reopen[i]) { now += 300; el.dispatchEvent(new Event('animationend')); expect(hide).toHaveBeenCalledTimes(1); return; }
+            now += 100; enter(false); el.dispatchEvent(new Event('animationcancel'));
+            expect(hide, `${name}: reopened mid-exit`).not.toHaveBeenCalled();
+          }
+        },
+        { runs: 200, seed: 2022 },
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   // -------------------------------------------------------------------------

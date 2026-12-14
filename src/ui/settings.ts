@@ -1,4 +1,4 @@
-import { OWN, ROW, mountStyle, queryIn } from '../core/dom';
+import { OWN, ROW, afterExit, mountStyle, queryIn } from '../core/dom';
 import { icon as ico } from '../core/icons';
 import { version as APP_VERSION } from '../../package.json';
 import { DEFAULTS, MAX_CUSTOM_CSS, WIDTH_PRESETS } from '../config/defaults';
@@ -227,7 +227,7 @@ export function mountSettings(
   panelOf('layout').append(
     group('聊天列宽', [mkRng('mcb-width-range', 'width', '聊天列宽度', 'px', widthChips)]),
     group('Timeline 提问目录', [mkChk('mcb-timeline-toggle', 'timeline', '显示提问目录'), timeline.controls]),
-    note('至少两条提问时显示，窄屏点击展开。'),
+    note('至少两条提问时显示，窄屏点击展开；手机上按住目录按钮可拖动位置。'),
   );
   const cssSafeNote = note('安全模式：移除 mcb-safe 并刷新以恢复 CSS。');
   cssSafeNote.classList.add('mcb-v2-safe-note'); cssSafeNote.hidden = true;
@@ -321,12 +321,12 @@ export function mountSettings(
   };
 
   // Navigation, Dual-host, IO & Shortcuts
-  let activeTab: SettingsTabId = 'appearance', embedded = false;
+  let activeTab: SettingsTabId = 'appearance', embedded = false, shown = false;
   const contentEl = q('#mcb-v2-content'), subtitleEl = q('#mcb-v2-subtitle'), peekBtn = q<HTMLButtonElement>('#mcb-v2-peek-btn');
   const ioMsgEl = q('#mcb-v2-io-msg'), importBoxEl = q('#mcb-v2-import-box'), importTextEl = q<HTMLTextAreaElement>('#mcb-v2-import-text');
   let lastFocus: HTMLElement | null = null;
   const updateSheet = () => {
-    const standalone = !embedded && !settingsEl.hidden, peek = !embedded && root!.classList.contains('mcb-v2-peek');
+    const standalone = !embedded && shown, peek = !embedded && root!.classList.contains('mcb-v2-peek');
     const modal = standalone && !peek;
     doc.classList.toggle('mcb-sheet-lock', modal);
     for (const [attr, value] of [['role', standalone && 'dialog'], ['aria-label', standalone && '美化设置'], ['aria-modal', modal && 'true']] as const)
@@ -351,26 +351,30 @@ export function mountSettings(
 
   const triggerCtrl = new EntryTriggerController({ root, getMode: () => cfg.entryMode, onToggle: () => embedded ? open() : toggle() });
   const nativeHost = new NativeSettingsHost({
-    onSelectBeautify: embed => { dock(embed); backdrop.hidden = true; settingsEl.hidden = false; syncAll(); updateSheet(); triggerCtrl.setOpenState(true); },
-    onDeselectBeautify: () => { if (embedded) { dock(root!); lastFocus = null; close(); } },
+    onSelectBeautify: embed => { dock(embed); backdrop.hidden = true; settingsEl.hidden = false; shown = true; settingsEl.dataset.state = 'open'; syncAll(); updateSheet(); triggerCtrl.setOpenState(true); },
+    onDeselectBeautify: () => { if (embedded) { dock(root!); lastFocus = null; close(); settingsEl.hidden = backdrop.hidden = true; } },
     onOpenStandalone: () => openStandalone(),
   });
   const closeBtn = q('#mcb-v2-close');
   const openStandalone = (tab?: string, forcePeek?: boolean) => {
-    if (settingsEl.hidden) lastFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : root!.querySelector('.mcb-trigger:not([hidden])');
-    dock(root!); settingsEl.hidden = backdrop.hidden = false; setPeek(forcePeek ?? !!cfg.settingsPeek);
+    if (!shown) lastFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : root!.querySelector('.mcb-trigger:not([hidden])');
+    dock(root!); settingsEl.hidden = backdrop.hidden = false; shown = true; settingsEl.dataset.state = backdrop.dataset.state = 'open';
+    setPeek(forcePeek ?? !!cfg.settingsPeek);
     if (tab) switchTab(tab); else syncAll(); triggerCtrl.setOpenState(true);
     focus(closeBtn);
   };
   const open = (tab?: string) => { if (nativeHost.sync() && nativeHost.isDialogOpen()) { nativeHost.activateBeautify(); if (tab) switchTab(tab); return; } openStandalone(tab); };
   const close = () => {
     if (embedded) { nativeHost.closeNativeDialog(); return; }
-    settingsEl.hidden = true; backdrop.hidden = true; updateSheet(); root!.classList.remove('mcb-v2-scrubbing');
+    shown = false; updateSheet(); root!.classList.remove('mcb-v2-scrubbing');
     triggerCtrl.setOpenState(false);
     if (lastFocus?.isConnected && !lastFocus.hidden) focus(lastFocus);
     lastFocus = null;
+    // Muse 原生 Sheet / Dialog 的退场：面板滑出、遮罩淡出后才真正隐藏；没有动画在跑时立即隐藏。
+    settingsEl.dataset.state = backdrop.dataset.state = 'closed';
+    afterExit(settingsEl, () => { settingsEl.hidden = true; }); afterExit(backdrop, () => { backdrop.hidden = true; });
   };
-  const toggle = (tab?: string) => { if (settingsEl.hidden) open(tab); else if (!tab || mapLegacyTab(tab) === activeTab) close(); else if (embedded) switchTab(tab); else open(tab); };
+  const toggle = (tab?: string) => { if (!shown) open(tab); else if (!tab || mapLegacyTab(tab) === activeTab) close(); else if (embedded) switchTab(tab); else open(tab); };
 
   for (const b of tabs) b.onclick = () => switchTab(b.dataset.v2Tab!);
   peekBtn.onclick = () => {
@@ -441,7 +445,7 @@ export function mountSettings(
     if (!settingsEl.isConnected) return;
     if (e.key === 'Tab' && settingsEl.hasAttribute('aria-modal')) return trapTab(e, settingsEl);
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
-    if (e.key === 'Escape' && !embedded && !settingsEl.hidden) { stop(); close(); return; }
+    if (e.key === 'Escape' && !embedded && shown) { stop(); close(); return; }
     if (!e.altKey || e.metaKey || e.ctrlKey) return;
     if ((e.code === 'Comma' || e.key === ',') && !e.shiftKey && !e.isComposing) { stop(); if (!e.repeat) toggle(); }
     else if (e.code === 'KeyW') { e.preventDefault(); if (runtime) runtime.cycleWidth(); else { cfg.width = WIDTH_PRESETS.find((w) => w > cfg.width + 10) ?? WIDTH_PRESETS[0]; commit(); } syncAll(); }

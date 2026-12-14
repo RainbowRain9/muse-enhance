@@ -87,7 +87,10 @@ describe('phone bottom-sheet styles', () => {
     expect(phone).toMatch(/border-radius:\s*20px\s+20px\s+0\s+0/);
     expect(phone).toMatch(/padding-bottom:\s*env\(safe-area-inset-bottom\)/);
     expect(phone).toMatch(/transform:\s*none/);
-    expect(phone).toMatch(/animation:\s*none/);
+    // Muse's native Sheet motion: the phone only supplies the start transform and its 500ms / 300ms durations.
+    expect(phone).toMatch(/#mcb-settings:not\(\.mcb-v2-embedded\)\s*\{[^}]*--v2-from:\s*translateY\(100%\)[^}]*--v2-in:\s*\.5s[^}]*--v2-out:\s*\.3s/);
+    expect(phone).not.toMatch(/animation:\s*none/);
+    expect(phone).toMatch(/#mcb-root\.mcb-v2-peek #mcb-settings:not\(\.mcb-v2-embedded\)\s*\{[^}]*--v2-from:\s*translateY\(100%\)/);
     expect(phone).toMatch(/height:\s*46vh/);
     expect(phone).toMatch(/height:\s*46dvh/);
     expect(phone).toMatch(/mcb-v2-scrubbing[^{]*\{[^}]*opacity:\s*\.86/);
@@ -155,7 +158,7 @@ describe('phone bottom-sheet styles', () => {
 });
 
 describe('narrow entry triggers', () => {
-  it('renders a 32px circular topbar icon with a hidden label while leaving inline coordinates alone', () => {
+  it('renders a 36px circular topbar icon (Muse\'s own top-bar button size) with a hidden label while leaving inline coordinates alone', () => {
     const call = document.createElement('button');
     call.type = 'button';
     call.setAttribute('aria-label', '语音通话');
@@ -165,14 +168,15 @@ describe('narrow entry triggers', () => {
     const h = mount('topbar');
     const topbar = document.getElementById('mcb-trigger-topbar') as HTMLButtonElement;
     expect(topbar.hidden).toBe(false);
-    expect(topbar.style.width).toBe('32px');
-    expect(topbar.style.height).toBe('32px');
+    expect(topbar.style.width).toBe('36px');
+    expect(topbar.style.height).toBe('36px');
     expect(topbar.querySelector('span')!.hidden).toBe(true);
     expect(h.getTriggerTarget()).toBe('topbar');
 
     const phone = cssBlock(injectedCss(), PHONE_640);
-    expect(phone).toMatch(/#mcb-root #mcb-trigger-topbar\s*\{[^}]*width:\s*32px[^}]*height:\s*32px/);
+    expect(phone).toMatch(/#mcb-root #mcb-trigger-topbar\s*\{[^}]*width:\s*36px[^}]*height:\s*36px/);
     expect(phone).toMatch(/#mcb-root #mcb-trigger-topbar\s*>\s*span\s*\{[^}]*display:\s*none/);
+    expect(phone).toMatch(/#mcb-root\.mcb-v2 \.mcb-trigger:active\s*\{[^}]*transform:\s*scale\(\.92\)/);
     const rule = /#mcb-root #mcb-trigger-topbar\s*\{([^}]*)\}/.exec(phone)?.[1] ?? '';
     expect(rule).not.toContain('!important');
     expect(rule).not.toMatch(/\b(?:right|top)\s*:/);

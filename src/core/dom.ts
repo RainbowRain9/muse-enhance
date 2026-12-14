@@ -26,6 +26,23 @@ export function setVars(el: HTMLElement, tokens: Record<string, string | number 
 export function watchViewport(onChange: () => void, signal: AbortSignal) {
   for (const event of ['resize', 'scroll']) window.visualViewport?.addEventListener(event, onChange, { signal, passive: true });
 }
+
+/**
+ * CSS drives a surface's enter/leave motion from `data-state` (Muse's own convention); this only keeps a leaving surface
+ * mounted until its own exit animations end, and hides it at once when none runs (reduced motion, engines without them).
+ */
+export function afterExit(el: HTMLElement, hide: () => void): void {
+  const own = () => (typeof el.getAnimations === 'function' ? el.getAnimations() : []).filter((a) => a.playState === 'running');
+  const last = Math.max(0, ...own().map((a) => Number(a.effect?.getComputedTiming().endTime)).filter(Number.isFinite));
+  // Only a surface marked closed may be hidden: an reopened one must never be tucked away by a stale call.
+  if (el.dataset.state !== 'closed') return;
+  if (!(last > 0)) return hide();
+  let timer = 0;
+  const done = () => { clearTimeout(timer); for (const ev of ['animationend', 'animationcancel']) el.removeEventListener(ev, onEnd); if (el.dataset.state === 'closed') hide(); };
+  const onEnd = (e: Event) => { if (e.target === el && (e.type === 'animationcancel' || !own().length)) done(); };
+  timer = window.setTimeout(done, last + 80);
+  for (const ev of ['animationend', 'animationcancel']) el.addEventListener(ev, onEnd);
+}
 export const queryIn = (root: ParentNode) => <T extends Element = HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
 
 export function loadingRows(kids: HTMLCollection) {

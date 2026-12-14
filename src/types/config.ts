@@ -47,6 +47,8 @@ export interface TimelineConfig {
   timelineOffset: number;
   timelineWidth: number;
   timelineCompact: boolean;
+  /** Phone handle: share (0–100) of the free vertical travel where it rests, 50 = mid-screen. Dragging rewrites it. */
+  timelineDock: number;
 }
 
 export interface MdPreviewConfig {
@@ -150,6 +152,8 @@ export interface FeatureContext {
   getConfig: () => MuseConfig;
   isDark: () => boolean;
   getChat?: () => ChatSnapshot;
+  /** Lets a feature persist the state it owns outside the settings panel (the dragged Timeline handle). */
+  setConfig?: (patch: Partial<MuseConfig>) => void;
 }
 export interface FeaturePlugin {
   id: string;

@@ -9,6 +9,7 @@ export const TIMELINE_DEFAULTS: TimelineConfig = {
   timelineOffset: 8,
   timelineWidth: 336,
   timelineCompact: false,
+  timelineDock: 50,
 };
 export const TIMELINE_RANGES = { timelineOffset: [4, 32], timelineWidth: [260, 420] } as const;
 
@@ -144,7 +145,7 @@ const ENUM_CONFIG_SETS: Partial<Record<keyof MuseConfig, ReadonlySet<string>>> =
 // Slider step is a UI increment, not the precision of an imported value (e.g. lineHeight 1.78).
 export const RANGES = {
   width: [MIN_WIDTH, MAX_WIDTH, 20], mdPreviewWidth: [660, 1200, 20], codeFoldAfter: [0, MAX_CODE_FOLD_AFTER, 1],
-  timelineOffset: [...TIMELINE_RANGES.timelineOffset, 1], timelineWidth: [...TIMELINE_RANGES.timelineWidth, 4],
+  timelineOffset: [...TIMELINE_RANGES.timelineOffset, 1], timelineWidth: [...TIMELINE_RANGES.timelineWidth, 4], timelineDock: [0, 100, 1],
   bgOverlay: [0, 90, 5], bgBlur: [0, 24, 1], msgAiOpacity: [0, 100, 2], msgUserOpacity: [10, 100, 2],
   msgBlur: [0, 32, 1], msgSaturate: [100, 200, 5], msgRadius: [6, 26, 1],
   fontSize: [12.5, 20, 0.5], lineHeight: [1.35, 2.1, 0.05], letterSpacing: [0, 0.08, 0.005],

@@ -52,17 +52,18 @@ flowchart LR
 - **禁止重复同义 CSS Token**：如历史上遗留的 `--mcb-fg` 与 `--v2-fg`、`--mcb-border` 与 `--v2-border` 必须统一，避免明暗切换漏改。
 - **禁止原生 CSS Nesting**：为了保持 `happy-dom` 测试环境与所有目标浏览器渲染一致，所有 `.css` 文件必须使用扁平选择器（可使用标准的 `:is()` / `:not()` / `:has()`）。
 - **新增能力必须按 `FeaturePlugin` 解耦**：不要把新功能的 DOM 扫描、事件或样式塞进 `src/runtime/dom-engine.ts` 或 `src/ui/settings.ts` 主体。
+- **进出场动效只由 CSS 的 `data-state` 驱动**：JS 仅用 `afterExit`（`src/core/dom.ts`）在退场动画结束后真正隐藏，没有动画在跑时立即隐藏。同一元素的进场与退场必须使用不同的 `animation-name`（同名改 `reverse` 不会重播），且 `[data-state="closed"]` 规则的优先级必须高于作用于同一元素的静止规则；由 `tests/motion.test.ts` 的级联契约守护。
 
 ### 2.4 体积与复杂度硬预算
 
 | 指标 | 当前基线 | 警戒线（超限必须先重构删减） |
 |---|---|---|
 | 单文件有效代码行数 | 大部分 $\le 260$ 行 | **450 行**（核心设置面板/引擎上限 500 行） |
-| `src/` 总行数 | 5,947 行 | **6,000 行** |
-| 未压缩产物 `dist/muse-enhance.user.js` | 349.6 kB（gzip 100.0 kB） | **360 kB**（gzip **103 kB**） |
+| `src/` 总行数 | 6,125 行 | **6,300 行** |
+| 未压缩产物 `dist/muse-enhance.user.js` | 360.0 kB（gzip 102.9 kB） | **371 kB**（gzip **106 kB**） |
 | 生产产物可读性 | `build.minify: false` | 禁止靠开启压缩混淆来伪造体积缩减 |
 
-> Stage 3（六栏设置 + 强调色对比度引擎）落地时，旧上限 350 kB / gzip 100 kB 只剩 7 字节余量，经维护者确认上调至现值，保留约 3% 余量给补丁级修复。原则不变：**不为凑体积删减用户可感知的行为**；再次逼近上限时先做去重与死代码清理，仍有缺口再评估上调。
+> Stage 3（六栏设置 + 强调色对比度引擎）落地时，旧上限 350 kB / gzip 100 kB 只剩 7 字节余量，经维护者确认上调至 360 kB / gzip 103 kB，保留约 3% 余量给补丁级修复。手机端 Timeline 拖动停靠与进出场动效落地时，去重与死代码清理后仍为 360.0 kB / 6,125 行，上限再上调至现值（源码行数 6,000 → 6,300），同样只留约 3%。原则不变：**不为凑体积删减用户可感知的行为**；再次逼近上限时先做去重与死代码清理，仍有缺口再评估上调。
 
 ---
 
@@ -130,7 +131,7 @@ flowchart LR
 3. **I3 主题色调回退守恒**：`bgMode === 'off'` 或 `image` 且缺少有效底色时，`themeTone(patch, fallback)` 必须严格返回 `fallback`。
 4. **I4 双模主题切换幂等与材质正交**：用户未覆盖材质时 `light -> dark -> light` 严格回到原主题快照；用户覆盖正交材质后切色调须保留材质；改动 `msgAiColor` 等调色板字段须自动解绑 `activeThemeId`，但不得丢失派生来源 `themeOriginId`——基于预设微调后另存的新主题，未保存的另一侧明暗须等于来源在该明暗下的样子。
 5. **I5 高亮与 Callout 文法无损**：`findHighlightSpans` 绝不匹配 `===`/`====`/跨行/首尾空白，且 `revert(enhance(dom))` 精确还原原文与零残留。
-6. **I6 Timeline 视口内收与边界非反转**：有空间时目录必可达，展开面板严格落在 $[0, \text{viewportWidth}]$ 内；任意重叠侧栏下 `chatBounds` 满足 $0 \le \text{left} \le \text{right} \le W$。
+6. **I6 Timeline 视口内收与边界非反转**：有空间时目录必可达，展开面板严格落在 $[0, \text{viewportWidth}]$ 内；任意重叠侧栏下 `chatBounds` 满足 $0 \le \text{left} \le \text{right} \le W$。手机端抓手始终在视口安全区内、贴其所在一侧边缘，默认位于屏幕正中（`timelineDock = 50`）；被键盘、贴边预览或输入框临时压缩时只让位不重置，`dockFraction` 与停靠高度互逆。
 7. **I7 正反序滚动对称与单调**：`jumpScrollTop` 有界、未钳位时对齐误差为 0 且对 `targetTop` 单调不减；`edgeScrollTop` 绝不返回 `-0`；`max === 0` 时 `isAtBottom` 对正反序对称返回 `false`。
 8. **I8 遮挡守卫与零视口安全**：己方节点与隐藏节点绝不触发阻塞；视口面积为 0 时绝不误判阻塞；全屏元素优先于普通弹窗且严格执行 60% 覆盖率阈值。
 9. **I9 代码块源码与 POSIX 行数代数**：`.line` / `[data-line]` / `div` 逐行容器含 `<br>` 时绝不重复计数；`lineCount` 满足 POSIX 末尾换行语义且 `\r\n`/`\r`/`\n` 等价。

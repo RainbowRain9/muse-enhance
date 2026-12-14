@@ -1,3 +1,4 @@
+import { clamp } from '../../core/utils';
 import { EDITOR, bounds } from '../../core/dom';
 import { NARROW_MAX_WIDTH } from '../../config/defaults';
 import type { TimelineConfig } from '../../types/config';
@@ -7,7 +8,6 @@ export const SAFE_EDGE = 8;
 export const TOUCH_INSET = 16;
 export const TOUCH_TARGET = 44;
 export const DRAWER_BREAKPOINT = NARROW_MAX_WIDTH;
-export const DRAWER_MAX_RATIO = 0.62;
 const PANEL_GAP = 8;
 const COMPOSER_GAP = 8;
 const SIDE = '[data-hatch-status-panel-surface], [data-hatch-pane-frame], aside';
@@ -62,21 +62,38 @@ export function chatBounds(scroll: HTMLElement, pane: HTMLElement | null, sides:
   return { left, right: Math.min(innerWidth, Math.max(left, right)), top, bottom };
 }
 
-export interface MobileDock { right: number; bottom: number; left: number; top: number; size: number; maxHeight: number }
+type Range = { lo: number; hi: number };
+export type DockSide = TimelineConfig['timelinePosition'];
+export interface MobileDock { left: number; top: number; size: number }
 
-export function mobileDock(
-  viewportWidth: number, viewportHeight: number,
-  composerTop: number | null = null, peekLeft: number | null = null,
-): MobileDock | null {
-  const vw = Math.floor(viewportWidth), vh = Math.floor(viewportHeight);
-  if (vw <= 0 || vh <= 0) return null;
-  const size = TOUCH_TARGET;
-  const limit = peekLeft != null && peekLeft < vw ? Math.max(0, peekLeft) : vw;
-  const right = vw - limit + TOUCH_INSET;
-  const bottom = TOUCH_INSET + (composerTop && composerTop > 0 ? Math.max(0, vh - composerTop) : 0);
-  const left = vw - right - size, top = vh - bottom - size;
-  if (left < TOUCH_INSET || top < SAFE_EDGE) return null;
-  return { right, bottom, left, top, size, maxHeight: Math.floor(vh * DRAWER_MAX_RATIO) };
+const inside = (r: Range, vh: number): Range => ({ lo: Math.max(r.lo, SAFE_EDGE), hi: Math.min(r.hi, vh - SAFE_EDGE) });
+const share = (y: number) => clamp(Number.isFinite(y) ? y : 0.5, 0, 1);
+
+/**
+ * Phone entry: a 44px handle on the `side` edge at share `y` (0..1) of the screen's free travel, so 0.5 is the exact
+ * middle. `span` is the usable width, `band` the resting range (below the top bar, above the composer) and `room` what
+ * a transient surface (keyboard, bottom Peek sheet) leaves of it: it only clamps the spot, never re-centres a dragged handle.
+ */
+export function mobileDock(viewportWidth: number, viewportHeight: number, span: Range, band: Range, side: DockSide, y: number, room: Range = band): MobileDock | null {
+  const vw = Math.floor(viewportWidth), vh = Math.floor(viewportHeight), size = TOUCH_TARGET, base = inside(band, vh), rest = inside(room, vh);
+  const free = { lo: Math.max(base.lo, rest.lo), hi: Math.min(base.hi, rest.hi) }, travel = vh - 2 * SAFE_EDGE - size;
+  const left = Math.round(side === 'left' ? span.lo + TOUCH_INSET : span.hi - TOUCH_INSET - size);
+  // No viewport, no horizontal room, or a (transient) band that cannot hold the handle.
+  if (!(vw > 0 && vh > 0) || left < span.lo || left + size > span.hi || free.hi - free.lo < size) return null;
+  const top = Math.round(Math.min(Math.max(SAFE_EDGE + share(y) * travel, free.lo), free.hi - size));
+  return { left, top, size };
+}
+
+/** Free drag of a docked handle inside `room` (already viewport-safe); the band only matters again on drop. */
+export function dragDock(d: MobileDock, dx: number, dy: number, span: Range, room: Range): MobileDock | null {
+  if (room.hi - room.lo < d.size) return null;
+  return { ...d, left: Math.round(clamp(d.left + dx, span.lo, span.hi - d.size)), top: Math.round(clamp(d.top + dy, room.lo, room.hi - d.size)) };
+}
+
+/** Inverse of the resting spot in `mobileDock`: the share of the screen's free travel for a handle whose top edge is at `top`. */
+export function dockFraction(top: number, viewportHeight: number): number {
+  const travel = Math.floor(viewportHeight) - 2 * SAFE_EDGE - TOUCH_TARGET;
+  return travel > 0 ? clamp((top - SAFE_EDGE) / travel, 0, 1) : 0.5;
 }
 
 export const usesDrawer = (small: boolean, viewportWidth: number): boolean => small || viewportWidth <= DRAWER_BREAKPOINT;

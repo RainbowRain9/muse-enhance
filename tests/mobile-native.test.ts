@@ -330,7 +330,7 @@ describe('narrow entry trigger fallback', () => {
     fab.click();
   });
 
-  it('anchors a 32x32 icon beside an icon-only topbar control without covering neighbours', () => {
+  it('anchors a Muse-sized 36x36 icon beside an icon-only topbar control without covering neighbours', () => {
     setViewport(390, 844);
     makeRoot();
     const call = button('', { 'aria-label': '语音通话' });
@@ -342,11 +342,68 @@ describe('narrow entry trigger fallback', () => {
     ctrl.update();
     const topbar = document.getElementById('mcb-trigger-topbar') as HTMLButtonElement;
     expect(topbar.hidden).toBe(false);
-    expect(topbar.style.width).toBe('32px');
-    expect(topbar.style.height).toBe('32px');
-    expect(topbar.style.top).toBe('12px');
+    expect(topbar.style.width).toBe('36px');
+    expect(topbar.style.height).toBe('36px');
+    // Centered on the 32px anchor (12 + (32 - 36) / 2) with its right edge exactly 8px left of it.
+    expect(topbar.style.top).toBe('10px');
     expect(topbar.style.right).toBe('98px');
     expect(topbar.querySelector('span')!.hidden).toBe(true);
+  });
+
+  /** Inline top/right/size of a placed trigger as a viewport rect. */
+  const placed = (btn: HTMLElement) => new DOMRect(vw - parseFloat(btn.style.right) - parseFloat(btn.style.width), parseFloat(btn.style.top), parseFloat(btn.style.width), parseFloat(btn.style.height));
+  const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+
+  /** Muse's phone top bar (markup verified against the live DOM): menu button, a centred avatar, the invite ("礼物") icon. */
+  function phoneTopBar(gift: HTMLElement, giftX = vw - 12 - 36) {
+    const menu = button('', { 'aria-label': '菜单' }), avatar = document.createElement('div'), layer = document.createElement('a');
+    avatar.setAttribute('role', 'button'); avatar.setAttribute('aria-label', 'Kain'); layer.href = '#';
+    document.body.append(layer, menu, avatar, gift);
+    // A 40px status-bar inset, an 88px header and a full-width click layer behind the three controls.
+    rect(layer, 0, 40, vw, 88); rect(menu, 12, 46, 36, 36); rect(avatar, vw / 2 - 28, 34, 56, 56); rect(gift, giftX, 46, 36, 36);
+    return { menu, avatar, layer, gift };
+  }
+
+  it('sits beside the unlabelled gift icon even when a header-wide click layer covers the top bar', () => {
+    setViewport(390, 844); makeRoot();
+    const bar = phoneTopBar(button('')), onToggle = vi.fn();
+    const ctrl = new EntryTriggerController({ root: document.getElementById('mcb-root')!, getMode: () => 'native', onToggle });
+    ctrl.update();
+    const topbar = document.getElementById('mcb-trigger-topbar') as HTMLButtonElement, box = placed(topbar);
+    expect(topbar.hidden).toBe(false);
+    expect(ctrl.getActiveTarget()).toBe('topbar');
+    // Same size and vertical center as the 36px gift button, 8px to its left: side by side instead of below it.
+    expect([box.width, box.height, box.top + box.height / 2]).toEqual([36, 36, 64]);
+    expect(box.right).toBe(bar.gift.getBoundingClientRect().left - 8);
+    // The layer spans the whole header and is ignored; the gift, menu and avatar are real controls and stay clear.
+    expect(bar.layer.getBoundingClientRect().width).toBe(390);
+    expect(overlaps(box, bar.layer.getBoundingClientRect())).toBe(true);
+    for (const el of [bar.gift, bar.menu, bar.avatar]) expect(overlaps(box, el.getBoundingClientRect())).toBe(false);
+    topbar.click();
+    expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+
+  it('recognises the labelled invite control wherever it sits, ahead of an unlabelled icon on the edge', () => {
+    setViewport(390, 844); makeRoot();
+    // aria-label="邀请" data-testid="hatch-invite-friends-button"; a further icon keeps it 44px off the right edge.
+    const bar = phoneTopBar(button('', { 'aria-label': '邀请', 'data-testid': 'hatch-invite-friends-button' }), 390 - 12 - 36 - 44);
+    const edgeIcon = button(''); rect(edgeIcon, 390 - 12 - 36, 46, 36, 36); document.body.appendChild(edgeIcon);
+    const ctrl = new EntryTriggerController({ root: document.getElementById('mcb-root')!, getMode: () => 'native', onToggle: vi.fn() });
+    ctrl.update();
+    const topbar = document.getElementById('mcb-trigger-topbar') as HTMLButtonElement;
+    expect(topbar.hidden).toBe(false);
+    // Anchored to the labelled control, not to the edge icon whose only free side is already taken by it.
+    expect(placed(topbar).right).toBe(bar.gift.getBoundingClientRect().left - 8);
+  });
+
+  it('ignores an unlabelled icon that does not hug the top bar\'s right edge', () => {
+    setViewport(390, 844); makeRoot();
+    phoneTopBar(button(''), 200);
+    const ctrl = new EntryTriggerController({ root: document.getElementById('mcb-root')!, getMode: () => 'native', onToggle: vi.fn() });
+    ctrl.update();
+    expect(document.getElementById('mcb-trigger-topbar')!.hidden).toBe(true);
+    expect(document.getElementById('mcb-trigger-fallback')!.hidden).toBe(false);
+    expect(ctrl.getActiveTarget()).toBe('floating');
   });
 
   it('falls back to a safe floating button when the topbar anchor has no free neighbour space', () => {

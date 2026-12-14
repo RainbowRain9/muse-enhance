@@ -2,17 +2,20 @@ import { mountStyle, bounds, setVars, watchViewport } from '../../core/dom';
 import { TIMELINE_DEFAULTS } from '../../config/defaults';
 import { isBlockingOverlayOpen } from '../../core/overlay';
 import type { ChatSnapshot, FeatureContext, FeaturePlugin, TimelineConfig } from '../../types/config';
-import { chatBounds, composerTop, findComposerEditor, mobileDock, peekLimits, RAIL_WIDTH, sidePanels, timelineLayout, usesDrawer } from './layout';
+import { chatBounds, composerTop, dockFraction, dragDock, findComposerEditor, mobileDock, peekLimits, RAIL_WIDTH, SAFE_EDGE, sidePanels, timelineLayout, usesDrawer, type MobileDock } from './layout';
 import { edgeScrollTop, isAtBottom, isReversedScroll, jumpScrollTop, scrollLimit } from './scroll';
 import { timelineCss as css } from '../../styles';
 import { TimelineView } from './view';
 
 const PANE = '[data-hatch-chat-content],[data-hatch-chat-composer-anchor]';
 const keys = Object.keys(TIMELINE_DEFAULTS) as (keyof TimelineConfig)[];
-const behavior = (): ScrollBehavior => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth');
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Touch devices shrink the viewport for the soft keyboard without a width change, unlike a rotation or a window resize. */
+const coarse = () => matchMedia('(hover: none), (pointer: coarse)').matches;
+const behavior = (): ScrollBehavior => reduced() ? 'instant' : 'smooth';
 
 class Timeline {
-  private readonly view = new TimelineView((i) => this.jump(i), (b) => this.edge(b));
+  private readonly view = new TimelineView((i) => this.jump(i), (b) => this.edge(b), (dx, dy, end) => this.drag(dx, dy, end));
   private readonly sheet = mountStyle('mcb-timeline-style', css);
   private readonly resize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => this.schedule()) : null;
   private readonly layoutObs = new MutationObserver((rs) => this.schedule(rs.some((r) => r.type === 'childList')));
@@ -21,11 +24,14 @@ class Timeline {
   private sides: HTMLElement[] = [];
   private questions: ChatSnapshot['questions'] = [];
   private config: TimelineConfig = TIMELINE_DEFAULTS;
+  private dock: MobileDock | null = null; private dragging = false; private home: MobileDock | null = null; private full = 0; private fullW = 0;
+  /** 手机端停靠可用的横向跨度，以及被键盘 / 贴边预览临时压缩后剩余的纵向空间（视口坐标）。 */
+  private zone = { vw: 0, vh: 0, span: { lo: 0, hi: 0 }, room: { lo: 0, hi: 0 } };
   private route = location.href;
   private frame = 0; private measure = true; private rebind = false; private reversed = false;
   private flash?: HTMLElement; private flashTimer?: ReturnType<typeof setTimeout>;
 
-  constructor(private readonly root: HTMLElement, private readonly scroll: HTMLElement) {
+  constructor(private readonly root: HTMLElement, private readonly scroll: HTMLElement, private readonly persist?: FeatureContext['setConfig']) {
     this.pane = scroll.closest(PANE);
     this.mount(false);
     const { signal } = this.events;
@@ -94,11 +100,18 @@ class Timeline {
     const vv = window.visualViewport, height = vv?.height || innerHeight, offset = vv?.offsetTop || 0;
     const editorTop = composerTop(this.pane);
     const visibleEditor = editorTop != null && editorTop - offset > height * 0.35 ? editorTop - offset : null;
-    const peek = peekLimits(), box = chatBounds(this.scroll, this.pane, this.sides, editorTop, peek);
+    const peek = peekLimits(), rest = chatBounds(this.scroll, this.pane, this.sides, editorTop);
+    // 贴边预览打开时的可用区另算一份：它只临时钳制停靠点，不改写用户记住的位置。
+    const box = peek.top == null && peek.left == null ? rest : chatBounds(this.scroll, this.pane, this.sides, editorTop, peek);
     const l = timelineLayout(box, this.config, innerWidth);
     const drawer = usesDrawer(!!l?.small, innerWidth);
     const limit = peek.top == null ? height : Math.min(height, peek.top - offset);
-    const dock = drawer && limit > 0 ? mobileDock(innerWidth, height, Math.min(limit, visibleEditor ?? height), peek.left) : null;
+    // 软键盘只压缩可视区、不改变宽度：停靠点仍按键盘弹出前的整屏高度计算，只有被遮住时才让位。
+    if (!(coarse() && innerWidth === this.fullW)) { this.fullW = innerWidth; this.full = height; } else this.full = Math.max(this.full, height);
+    const cs = getComputedStyle(document.documentElement), safe = (side: 'left' | 'right') => parseFloat(cs.getPropertyValue(`--mcb-safe-${side}`)) || 0;
+    const band = { lo: rest.top - offset, hi: rest.bottom - offset };
+    this.zone = { vw: innerWidth, vh: this.full, span: peek.left == null ? { lo: safe('left'), hi: innerWidth - safe('right') } : { lo: 0, hi: peek.left }, room: { lo: Math.max(band.lo, SAFE_EDGE), hi: Math.min(band.hi, limit, visibleEditor ?? height, height - SAFE_EDGE) } };
+    const dock = drawer && limit > 0 ? mobileDock(innerWidth, this.full, this.zone.span, band, this.config.timelinePosition, this.config.timelineDock / 100, this.zone.room) : null;
     this.view.setDrawer(drawer);
     this.mount(drawer);
     const reserve = drawer || !l ? '' : `${2 * (RAIL_WIDTH + this.config.timelineOffset + 6)}px`;
@@ -109,11 +122,40 @@ class Timeline {
     nav.dataset.panelSide = l?.panelSide ?? 'start';
     if (dock) {
       nav.style.left = nav.style.top = '';
-      setVars(nav, { entryRight: `${dock.right}px`, entryBottom: `${dock.bottom}px`, rail: `${dock.size}px` }, '--tl-');
+      // 拖动期间坐标归指针管，布局刷新不得把抓手拉回停靠点。
+      if (!this.dragging) { const from = this.dock; this.dock = dock; setVars(nav, { x: `${dock.left}px`, y: `${dock.top}px`, rail: `${dock.size}px` }, '--tl-'); this.glide(from, dock); }
     } else if (l) {
       nav.style.left = `${l.left}px`; nav.style.top = `${l.top}px`;
-      setVars(nav, { entryRight: '', entryBottom: '', width: `${l.panelWidth}px`, height: `${l.maxHeight}px`, rail: `${RAIL_WIDTH}px` }, '--tl-');
+      setVars(nav, { x: '', y: '', width: `${l.panelWidth}px`, height: `${l.maxHeight}px`, rail: `${RAIL_WIDTH}px` }, '--tl-');
     }
+  }
+
+  /** FLIP：药丸从原位置滑到导航节点刚拿到的新坐标；导航节点自身不做补间，免得与抽屉退场相互干扰。 */
+  private glide(from: MobileDock | null, to: MobileDock) {
+    if (!from || from.left === to.left && from.top === to.top || reduced()) return;
+    this.view.rail.animate?.([{ transform: `translate(${from.left - to.left}px,${from.top - to.top}px)` }, { transform: 'none' }], { duration: 180, easing: 'cubic-bezier(.15,1,.4,1)' });
+  }
+
+  /** 拖动时抓手跟手（以按下时的停靠点为基准）；松手吸附到较近的一侧并把高度占比与左右侧写回配置，取消则原路返回。 */
+  private drag = (dx: number, dy: number, end?: 'drop' | 'cancel') => {
+    const { span, room, vw, vh } = this.zone;
+    if (end) {
+      this.dragging = false;
+      if (end === 'cancel') { this.dock = this.home; this.home = null; return this.place(); }
+      this.home = null;
+      const at = this.dock;
+      if (!at) return;
+      const pct = Math.round(dockFraction(at.top, vh) * 100), side = at.left + at.size / 2 < vw / 2 ? 'left' : 'right';
+      if (pct !== this.config.timelineDock || side !== this.config.timelinePosition) {
+        this.persist?.({ timelineDock: pct, timelinePosition: side });
+        this.config = { ...this.config, timelineDock: pct, timelinePosition: side };
+      }
+      return this.place();
+    }
+    const at = (this.home ??= this.dock) && dragDock(this.home, dx, dy, span, room);
+    if (!at) return;
+    this.dragging = true; this.dock = at;
+    setVars(this.view.nav, { x: `${at.left}px`, y: `${at.top}px` }, '--tl-');
   }
 
   private track() {
@@ -156,7 +198,7 @@ function refresh(ctx: FeatureContext) {
   if (!root || !previous.timeline || !ctx.getChat) return dispose();
   const { scroll, questions } = ctx.getChat();
   if (!scroll || questions.length < 2) return dispose();
-  if (!current?.matches(root, scroll)) { dispose(); current = new Timeline(root, scroll); }
+  if (!current?.matches(root, scroll)) { dispose(); current = new Timeline(root, scroll, ctx.setConfig); }
   current.refresh(questions, previous);
 }
 

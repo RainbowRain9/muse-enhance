@@ -1,4 +1,4 @@
-import { queryIn } from '../../core/dom';
+import { afterExit, queryIn } from '../../core/dom';
 import { icon as svgIcon } from '../../core/icons';
 import { trapTab } from '../../ui/controls';
 import type { ChatSnapshot, TimelineConfig } from '../../types/config';
@@ -23,17 +23,20 @@ export class TimelineView {
   readonly nav = document.createElement('nav');
   /** Scrim lives outside the transformed chat/root host so it can cover the real visual viewport. */
   readonly scrim = document.createElement('div');
+  /** The visible pill: it glides between dock spots while the nav itself only carries the dock coordinates. */
+  readonly rail: HTMLElement;
   private readonly panel: HTMLElement; private readonly ticks: HTMLElement; private readonly list: HTMLElement;
   private readonly toggle: HTMLButtonElement; private readonly pin: HTMLButtonElement; private readonly closeBtn: HTMLButtonElement;
   private readonly search: HTMLInputElement; private readonly clear: HTMLButtonElement;
   private readonly count: HTMLElement; private readonly empty: HTMLElement;
   private active = -1; private pinned = false; private clickOpen = false; private drawer = false;
   private hoverTimer?: ReturnType<typeof setTimeout>;
+  private suppressClickUntil = 0;
   private titles: string[] = [];
   private rows: { tick: HTMLButtonElement; item: HTMLButtonElement; text: HTMLElement }[] = [];
   private readonly abort = new AbortController();
 
-  constructor(jump: (i: number) => void, edge: (bottom: boolean) => void) {
+  constructor(jump: (i: number) => void, edge: (bottom: boolean) => void, private readonly onDrag?: (dx: number, dy: number, end?: 'drop' | 'cancel') => void) {
     const nav = this.nav;
     nav.id = 'mcb-timeline'; nav.hidden = true; nav.dataset.mcbGen = '1'; nav.dataset.drawer = 'false'; nav.setAttribute('aria-label', 'Timeline 提问目录');
     const action = (key: 'top' | 'bottom' | 'pin' | 'close', label: string) => {
@@ -47,7 +50,7 @@ export class TimelineView {
         <div id="mcb-list-body"></div><div class="mcb-list-empty" role="status" hidden>没有匹配的提问</div>
       </div></div>`;
     const q = queryIn(nav);
-    this.toggle = q('#mcb-timeline-open'); this.panel = q('#mcb-panel-list'); this.ticks = q('#mcb-ticks');
+    this.toggle = q('#mcb-timeline-open'); this.panel = q('#mcb-panel-list'); this.ticks = q('#mcb-ticks'); this.rail = q('.mcb-rail');
     this.list = q('#mcb-list-body'); this.pin = q('#mcb-list-pin'); this.closeBtn = q('#mcb-list-close'); this.search = q('input');
     this.clear = q('.mcb-list-search button'); this.count = q('#mcb-list-count'); this.empty = q('.mcb-list-empty');
     this.scrim.id = 'mcb-timeline-scrim'; this.scrim.hidden = true; this.scrim.dataset.mcbGen = '1'; this.scrim.setAttribute('aria-hidden', 'true');
@@ -58,9 +61,33 @@ export class TimelineView {
     q('#mcb-jump-top').onclick = () => { edge(false); this.afterJump(); };
     q('#mcb-jump-bottom').onclick = () => { edge(true); this.afterJump(); };
     this.toggle.onclick = (e) => {
+      // The click that follows a drag must not also open the sheet.
+      if (performance.now() < this.suppressClickUntil) return;
       if (!this.panel.hidden && (this.clickOpen || this.pinned)) this.close();
       else { this.open(true, e.detail === 0); if (e.detail === 0) this.search.focus({ preventScroll: true }); }
     };
+    // Pointer capture keeps a drag alive once the finger leaves the 44px handle; under 6px it is still a tap.
+    let press: { id: number; x: number; y: number } | null = null;
+    const dragging = () => nav.hasAttribute('data-dragging');
+    const drop = (e: PointerEvent, cancel: boolean) => {
+      if (!press || e.pointerId !== press.id) return;
+      press = null;
+      if (!dragging()) return;
+      delete nav.dataset.dragging; this.suppressClickUntil = performance.now() + 400;
+      this.onDrag?.(0, 0, cancel ? 'cancel' : 'drop');
+    };
+    this.toggle.addEventListener('pointerdown', (e) => { press = this.drawer && e.isPrimary && !e.button ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null; });
+    this.toggle.addEventListener('pointermove', (e) => {
+      if (!press || e.pointerId !== press.id) return;
+      const dx = e.clientX - press.x, dy = e.clientY - press.y;
+      if (dragging() || Math.hypot(dx, dy) >= 6) {
+        if (!dragging()) { nav.dataset.dragging = ''; try { this.toggle.setPointerCapture(e.pointerId); } catch {} }
+        this.onDrag?.(dx, dy);
+      }
+    });
+    this.toggle.addEventListener('pointerup', (e) => drop(e, false));
+    this.toggle.addEventListener('pointercancel', (e) => drop(e, true));
+    this.toggle.addEventListener('contextmenu', (e) => { if (this.drawer) e.preventDefault(); });
     this.pin.onclick = () => { if (!this.drawer) this.setPinned(!this.pinned); this.clickOpen = false; };
     nav.onpointerenter = (e) => {
       clearTimeout(this.hoverTimer);
@@ -118,7 +145,7 @@ export class TimelineView {
     clearTimeout(this.hoverTimer); if (this.nav.hidden) return;
     this.clickOpen = click; this.panel.hidden = false; this.toggle.setAttribute('aria-expanded', 'true');
     if (this.drawer) {
-      this.nav.dataset.open = 'true'; this.scrim.hidden = false;
+      this.nav.dataset.open = 'true'; this.nav.dataset.state = this.scrim.dataset.state = 'open'; this.scrim.hidden = false;
       document.documentElement.classList.add('mcb-timeline-lock');
       if (click && !keyboard) this.closeBtn.focus({ preventScroll: true });
     }
@@ -127,13 +154,20 @@ export class TimelineView {
   private afterJump() { if (this.drawer || !this.pinned) this.close(); }
   close() {
     clearTimeout(this.hoverTimer);
-    const wasOpen = !this.panel.hidden, hadFocus = this.nav.contains(document.activeElement);
-    this.nav.removeAttribute('data-open'); this.scrim.hidden = true;
     document.documentElement.classList.remove('mcb-timeline-lock');
-    if (!wasOpen) return;
-    this.panel.hidden = true; this.clickOpen = false; this.setPinned(false); this.toggle.setAttribute('aria-expanded', 'false');
+    if (this.panel.hidden) return this.pack(false);
+    const hadFocus = this.nav.contains(document.activeElement);
+    this.clickOpen = false; this.setPinned(false); this.toggle.setAttribute('aria-expanded', 'false');
     if (this.search.value) { this.search.value = ''; this.filter(); }
-    if ((hadFocus || this.drawer) && !this.nav.hidden) this.toggle.focus({ preventScroll: true });
+    // Muse 的 Sheet 退场：面板先滑出，抓手再回到停靠点；中途重新展开会取消退场并接续。
+    if (!this.drawer) return this.pack(hadFocus);
+    this.nav.dataset.state = this.scrim.dataset.state = 'closed';
+    afterExit(this.nav, () => this.pack(true)); afterExit(this.scrim, () => { this.scrim.hidden = true; });
+  }
+  /** 把展开的抽屉收回到停靠的抓手。 */
+  private pack(refocus: boolean) {
+    this.nav.removeAttribute('data-open'); this.nav.removeAttribute('data-state'); this.scrim.hidden = true; this.scrim.removeAttribute('data-state'); this.panel.hidden = true;
+    if (refocus && !this.nav.hidden) this.toggle.focus({ preventScroll: true });
   }
   private resetSearch() { this.search.value = ''; this.filter(); this.search.focus({ preventScroll: true }); }
 

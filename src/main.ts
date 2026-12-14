@@ -17,6 +17,8 @@ if (window.top === window.self) {
   const ctx: FeatureContext = {
     getConfig: () => ({ ...config }),
     isDark: () => document.documentElement.classList.contains('mcb-dark'),
+    // 插件自己掌管的界面状态（如手机端拖动后的 Timeline 停靠点）走同一条落盘与刷新链路。
+    setConfig: (patch) => { Object.assign(config, patch); saveConfig(config); applyPlugins(); settings?.sync(); },
   };
 
   let settings: SettingsHandle | null = null;
