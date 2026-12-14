@@ -1,4 +1,4 @@
-import { mountStyle } from '../../core/dom';
+import { mountStyle, OWN } from '../../core/dom';
 import { CODE_BLOCK_DEFAULTS, DEFAULTS } from '../../config/defaults';
 import type { CodeBlockConfig, FeatureContext, FeaturePlugin, MuseConfig } from '../../types/config';
 import { CodeBlock } from './block';
@@ -6,8 +6,8 @@ import { ACTION } from './native-toolbar';
 import { codeThemeState, type CodeThemeState } from './theme';
 import css from './style.css?inline';
 
-const MESSAGE_PRE = ':is([data-message-item],[data-message-role],[role="log"]) pre';
-const EXCL = '#mcb-root,#mcb-native-embed,[data-mcb-gen],[data-message-accessibility-surrogate],[contenteditable="true"],.katex,.MathJax,mjx-container';
+const MESSAGE_PRE = ':is([data-message-item],[data-message-role],[role="log"],[data-mcb-md="1"]) pre';
+const EXCL = `${OWN},[data-mcb-gen],[data-message-accessibility-surrogate],[contenteditable="true"],.katex,.MathJax,mjx-container`;
 const eligible = (pre: HTMLPreElement) => pre.isConnected && pre.matches(MESSAGE_PRE) && !pre.closest(EXCL) && !pre.parentElement?.closest('pre') && !pre.querySelector('textarea,[contenteditable="true"]');
 
 const blocks = new Map<HTMLPreElement, CodeBlock>(), dirty = new Set<HTMLPreElement>();
@@ -27,13 +27,17 @@ function flush(): void {
   dirty.clear();
 }
 const schedule = () => { if (!frame) frame = requestAnimationFrame(flush); };
-const refreshMsg = (el: Element) => el.closest('[data-message-item],[data-message-role],[role="log"]')?.querySelectorAll<HTMLPreElement>('pre').forEach((p) => dirty.add(p));
+const refreshMsg = (el: Element) => el.closest('[data-message-item],[data-message-role],[role="log"],[data-mcb-md="1"]')?.querySelectorAll<HTMLPreElement>('pre').forEach((p) => dirty.add(p));
 
 function changed(rs: MutationRecord[]): void {
   for (const r of rs) {
     const el = r.target instanceof Element ? r.target : r.target.parentElement;
     if (!el || el.closest(EXCL)) continue;
-    if (r.type === 'attributes' && !el.matches('pre,code')) { if (r.attributeName !== 'class' && el.matches(ACTION)) refreshMsg(el); continue; }
+    if (r.type === 'attributes' && !el.matches('pre,code')) {
+      if (r.attributeName === 'data-mcb-md') { rescan = true; break; }
+      if (r.attributeName !== 'class' && el.matches(`${ACTION}, .hatch-md-code`)) refreshMsg(el);
+      continue;
+    }
     const pre = el.closest('pre');
     if (pre) dirty.add(pre);
     else if (r.type === 'childList') {
@@ -55,7 +59,7 @@ function apply(ctx: FeatureContext): void {
   if (!style?.isConnected) style = mountStyle('mcb-code-style', css);
   if (!obs) {
     obs = new MutationObserver(changed);
-    obs.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'data-language', 'data-lang', 'language', 'aria-label', 'title', 'download'] });
+    obs.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'data-language', 'data-lang', 'language', 'aria-label', 'title', 'download', 'data-mcb-md'] });
     if (typeof ResizeObserver !== 'undefined') ro = new ResizeObserver((es) => { for (const { target } of es) if (target instanceof HTMLPreElement && target.dataset.mcbWrap === 'true') blocks.get(target)?.updateGutter(); });
   }
   rescan = true; schedule();

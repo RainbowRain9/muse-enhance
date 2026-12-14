@@ -1,4 +1,4 @@
-import { mountStyle, ROW, setVars, watchViewport } from '../core/dom';
+import { mountStyle, OWN, ROW, setVars, watchViewport } from '../core/dom';
 import { version as APP_VERSION } from '../../package.json';
 import { WIDTH_PRESETS } from '../config/defaults';
 import { FONT_PRESETS, MONO_PRESETS } from '../config/presets';
@@ -58,7 +58,6 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
   const doc = document.documentElement;
   const cfg = hooks.config ?? loadConfig(), hints = loadRuntimeHints(), engine = new DomEngine(() => cfg);
   const abort = new AbortController(), { signal } = abort, lastErrors: string[] = [];
-  // Fixed sheets live in the layout viewport; publish the visual viewport so the keyboard can lift them.
   const syncViewport = () => {
     const vv = window.visualViewport, h = vv?.height || innerHeight;
     const gap = Math.max(0, innerHeight - (vv?.offsetTop || 0) - h);
@@ -104,15 +103,18 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
   };
 
   const ensureMounted = () => {
-    const head = document.head || doc;
-    if (head && !style.isConnected) head.appendChild(style);
-    if (!document.getElementById(CUSTOM_CSS_STYLE_ID)) safe('customCss', () => applyCustomCss(cfg));
+    const head = document.head || doc, put = (el: Element | null) => { if (el && el.parentElement !== head) head.appendChild(el); };
+    put(style);
+    const customStyle = document.getElementById(CUSTOM_CSS_STYLE_ID);
+    if (!customStyle) safe('customCss', () => applyCustomCss(cfg)); else put(customStyle);
     if (cfg.bgMode === 'off') { if (bgLayer.isConnected) bgLayer.remove(); doc.classList.remove('mcb-bg-mounted'); }
     else if (document.body) { if (!bgLayer.isConnected) document.body.appendChild(bgLayer); doc.classList.add('mcb-bg-mounted'); }
   };
 
+  let expectAiOn = false, expectUserOn = false;
   const applyMessageStyle = () => {
     const t = resolveMessageStyleTokens(cfg, doc.classList.contains('mcb-dark'), sampledBgRgb);
+    expectAiOn = t.aiOn; expectUserOn = t.userOn;
     const glassOn = t.syncComposer || (cfg.bgMode !== 'off' && !!cfg.bgGlass);
     setClasses(doc, {
       'mcb-msg-ai-on': t.aiOn, 'mcb-msg-ai-transparent': t.aiTransparent, 'mcb-msg-ai-fg': t.aiOn && !!t.aiFg,
@@ -177,7 +179,6 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
   const syncWebFonts = () => {
     if (!document.head) return;
     const urls = new Set<string>();
-    // 自定义字体 URL 属于外部 CSS：必须受总开关与安全模式约束；内置字体预设只受总开关约束。
     if (cfg.loadWebFont) {
       for (const u of [FONT_PRESETS.find((p) => p.id === cfg.fontPreset)?.url, MONO_PRESETS.find((p) => p.id === cfg.monoPreset)?.url]) if (u) urls.add(u);
       if (!isSafeMode()) {
@@ -192,14 +193,22 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
   const applyRootTokens = () => {
     const bf = resolveBodyFont(cfg), mf = resolveMonoFont(cfg);
     const sz = Number(cfg.fontSize) >= 13, lh = Number(cfg.lineHeight) >= 1.4, ls = Number(cfg.letterSpacing) > 0;
-    setClasses(doc, { 'mcb-bubbles': !!cfg.bubbles, 'mcb-polish': !!cfg.polish, 'mcb-font-body-on': !!bf, 'mcb-font-mono-on': !!mf, 'mcb-font-scope-chat': cfg.fontScope !== 'global', 'mcb-font-scope-global': cfg.fontScope === 'global', 'mcb-font-size-on': sz, 'mcb-line-height-on': lh, 'mcb-letter-spacing-on': ls });
-    setVars(doc, { width: `${cfg.width}px`, fontBody: bf, fontMono: mf, fontSize: sz ? `${cfg.fontSize}px` : '', lineHeight: lh ? String(cfg.lineHeight) : '', letterSpacing: ls ? `${cfg.letterSpacing}em` : '' });
+    const mdW = !!cfg.mdPreview && Number(cfg.mdPreviewWidth) >= 680;
+    const sug = !!cfg.chatSuggestions;
+    setClasses(doc, {
+      'mcb-bubbles': !!cfg.bubbles, 'mcb-polish': !!cfg.polish, 'mcb-md-preview': !!cfg.mdPreview, 'mcb-md-width-on': mdW,
+      'mcb-sug-on': sug, 'mcb-sug-pill': sug && cfg.chatSuggestionStyle === 'pill', 'mcb-sug-soft': sug && cfg.chatSuggestionStyle === 'soft',
+      'mcb-font-body-on': !!bf, 'mcb-font-mono-on': !!mf, 'mcb-font-scope-chat': cfg.fontScope !== 'global', 'mcb-font-scope-global': cfg.fontScope === 'global',
+      'mcb-font-size-on': sz, 'mcb-line-height-on': lh, 'mcb-letter-spacing-on': ls,
+    });
+    setVars(doc, {
+      width: `${cfg.width}px`, mdWidth: mdW ? `${cfg.mdPreviewWidth}px` : '',
+      fontBody: bf, fontMono: mf, fontSize: sz ? `${cfg.fontSize}px` : '', lineHeight: lh ? String(cfg.lineHeight) : '', letterSpacing: ls ? `${cfg.letterSpacing}em` : '',
+    });
     applyPhycatThemeVars(cfg, doc); applyBackground(false);
     safe('customCss', () => applyCustomCss(cfg));
   };
 
-  // Touch has no reliable hover: mark the tapped row immediately and let an IntersectionObserver
-  // supplement visible rows as they scroll into view (incremental, never a per-frame full scan).
   const touchQuery = window.matchMedia?.('(hover: none), (pointer: coarse)');
   const actionRows = new Set<HTMLElement>();
   let bubbles = false, actionFrame = 0, visibility: IntersectionObserver | undefined;
@@ -228,7 +237,7 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
   const runPass = (o: { widen?: boolean; bg?: 'full' | 'fast'; rows?: Iterable<HTMLElement> | 'all'; ui?: boolean | 'scroll'; feat?: boolean }) => {
     if (!document.body) return;
     if (o.widen) safe('widen', () => engine.discoverAndWiden());
-    if (o.bg && (o.bg === 'full' || cfg.bgMode !== 'off')) safe('bg', () => engine.markBgContainers(o.bg === 'full'));
+    if (o.bg) safe('bg', () => engine.markBgContainers(o.bg === 'full'));
     if (o.rows) {
       const r = o.rows === 'all' ? undefined : o.rows;
       if (cfg.bubbles || bubbles) {
@@ -263,8 +272,8 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
       const dark = detectDark(), prev = doc.classList.contains('mcb-dark');
       if (hints.dark !== dark) { hints.dark = dark; saveRuntimeHints({ dark }); }
       document.getElementById('mcb-root')?.classList.toggle('mcb-dark', dark);
-      const wiped = !initial && ((cfg.bgMode !== 'off' && !doc.classList.contains('mcb-bg-on')) ||
-        (['bubbles', 'polish', 'phycat'] as const).some(k => cfg[k] && !doc.classList.contains(`mcb-${k}`)));
+      const need: [boolean, string][] = [[cfg.bgMode !== 'off', 'bg-on'], [expectAiOn, 'msg-ai-on'], [expectUserOn, 'msg-user-on'], [cfg.bubbles, 'bubbles'], [cfg.polish, 'polish'], [cfg.phycat, 'phycat']];
+      const wiped = !initial && (!style.isConnected || !doc.style.getPropertyValue('--mcb-width') || need.some(([on, k]) => on && !doc.classList.contains(`mcb-${k}`)));
       if (initial || wiped || prev !== dark) {
         doc.classList.toggle('mcb-dark', dark); hooks.onThemeToneChange?.(dark);
         if (wiped) return applyAppearance();
@@ -276,7 +285,10 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
     } finally { syncingTheme = false; }
   };
 
-  const refreshNow = () => { safe('mount', ensureMounted); refreshTheme(); runPass({ widen: true, bg: 'full', rows: 'all', ui: true, feat: true }); };
+  const pendingRows = new Set<HTMLElement>();
+  const needsSurface = (r: Element) => cfg.bubbles && !r.querySelector('[data-mcb-msg-surface]') && (!r.hasAttribute('data-mcb-msg-surface') || !!r.querySelector('.hatch-chat-groupable-bubble'));
+  const queuePending = (rows: Iterable<HTMLElement>) => { for (const r of rows) if (r.isConnected && needsSurface(r)) pendingRows.add(r); };
+  const refreshNow = () => { pendingRows.clear(); safe('mount', ensureMounted); refreshTheme(); runPass({ widen: true, bg: 'full', rows: 'all', ui: true, feat: true }); };
 
   let rafId = 0, pFull = false, pBg = false, pUi = false, pFeat = false, lastHref = location.href;
   const schedule = () => {
@@ -284,36 +296,44 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
     rafId = requestAnimationFrame(() => {
       rafId = 0;
       if (pFull) { pFull = pBg = pUi = pFeat = false; refreshNow(); return; }
-      const bg = pBg && cfg.bgMode !== 'off' ? 'full' : undefined, ui = pUi || 'scroll', feat = pFeat;
+      const bg = pBg ? 'full' : undefined, ui = pUi || 'scroll', feat = pFeat;
+      const retry = [...pendingRows].filter(r => r.isConnected);
+      pendingRows.clear();
       pBg = pUi = pFeat = false;
-      runPass({ bg, ui, feat });
+      runPass({ bg, ui, feat, rows: retry.length ? retry : undefined });
     });
   };
   const onRoute = () => {
-    lastHref = location.href; stopActions(); safe('mount', ensureMounted);
-    const pendingRows = [...document.querySelectorAll<HTMLElement>(ROW)].filter((r) => !r.hasAttribute('data-mcb-msg-surface') && !r.querySelector('[data-mcb-msg-surface]'));
-    runPass({ widen: true, bg: 'fast', rows: pendingRows.length ? pendingRows : undefined });
+    lastHref = location.href; stopActions(); pendingRows.clear(); safe('mount', ensureMounted);
+    const routeRows = [...document.querySelectorAll<HTMLElement>(ROW)].filter(needsSurface);
+    runPass({ widen: true, bg: 'fast', rows: routeRows.length ? routeRows : undefined });
+    queuePending(routeRows);
     pBg = pUi = pFeat = true; schedule();
   };
 
+  const OWN_GEN = '[data-mcb-gen],.mcb-callout-title,[data-mcb-callout-src],[data-mcb-mark-delim]';
+  const onlyOwn = (nodes: NodeList) => !!nodes.length && [...nodes].every(n => n instanceof Element && n.matches(OWN_GEN));
   const domObs = new MutationObserver(ms => {
     if (location.href !== lastHref) return onRoute();
     if (!document.body) return;
     const dirtyRows = new Set<HTMLElement>(); let layout = false;
     for (const m of ms) {
       const t = m.target instanceof Element ? m.target : m.target.parentElement;
-      if (!t || t.closest('#mcb-root,#mcb-bg-layer,#mcb-native-embed,[data-mcb-gen]')) continue;
+      if (!t || t.closest(`${OWN},[data-mcb-gen]`)) continue;
       const row = t.closest<HTMLElement>(ROW);
       if (row) {
-        if (m.addedNodes.length && [...m.addedNodes].every(n => n instanceof Element && n.matches('[data-mcb-gen],.mcb-callout-title,[data-mcb-callout-src],[data-mcb-mark-delim]'))) continue;
+        if (m.type === 'attributes') { dirtyRows.add(row); pFeat = true; continue; }
+        if (onlyOwn(m.addedNodes)) continue;
         if (!t.closest('[data-message-role="assistant"]')) pFeat = true;
         const text = m.target.nodeValue;
-        if (!text || text.includes('==') || text.includes('[!') || !row.querySelector('[data-mcb-msg-surface]')) dirtyRows.add(row);
+        if (!text || text.includes('==') || text.includes('[!') || t.closest('blockquote:not(.mcb-callout)') || !row.querySelector('[data-mcb-msg-surface]')) dirtyRows.add(row);
         continue;
       }
-      for (const n of m.removedNodes) if (n instanceof Element && (n.matches(ROW) || n.querySelector(ROW))) pFeat = true;
+      if (t.closest('[data-mcb-md]')) { if (!onlyOwn(m.addedNodes)) pFeat = true; continue; }
+      if (m.type === 'childList' && t.closest('[class*="bg-fill-primary"],[role="textbox"]')) pFeat = true;
+      for (const n of m.removedNodes) if (n instanceof Element && (n.matches(`${ROW},[data-mcb-md]`) || n.querySelector(`${ROW},[data-mcb-md]`))) pFeat = true;
       for (const n of m.addedNodes) {
-        if (!(n instanceof HTMLElement) || n.matches('[data-mcb-gen],script,style,#mcb-root,#mcb-bg-layer')) continue;
+        if (!(n instanceof HTMLElement) || n.matches(`[data-mcb-gen],script,style,${OWN}`)) continue;
         if (n.matches(ROW)) { dirtyRows.add(n); pFeat = true; }
         else { layout = true; n.querySelectorAll<HTMLElement>(ROW).forEach(r => dirtyRows.add(r)); }
       }
@@ -322,6 +342,7 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
     if (layout) { safe('mount', ensureMounted); pBg = pFeat = true; }
     if (dirtyRows.size || layout) pUi = true;
     runPass({ widen: layout, bg: layout ? 'fast' : undefined, rows: dirtyRows.size ? dirtyRows : undefined });
+    queuePending(dirtyRows);
     if (pBg || pUi || pFeat) schedule();
   });
   const refreshTheme = () => safe('theme', () => syncTheme(false));
@@ -339,7 +360,7 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
     }).catch(() => {});
   }
 
-  domObs.observe(doc, { childList: true, subtree: true, characterData: true });
+  domObs.observe(doc, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['data-message-role', 'data-message-item'] });
   themeObs.observe(doc, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] });
   darkMedia?.addEventListener?.('change', refreshTheme, { signal });
   const connect = (win: Window & { __MUSE_BEAUTIFY_DEBUG__?: typeof getDiagnostics }) => {
@@ -399,6 +420,6 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
     async clearLocalBg() { await deleteLocalBgRecord(); setLocalBgBlob(null); cfg.bgHasLocal = false; cfg.bgLocalMeta = ''; bgLoadError = ''; saveConfig(cfg); applyAppearance(); },
     dispose() {
       for (const key of ['--mcb-vv-bottom', '--mcb-vv-height']) doc.style.removeProperty(key);
-      abort.abort(); stopActions(); domObs.disconnect(); themeObs.disconnect(); if (rafId) cancelAnimationFrame(rafId); engine.dispose(); removeCustomCss(); },
+      abort.abort(); stopActions(); pendingRows.clear(); domObs.disconnect(); themeObs.disconnect(); if (rafId) cancelAnimationFrame(rafId); engine.dispose(); removeCustomCss(); },
   };
 }

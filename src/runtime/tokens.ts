@@ -28,7 +28,6 @@ export function resolveScrimColor(cfg: MuseConfig, pageDark: boolean): string {
   return dark ? `rgba(11,14,21,${(pct / 100).toFixed(2)})` : `rgba(255,255,255,${(pct / 100).toFixed(2)})`;
 }
 
-/** Touch scrolling caps live blur so long transcripts keep a compositor-friendly paint cost. */
 export const TOUCH_BLUR_CAP = 10;
 export const TOUCH_SATURATE_CAP = 1.2;
 export function capBackdropForTouch(value: string): string {
@@ -54,7 +53,6 @@ export interface BgView {
   imgDisplay: 'none' | 'block'; objectFit: 'cover' | 'contain'; objectPosition: string;
 }
 
-/** Runtime background layer and settings preview share this single source of crop/src truth. */
 export function resolveBgView(cfg: MuseConfig, pageDark: boolean, sampled: RgbTuple | null, localUrl = ''): BgView {
   const active = cfg.bgMode !== 'off';
   const raw = String(cfg.bgImageUrl || '').trim();
@@ -94,7 +92,6 @@ export function getEffectiveBgContext(cfg: MuseConfig, pageDark: boolean, sample
   return { bgRgb, accentRgb, bgDark: rgbLuminance(bgRgb) < 0.45, pageDark };
 }
 
-/** WCAG AA >= 4.5:1 proven foreground selector (crossover L* = 0.1823 with #fff/#030508 guarantees min CR >= 4.520). */
 export function computeReadableFg(fillRgb: RgbTuple, fillAlpha: number, bgRgb: RgbTuple, pageDark: boolean): string {
   const L = srgbRelativeLuminance(mixRgb(bgRgb, fillRgb, clamp(fillAlpha, 0, 1)));
   if (!pageDark) return L >= 0.2425 ? '' : (L < 0.1823 ? '#ffffff' : '#030508');
@@ -117,7 +114,8 @@ export function resolveMessageStyleTokens(cfg: MuseConfig, pageDark: boolean, sa
   const blurPx = clamp(Number(cfg.msgBlur) || 0, 0, 32), satPct = clamp(Number(cfg.msgSaturate) || 100, 100, 200), radiusPx = clamp(Number(cfg.msgRadius) || 16, 6, 26);
   const backdropVal = blurPx > 0 ? `blur(${blurPx}px) saturate(${(satPct / 100).toFixed(2)})` : 'none';
   const touchBackdrop = capBackdropForTouch(backdropVal);
-  const aiOn = !isAuto || bgGlass, userOn = !isAuto ? cfg.msgUserMode !== 'native' : bgGlass;
+  const aiOn = cfg.msgAiMode !== 'auto' || !isAuto || bgGlass;
+  const userOn = cfg.msgUserMode !== 'native' && (cfg.msgUserMode !== 'auto' || !isAuto || bgGlass);
 
   const aiAlpha = clamp(Number(cfg.msgAiOpacity) || 0, 0, 100) / 100, aiTransparent = cfg.msgAiMode === 'transparent';
   const fill = (role: 'msgAi' | 'msgUser', alpha: number, base: RgbTuple) => {

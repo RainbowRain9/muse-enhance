@@ -12,6 +12,7 @@ export type MsgBorderStyle = 'none' | 'subtle' | 'luminous';
 export type MsgShadowStyle = 'none' | 'soft' | 'float';
 export type EntryMode = 'native' | 'topbar' | 'floating';
 export type ThemeMode = 'auto' | 'light' | 'dark';
+export type ChatSuggestionStyle = 'rail' | 'pill' | 'soft';
 export type SettingsTabId = 'appearance' | 'bubbles' | 'typography' | 'layout' | 'general';
 export type CodeThemeId =
   | 'auto'
@@ -42,10 +43,18 @@ export interface TimelineConfig {
   timelineCompact: boolean;
 }
 
-export interface MuseConfig extends CodeBlockConfig, TimelineConfig {
+export interface MdPreviewConfig {
+  mdPreview: boolean;
+  mdPreviewPhycat: boolean;
+  mdPreviewWidth: number;
+}
+
+export interface MuseConfig extends CodeBlockConfig, TimelineConfig, MdPreviewConfig {
   width: number;
   bubbles: boolean;
   polish: boolean;
+  chatSuggestions: boolean;
+  chatSuggestionStyle: ChatSuggestionStyle;
   fontPreset: string;
   customFont: string;
   monoPreset: string;

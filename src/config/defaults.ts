@@ -1,5 +1,5 @@
 import { clamp, normalizeHex } from '../core/utils';
-import type { CodeBlockConfig, EntryMode, MuseConfig, TimelineConfig } from '../types/config';
+import type { CodeBlockConfig, EntryMode, MdPreviewConfig, MuseConfig, TimelineConfig } from '../types/config';
 import { BG_PRESETS, FONT_PRESETS, MONO_PRESETS, PHYCAT_THEMES } from './presets';
 
 export const TIMELINE_DEFAULTS: TimelineConfig = {
@@ -19,6 +19,11 @@ export const CODE_BLOCK_DEFAULTS: CodeBlockConfig = {
   codeWrap: false,
   codeFoldAfter: 40,
   codeTheme: 'auto',
+};
+export const MD_PREVIEW_DEFAULTS: MdPreviewConfig = {
+  mdPreview: true,
+  mdPreviewPhycat: true,
+  mdPreviewWidth: 0,
 };
 export const MAX_CODE_FOLD_AFTER = 200;
 export const MAX_CUSTOM_CSS = 32768;
@@ -40,9 +45,12 @@ export const WIDTH_PRESETS = [960, 1100, 1180, 1320, 1480] as const;
 export const DEFAULTS: MuseConfig = {
   ...CODE_BLOCK_DEFAULTS,
   ...TIMELINE_DEFAULTS,
+  ...MD_PREVIEW_DEFAULTS,
   width: 1180,
   bubbles: true,
   polish: true,
+  chatSuggestions: true,
+  chatSuggestionStyle: 'rail',
   fontPreset: 'default',
   customFont: '',
   monoPreset: 'default',
@@ -122,11 +130,12 @@ const ENUM_CONFIG_SETS: Partial<Record<keyof MuseConfig, ReadonlySet<string>>> =
   timelineTrigger: new Set(['hover', 'click']),
   codeTheme: new Set(['auto', 'one-dark', 'tokyo-night', 'tokyo-night-day', 'github-dark', 'github-light', 'catppuccin-mocha', 'catppuccin-latte', 'nord']),
   themeMode: new Set(['auto', 'light', 'dark']),
+  chatSuggestionStyle: new Set(['rail', 'pill', 'soft']),
 };
 
 // Slider step is a UI increment, not the precision of an imported value (e.g. lineHeight 1.78).
 export const RANGES = {
-  width: [MIN_WIDTH, MAX_WIDTH, 20], codeFoldAfter: [0, MAX_CODE_FOLD_AFTER, 1],
+  width: [MIN_WIDTH, MAX_WIDTH, 20], mdPreviewWidth: [660, 1200, 20], codeFoldAfter: [0, MAX_CODE_FOLD_AFTER, 1],
   timelineOffset: [...TIMELINE_RANGES.timelineOffset, 1], timelineWidth: [...TIMELINE_RANGES.timelineWidth, 4],
   bgOverlay: [0, 90, 5], bgBlur: [0, 24, 1], msgAiOpacity: [0, 100, 2], msgUserOpacity: [10, 100, 2],
   msgBlur: [0, 32, 1], msgSaturate: [100, 200, 5], msgRadius: [6, 26, 1],
@@ -136,7 +145,7 @@ export function sanitizeConfigNumber(key: keyof MuseConfig, n: number): number {
   if (key === 'bgToneOverlay') key = 'bgOverlay';
   if (!Object.hasOwn(RANGES, key)) return n;
   const [min, max] = RANGES[key as keyof typeof RANGES];
-  if (key === 'fontSize' && n < 13 || key === 'lineHeight' && n < 1.4) return 0;
+  if (key === 'fontSize' && n < 13 || key === 'lineHeight' && n < 1.4 || key === 'mdPreviewWidth' && n < 680) return 0;
   const scale = key === 'fontSize' ? 2 : key === 'lineHeight' ? 100 : key === 'letterSpacing' ? 1000 : 1;
   return clamp(Math.round(n * scale) / scale, min, max);
 }

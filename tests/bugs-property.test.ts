@@ -37,7 +37,8 @@ import timelineCss from '../src/features/timeline/style.css?inline';
 import { bootRuntime, type RuntimeHandle } from '../src/runtime';
 import { DomEngine, isVisible } from '../src/runtime/dom-engine';
 import { enhancePhycat, findHighlightSpans, revertCallouts, revertHighlights } from '../src/runtime/phycat';
-import { computeReadableFg } from '../src/runtime/tokens';
+import { computeReadableFg, resolveMessageStyleTokens } from '../src/runtime/tokens';
+import runtimeCss from '../src/runtime/style.css?inline';
 import type { MuseConfig } from '../src/types/config';
 import { EntryTriggerController } from '../src/ui/entry-trigger';
 import { mountSettingsV2 } from '../src/ui/settings-v2';
@@ -1469,6 +1470,289 @@ describe('Historical Bugs -> Property-Based Tests', () => {
         root.remove();
       },
       { runs: 150, seed: 2019 },
+    );
+  });
+
+  // -------------------------------------------------------------------------
+  // Bug 14 — User question bubble intermittent native fallback (2026-12):
+  // hatch-chat-groupable-bubble must always resolve as user surface (regardless
+  // of grouped corner radii, narrow 1-char width, opacity:0 mount, nested role
+  // wrapper, or host html.style wipe) and explicit color/gradient modes stay active.
+  // -------------------------------------------------------------------------
+  it('[user-bubble] marks hatch-chat-groupable-bubble across grouped radii, short widths, opacity:0 mounts & self-heals html.style', async () => {
+    forAll(
+      arb.record({
+        width: arb.int(20, 680),
+        height: arb.int(24, 180),
+        topLeft: arb.int(0, 22),
+        bottomRight: arb.int(0, 22),
+        opacityZero: arb.bool(),
+        nestedRole: arb.bool(),
+        msgPreset: arb.constantFrom<MuseConfig['msgPreset']>('auto', 'minimal', 'paper', 'custom'),
+        msgUserMode: arb.constantFrom<MuseConfig['msgUserMode']>('auto', 'color', 'gradient', 'native'),
+        bgGlass: arb.bool(),
+      }),
+      ({ width, height, topLeft, bottomRight, opacityZero, nestedRole, msgPreset, msgUserMode, bgGlass }) => {
+        const cfg: MuseConfig = { ...DEFAULTS, bubbles: true, bgMode: 'color', bgColor: '#faf9f5', bgGlass, msgPreset, msgUserMode, msgUserColor: '#ece7dc', msgUserOpacity: 96 };
+        const tokens = resolveMessageStyleTokens(cfg, false, null);
+        const expectedUserOn = msgUserMode === 'color' || msgUserMode === 'gradient'
+          ? true
+          : msgUserMode === 'native' ? false : (msgPreset !== 'auto' || bgGlass);
+        expect(tokens.userOn).toBe(expectedUserOn);
+
+        const engine = new DomEngine(() => cfg);
+        const scroll = document.createElement('div');
+        scroll.id = 'hatch-chat-scroll';
+        const row = document.createElement('div');
+        row.dataset.messageItem = 'u1';
+        const roleHost = nestedRole ? document.createElement('div') : row;
+        roleHost.dataset.messageRole = 'user';
+        if (opacityZero) roleHost.style.opacity = '0';
+
+        const bubble = document.createElement('div');
+        bubble.className = 'hatch-chat-groupable-bubble min-h-[44px] px-[15px] py-[11px] rounded-22 bg-chat-user-bubble text-chat-user-text max-w-full';
+        bubble.style.borderTopLeftRadius = `${topLeft}px`;
+        bubble.style.borderBottomRightRadius = `${bottomRight}px`;
+        bubble.innerHTML = '<p>测试</p>';
+        roleHost.appendChild(bubble);
+        if (nestedRole) row.appendChild(roleHost);
+        scroll.appendChild(row);
+        document.body.replaceChildren(scroll);
+
+        mockRect(row, rect(0, 0, 720, Math.max(height, 44)));
+        mockRect(roleHost, rect(0, 0, 720, Math.max(height, 44)));
+        mockRect(bubble, rect(720 - width, 0, width, height));
+
+        engine.markMessageSurfaces([row]);
+        expect(bubble.dataset.mcbNativeBubble).toBe('user');
+        expect(bubble.dataset.mcbMsgSurface).toBe('user');
+        expect(roleHost.hasAttribute('data-mcb-msg-surface')).toBe(false);
+        engine.dispose();
+      },
+      { runs: 120, seed: 2026 },
+    );
+
+    // Explicit regression: runtime retries rows that start zero-sized, handles delayed role attr, and self-heals wiped html.style.
+    const cfg: MuseConfig = { ...DEFAULTS, bubbles: true, bgMode: 'color', bgColor: '#faf9f5', msgPreset: 'minimal', msgUserMode: 'color', msgUserColor: '#ece7dc', msgUserOpacity: 96 };
+    activeRuntime = bootRuntime({ config: cfg });
+    const scroll = document.createElement('div');
+    scroll.id = 'hatch-chat-scroll';
+    scroll.setAttribute('role', 'log');
+    document.body.replaceChildren(scroll);
+
+    const row = document.createElement('div');
+    row.dataset.messageItem = 'delayed';
+    const bubble = document.createElement('div');
+    bubble.className = 'hatch-chat-groupable-bubble bg-chat-user-bubble';
+    bubble.innerHTML = '<p>测试在对话中创建交互图表、解释和设计预览的效果。</p>';
+    row.appendChild(bubble);
+    mockRect(row, rect(0, 0, 0, 0));
+    mockRect(bubble, rect(0, 0, 0, 0));
+    scroll.appendChild(row);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // Now layout settles and data-message-role arrives.
+    mockRect(row, rect(0, 0, 720, 56));
+    mockRect(bubble, rect(320, 0, 360, 44));
+    row.dataset.messageRole = 'user';
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(bubble.dataset.mcbMsgSurface).toBe('user');
+
+    // Host overwrites documentElement.style (wiping --mcb-user-bg / --mcb-width) without touching className.
+    document.documentElement.setAttribute('style', 'color-scheme: light;');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(document.documentElement.style.getPropertyValue('--mcb-user-bg')).toContain('236, 231, 220');
+    expect(document.documentElement.classList.contains('mcb-msg-user-on')).toBe(true);
+    expect(runtimeCss).toContain('html.mcb-bubbles.mcb-msg-user-on [data-message-role="user"] .hatch-chat-groupable-bubble');
+    // Inner user surfaces must never re-apply 80% inside an already-80% [data-message-role="user"] row (causes 64% shrinkage + misalignment).
+    expect(runtimeCss).toContain('html.mcb-bubbles :is([data-mcb-msg-surface]:not([data-message-role]), [data-message-role="user"] .hatch-chat-groupable-bubble) { max-width: 100% !important; }');
+    expect(runtimeCss).toContain('margin-inline-start: auto !important; align-self: flex-end !important;');
+    expect(runtimeCss).not.toMatch(/\[data-mcb-msg-surface="user"\][^{]*\{[^}]*max-width:\s*min\(80%,\s*900px\)/);
+
+    // Media wrappers (data-hatch-thread-media / data-hatch-video-wrapper / aspect-ratio) must never collapse via width: fit-content
+    // or receive inner padding, and inline media inside assistant prose must not be mistaken for the assistant message surface.
+    forAll(
+      arb.record({
+        proseLen: arb.constantFrom(0, 12, 48, 120),
+        videoAttr: arb.constantFrom<'data-hatch-thread-media' | 'data-hatch-video-wrapper'>('data-hatch-thread-media', 'data-hatch-video-wrapper'),
+      }),
+      ({ proseLen, videoAttr }) => {
+        const engine = new DomEngine(() => ({ ...DEFAULTS, bubbles: true }));
+        const row = document.createElement('div');
+        row.dataset.messageItem = 'm1';
+        row.dataset.messageRole = 'assistant';
+        if (proseLen > 0) {
+          const p = document.createElement('p');
+          p.textContent = '文'.repeat(proseLen);
+          row.appendChild(p);
+        }
+        const media = document.createElement('div');
+        media.setAttribute(videoAttr, 'true');
+        media.className = 'hatch-chat-groupable-bubble rounded-22 bg-black/5';
+        media.setAttribute('role', 'button');
+        media.style.cssText = 'aspect-ratio: 0.79558 / 1; width: 222.762px;';
+        media.innerHTML = '<div><video></video></div><span class="sr-only">视频时长：0:16</span>';
+        row.appendChild(media);
+        document.body.replaceChildren(row);
+
+        mockRect(row, rect(0, 0, 720, 340));
+        mockRect(media, rect(0, 40, 223, 280));
+        engine.markMessageSurfaces([row]);
+
+        if (proseLen > 24) {
+          expect(media.hasAttribute('data-mcb-msg-surface')).toBe(false);
+        } else {
+          expect(media.dataset.mcbMsgSurface).toBe('assistant');
+        }
+        expect(media.hasAttribute('data-mcb-msg-pad')).toBe(false);
+        engine.dispose();
+      },
+      { runs: 40, seed: 2027 },
+    );
+
+    expect(runtimeCss).toContain(':not([data-hatch-thread-media],[data-hatch-video-wrapper],[style*="aspect-ratio"]) { width: fit-content !important; }');
+  });
+
+  // -------------------------------------------------------------------------
+  // Bug 15 — Phycat Callout inside streaming .prose / span-wrapped paragraphs (2026-12):
+  // split inline spans, nested wrappers, streaming characterData inside blockquote,
+  // [!type]- collapse hiding & font-style: normal override against .prose blockquote.
+  // -------------------------------------------------------------------------
+  it('[phycat-callout] parses span-split / streamed [!tip]- callouts losslessly and resets prose italic', async () => {
+    forAll(
+      arb.record({
+        mode: arb.constantFrom<'span-split' | 'span-nl' | 'direct-text' | 'nested-div'>('span-split', 'span-nl', 'direct-text', 'nested-div'),
+        fold: arb.constantFrom<'' | '-' | '+'>('', '-', '+'),
+        title: arb.string({ minLength: 1, maxLength: 12, chars: '要点测试abc123' }),
+      }),
+      ({ mode, fold, title }) => {
+        const cfg: MuseConfig = { ...DEFAULTS, phycat: true, phycatCallout: true };
+        const scroll = document.createElement('div');
+        scroll.id = 'hatch-chat-scroll';
+        const row = document.createElement('div');
+        row.dataset.messageItem = 'c1';
+        const bq = document.createElement('blockquote');
+        const head = `[!tip]${fold} ${title}`;
+        if (mode === 'span-split') {
+          bq.innerHTML = `<p><span>[!tip]</span><span>${fold} ${title}</span></p><ul><li>Body</li></ul>`;
+        } else if (mode === 'span-nl') {
+          bq.innerHTML = `<p><span>${head}\nBody</span></p>`;
+        } else if (mode === 'direct-text') {
+          bq.append(document.createTextNode(head), Object.assign(document.createElement('p'), { textContent: 'Body' }));
+        } else {
+          bq.innerHTML = `<div><p>${head}</p></div><p>Body</p>`;
+        }
+        const rawHtml = bq.innerHTML;
+        const rawText = bq.textContent;
+        row.appendChild(bq);
+        scroll.appendChild(row);
+        document.body.replaceChildren(scroll);
+
+        enhancePhycat(cfg, [row]);
+        expect(bq.classList.contains('mcb-callout')).toBe(true);
+        expect(bq.dataset.mcbCallout).toBe('tip');
+        expect(bq.dataset.mcbCollapsed).toBe(fold === '-' ? '1' : '0');
+        expect(bq.querySelector('.mcb-callout-title-text')?.textContent).toBe(title);
+        expect(bq.querySelector('[data-mcb-callout-src="1"]')).not.toBeNull();
+
+        revertCallouts(row);
+        expect(bq.classList.contains('mcb-callout')).toBe(false);
+        expect(bq.querySelector('.mcb-callout-title')).toBeNull();
+        expect(bq.querySelector('[data-mcb-callout-src]')).toBeNull();
+        expect(bq.textContent).toBe(rawText);
+        if (mode !== 'direct-text') expect(bq.innerHTML).toBe(rawHtml);
+      },
+      { runs: 80, seed: 2028 },
+    );
+
+    // Explicit regression: streaming "[!" then "tip]- 要点" inside an existing blockquote must upgrade on the second chunk.
+    const cfg: MuseConfig = { ...DEFAULTS, phycat: true, phycatCallout: true };
+    activeRuntime = bootRuntime({ config: cfg });
+    const scroll = document.createElement('div');
+    scroll.id = 'hatch-chat-scroll';
+    scroll.setAttribute('role', 'log');
+    const row = document.createElement('div');
+    row.dataset.messageItem = 'stream-co';
+    row.dataset.messageRole = 'assistant';
+    row.innerHTML = '<div data-mcb-msg-surface="assistant"><div class="prose"><blockquote><p><span>[!</span><span></span></p><ul><li>可见=汇编指令能直接访问</li></ul></blockquote></div></div>';
+    scroll.appendChild(row);
+    document.body.replaceChildren(scroll);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const bq = row.querySelector('blockquote')!;
+    expect(bq.classList.contains('mcb-callout')).toBe(false);
+    bq.querySelectorAll('span')[1].textContent = 'tip]- 要点（自己答完再看）';
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(bq.classList.contains('mcb-callout')).toBe(true);
+    expect(bq.dataset.mcbCollapsed).toBe('1');
+    expect(bq.querySelector('.mcb-callout-title-text')?.textContent).toBe('要点（自己答完再看）');
+    expect(runtimeCss).toMatch(/html\.mcb-phycat-callout blockquote\.mcb-callout\s*\{[^}]*font-style:\s*normal !important;/);
+    expect(runtimeCss).toContain('html.mcb-phycat-callout blockquote.mcb-callout :is(p::before, p::after) { content: none !important; }');
+    expect(runtimeCss).toMatch(/html\.mcb-phycat :is\(\[data-message-item\],\[data-mcb-md-phy\]\) :is\(blockquote, blockquote p\)\s*\{\s*font-style:\s*normal !important;\s*\}/);
+    expect(runtimeCss).toContain('html.mcb-phycat :is([data-message-item],[data-mcb-md-phy]) blockquote :is(p::before, p::after) { content: none !important; }');
+    expect(runtimeCss).toMatch(/blockquote:not\(\.mcb-callout\)::after[\s\S]*blockquote\.mcb-callout::after\s*\{[^}]*content:\s*var\(--co-wm,\s*"✨"\) !important;/);
+  });
+
+  it('[split-scrim] keeps findChatPane scoped to chat pane and clears white veil/dimmed opacity when Space or File Preview opens', () => {
+    forAll(
+      arb.record({ bgMode: arb.constantFrom<MuseConfig['bgMode']>('off', 'color') }),
+      ({ bgMode }) => {
+        activeRuntime?.dispose();
+        document.body.innerHTML = '';
+        document.documentElement.className = '';
+        const box = (x: number, y: number, w: number, h: number) => ({ left: x, top: y, width: w, height: h, right: x + w, bottom: y + h, x, y, toJSON: () => ({}) } as DOMRect);
+        const main = document.createElement('main');
+        const leftWrap = document.createElement('div');
+        const frame = document.createElement('div');
+        frame.setAttribute('data-hatch-pane-frame', '1');
+        const content = document.createElement('div');
+        content.setAttribute('data-hatch-chat-content', '1');
+        content.style.opacity = '0.35';
+        const scroll = document.createElement('div');
+        scroll.id = 'hatch-chat-scroll';
+        scroll.setAttribute('role', 'log');
+        scroll.innerHTML = '<div data-message-item="1" data-message-role="assistant"><p>Chat content</p></div>';
+        const scrim = document.createElement('div');
+        scrim.className = 'pointer-events-none absolute inset-0';
+        scrim.style.backgroundColor = 'rgba(255, 255, 255, 0.75)';
+        scrim.style.backdropFilter = 'blur(8px)';
+        const preview = document.createElement('div');
+        preview.setAttribute('data-mcb-md', '1');
+        preview.textContent = 'Preview side panel';
+        content.append(scroll);
+        frame.append(content, scrim);
+        leftWrap.append(frame);
+        main.append(leftWrap, preview);
+        document.body.append(main);
+
+        main.getBoundingClientRect = () => box(48, 0, 1430, 1001);
+        leftWrap.getBoundingClientRect = () => box(48, 0, 642, 1001);
+        frame.getBoundingClientRect = () => box(48, 0, 642, 1001);
+        content.getBoundingClientRect = () => box(48, 0, 642, 1001);
+        scroll.getBoundingClientRect = () => box(48, 48, 642, 900);
+        scrim.getBoundingClientRect = () => box(48, 0, 642, 1001);
+        preview.getBoundingClientRect = () => box(690, 0, 788, 1001);
+
+        activeRuntime = bootRuntime({ config: { ...DEFAULTS, bgMode } });
+        activeRuntime.refreshNow();
+        activeRuntime.refreshNow();
+        expect(activeRuntime.getDiagnostics().lastErrors).toEqual([]);
+        expect(scrim.getAttribute('data-mcb-chat-scrim')).toBe('1');
+        expect(content.getAttribute('data-mcb-chat-unveil')).toBe('1');
+        expect(preview.hasAttribute('data-mcb-chat-scrim')).toBe(false);
+        if (bgMode !== 'off') expect(document.documentElement.style.getPropertyValue('--mcb-bg-width')).toBe('642px');
+        expect(runtimeCss).toContain('[data-mcb-chat-scrim="1"]');
+        expect(runtimeCss).toContain('[data-mcb-chat-unveil="1"]');
+        activeRuntime.dispose();
+        activeRuntime = undefined;
+      },
+      { runs: 6, seed: 29 },
     );
   });
 });
