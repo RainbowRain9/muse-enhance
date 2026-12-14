@@ -1,111 +1,100 @@
-# Muse Chat 美化脚本：v0.17.0 开发 TODO 计划
+# Muse Enhance：v0.20 硬化 TODO 计划
 
-> 目标里程碑：**Phase 2.5（v0.17.0）** — 双模自定义主题 + Phycat 完整渲染与 JSON 导入 + 设置面板 6 栏原生融合  
-> 关联路线图：[docs/ROADMAP.md](https://www.google.com/search?q=.%2FROADMAP.md)  
-> 验证命令：每个 Stage 完成后执行 `pnpm verify`（类型检查、单测、打包预算与脚本头校验）
-
----
-
-## Stage 1：自定义主题亮暗双模引擎（地基）
-
-> 解决“保存亮色主题后，系统/Muse 原生切换暗色时不适配”的问题。
-
-### 1.1 数据结构与旧版迁移
-- [x] **升级 `CustomTheme` 类型定义**（`src/config/theme-bundles.ts`）
-  - 从单份 `patch` 升级为双槽位：`{ id, label, createdAt, light?: ThemePatch, dark?: ThemePatch, fallbackThemeId?: string }`。
-  - 保留 `loadCustomThemes()` 对旧版 `{ patch, tone }` 数据的无感兼容迁移：按 `themeTone(patch)` 归入 `light` 或 `dark` 槽位，缺省 `fallbackThemeId` 设为 `'default'`。
-- [x] **完善槽位解析与回退函数**（`src/config/theme-bundles.ts`）
-  - 新增 `resolveCustomThemePatch(theme: CustomTheme, tone: ThemeTone): ThemePatch`：目标槽位存在时直接返回；未配置时回退至 `getBuiltInTheme(theme.fallbackThemeId || 'default')?.[tone] ?? BASE`。
-  - 扩展 `getThemeBundleOrCustom(id)` 统一查询内置主题与自定义主题。
-
-### 1.2 自动热切与绑定逻辑
-- [x] **支持 `activeThemeId` 绑定自定义主题**（`src/config/theme-bundles.ts`、`src/main.ts` / `src/runtime/index.ts`）
-  - 改造 `applyCustomTheme`、`themeIsBound`、`syncActiveThemeForTone` 与 `findActiveTheme`，使自定义主题与内置主题共享同一套绑定和热切路径。
-  - 当系统或 Muse 原生切换明暗时，若当前绑定的是单槽位自定义主题，未配置的一侧自动回退至 `fallbackThemeId`（默认「原版增强」跟随 Muse 原生暗/亮色）。
-  - 在 `changeMode`（切换「跟随系统 / 始终浅色 / 始终深色」）时同步支持自定义主题双槽位切换。
-
-### 1.3 保存与更新交互（UI）
-- [x] **改造保存表单与卡片展示**（`src/ui/theme-bundles.ts`、`src/styles/settings.css`）
-  - 保存表单明确提示当前正在保存「浅色 / 深色」槽位（如 `保存为浅色模式`）。
-  - 支持两种保存动作：**新建自定义主题**（记录当前外观的派生来源 `themeOriginId` 作为 `fallbackThemeId`；调色或换字体解绑后来源仍在，来源是自定义主题时还会带走它自己调过的另一侧槽位）或 **更新已有自定义主题的当前模式槽位**（便于用户切到暗色调好后补齐同一主题的暗色槽位）。
-  - 自定义主题卡片右上/底部展示轻角标：`浅` / `深` / `双模`，并按当前有效明暗渲染对应槽位缩略图。
-
-### 1.4 Stage 1 测试验收
-- [x] **补充单元测试**（`tests/theme-bundles.test.ts`）
-  - 旧版单模 `CustomTheme` 读取迁移测试。
-  - 仅保存亮色槽位后切到暗色自动回退 `fallbackThemeId`（及 `'default'`）测试。
-  - 更新已有自定义主题另一侧槽位后成为「双模」并自动热切测试。
-  - 执行 `pnpm verify` 通过。
+> 旧计划归档：原 v0.17 计划的 Stage 1–3 已随 v0.19.0–0.19.2 完成，本文件不再保留其条目，改为下一阶段 v0.20 硬化计划，条目源自 2026-12-15 全面审查报告（对象 v0.19.3），按报告「建议修复顺序」分四批，中高 / 中 / 低全覆盖。
+> 关联路线图：[ROADMAP.md](./ROADMAP.md)；工程规范：[ENGINEERING_SPEC.md](./ENGINEERING_SPEC.md)。
+> 正确门禁：`pnpm verify && pnpm check:budget && pnpm build:web && pnpm check:web`（注：批次 2 后 `verify` 将内含 web 检查，届时同步本行与 AGENTS / SPEC 的门禁清单）。
+> 每条格式：报告编号（低项自拟 `L-…`）+ 一句话内容 + 验收方式；二选一事项在条目内注明所选方案与理由。
 
 ---
 
-## Stage 2：Phycat 调色盘引擎、配色生成器 JSON 导入与 Markdown 渲染补齐（核心）
+## 批次 1：安全与数据
 
-> 参考 `obsidian-theme-phycat`（v0.3.10）及 `color-generator/index.html`（194 / 388 项 Style Settings JSON）。
+- [ ] **S1 导入剥离 / 确认外部 URL** — 分享码与配置导入时对 `customFontUrl`、`bgImageUrl` 与 `customCss` 同待遇：默认剥离或禁用并在 UI 明示域名逐项确认后才启用，至少仅允许 https。验收：属性测试（任意导入载荷未经确认不产生外部 stylesheet / 图片请求）+ 最小反例回归。
+- [ ] **S3 解压与导入大小上限** — 分享码解压改为流式读取并设解压后上限（如 128KB）超限 abort，JSON 文件导入设文件大小上限。验收：回归测试（高压缩比载荷与超大 JSON 均被拒绝且不挂页）+ 门禁。
+- [ ] **U1 Alt+ 快捷键编辑器放行** — 焦点在 textarea / contenteditable / input 内时除 `Alt+,` 外放行全部 Alt+ 快捷键，并统一守卫 `!shiftKey && !repeat && !isComposing`，不再劫持 macOS Option 字符输入。验收：回归测试（编辑器内 Option 字符、长按 repeat、Shift 组合、输入法 composing 均不触发）。
+- [ ] **U2 配置持久化可靠化** — 保存失败（配额满 / 隐私模式等）在设置面板以 `role=status` 明示；存储改 `{v:2,cfg}` 信封、未知键透传写回防降级抹除，解析损坏时原文隔离到 `:corrupt:<ts>` 再用默认值。验收：属性测试（信封往返、未知键透传、损坏隔离不覆盖原文）+ 保存失败提示回归。
+- [ ] **S2 诊断函数生产移除或开关控制** — `unsafeWindow` 上挂载的全量诊断函数在生产构建移除或由显式开关控制，保留时输出脱敏（不含完整 cfg / URL / 计数聚合）。验收：回归测试（生产产物无诊断入口或默认关闭、开启时输出已脱敏）+ 门禁。
+- [ ] **L-导出脱敏提醒** — 分享码 / 配置 / 诊断导出前提醒内容可能含带签名参数的 URL、自定义 CSS 与含会话 ID 的页面 URL。验收：回归测试（三类导出均出现提醒且可取消）+ 文档核对。
+- [ ] **L-match 收窄** — `@match` 由 http 与全部子域名收窄为 https 双域名（muse.ai 与 museai.com）。验收：回归测试（元数据断言见批次 2）+ 门禁 `check:meta`。
+- [ ] **L-字体 referrerpolicy** — 在线字体 `<link rel=stylesheet>` 加 `referrerpolicy`，减少向字体 CDN 泄露页面 URL。验收：回归测试（字体 link 带预期 referrerpolicy 属性）。
+- [ ] **U6（前半）多标签 storage 同步** — 监听 `storage` 事件热同步其他标签页的配置改动，避免全量互覆；双域名配置不互通在 README 注明，存储保持 localStorage 不迁 GM 为既定产品决策并在 README / 本文件注明（GM 迁移与双域名共享见「暂缓项」）。验收：回归测试（模拟 storage 事件后配置热同步且不回环写）+ 文档核对。
+- [ ] **L-el 模板助手注释约束** — 给 `el()` 模板助手加注释约束：插值仅限内部常量 / 预设，用户文本必须走 `textContent`，禁止把用户输入拼进 HTML 字符串。验收：文档核对（注释就位）+ 现有 innerHTML 插值逐处核对无用户文本。
+- [ ] **L-SVG 上传上限** — 本地上传 SVG（及同路径本地图片入口）设文件大小上限，超限拒绝并提示，避免超大文件撑爆 IndexedDB / 内存。验收：回归测试（超限文件被拒、限内正常保存）。
 
-### 2.1 Phycat 调色盘模型与 JSON 解析器
-- [x] **定义完整 Phycat 调色盘 Token 模型**（`src/types/config.ts`、`src/config/presets.ts`）
-  - 扩展 `PhycatPalette` / 新建 `PhycatFullPalette`：涵盖主辅色、加粗色、H1–H6 标题色、H2 三段渐变与胶囊文字色、高亮色与 Hover 色、代码块（背景/顶栏/语法 Token）、表格（背景/内边框/行悬停/单元格悬停）、复选框（未选背景/边框/对勾）、15 类 Callout 独立背景/悬停/边框/标题/水印色。
-  - 保留现有 8 套内置 `phycatTheme` ID（`mint` / `sakura` / `sky` / `forest` / `prune` / `amber` / `terracotta` / `mono`）向后兼容，并补齐原版经典亮/暗预设（如 `vampire`、`abyss`、`radiation`、`everforest`、`golden`、`cherry`、`prussian`、`mauve` 等）。
-- [x] **新增 Style Settings JSON 解析与导出模块**（`src/config/phycat-palettes.ts` 或 `src/core/phycat-json.ts`）
-  - 解析 `phycat-colors@@<token>@@light|dark` 与 `phycat-headings@@h1..h6-light|dark-color`。
-  - 支持单模式（194 项）与亮暗合并（388 项）JSON 自动识别；支持 HEX / RGB / RGBA / HSL / HSLA 校验；自动忽略 Obsidian 专属界面键（侧栏文件树、Modal、Database 等）。
-  - 实现反向导出函数 `exportPhycatJson(palette, mode)`，支持导出为配色生成器兼容的 JSON。
-
-### 2.2 多套自定义 Phycat 配色库与导入导出边界
-- [x] **自定义 Phycat 配色库存储与管理**（`src/config/phycat-palettes.ts`、`src/types/config.ts`）
-  - 存储结构支持多套命名配色 `{ id, label, createdAt, light?: Partial<PhycatFullPalette>, dark?: Partial<PhycatFullPalette> }`，支持对同一套配色分次补导入亮色或暗色（未导入侧回退默认 Sakura/Vampire 或当前内置配色）。
-  - `MuseConfig` 增加自定义 Phycat 配色 ID 与风格选项字段（并在 `src/config/defaults.ts` 做默认值与 `sanitizeConfigPatch` 校验）：`phycatH1Align`（`'left' | 'center'`）、`phycatH2Style`（`'capsule' | 'twin'`）等。
-- [x] **配置导入导出与分享码边界**（`src/core/config-io.ts`、`src/core/share-code.ts`）
-  - 全量配置 JSON 导出/导入包含自定义 Phycat 调色盘。
-  - `MUSE1:` 短分享码默认不含完整 Phycat 调色盘（仅传内置 ID 或按需勾选附带，避免分享码过长）。
-
-### 2.3 Markdown 渲染特性补齐
-- [x] **标题体系升级**（`src/runtime/phycat.ts`、`src/runtime/style.css`）
-  - H1 支持左对齐 / 居中对齐切换与底部渐变线动画。
-  - H2 支持「胶囊」与「双子塔」两种风格切换，使用独立渐变三色与胶囊文字色（区分亮/暗可读性）。
-  - H3–H6 应用对应标题色，H3–H6 补齐级别装饰/圆点（不遮挡点击与选择）。
-- [x] **六色渐变高亮**（`src/runtime/phycat.ts`、`src/runtime/style.css`）
-  - 扩展 `findHighlightSpans` 与渲染逻辑，识别 `==🔴...==`、`==🟠...==`、`==🟡...==`、`==🟢...==`、`==🔵...==`、`==🟣...==`，应用对应渐变色与悬停效果；普通 `==高亮==` 继续跟随主题主色。
-- [x] **Callout 全色变量、复选框与 `<kbd>` 按键**（`src/runtime/phycat.ts`、`src/runtime/style.css`）
-  - `enhanceCalloutBlock` 注入并应用每类 Callout 的完整背景、悬停背景、边框、标题色与水印色变量。
-  - 美化任务列表复选框（`- [ ]` / `- [x]`）与 `<kbd>` 按键立体样式。
-- [x] **代码块语法主题联动**（`src/features/code-block/theme.ts`、`src/features/code-block/style.css`）
-  - 当 `cfg.codeTheme === 'auto'` 且开启 Phycat 并使用含 `code-*` 变量的自定义/扩展调色盘时，代码块背景、顶栏背景与语法高亮自动读取 Phycat `code-*` 变量；手动选定固定代码主题时保持固定主题优先。
-
-### 2.4 Stage 2 测试验收
-- [x] **补充单元测试**（`tests/phycat-json.test.ts`、`tests/code-theme.test.ts`、`tests/bugs-property.test.ts`）
-  - 194 项单模式 / 388 项双模式 JSON 解析、非法颜色过滤与反向导出测试。
-  - 六色渐变高亮边界匹配与反还原测试。
-  - `codeTheme: 'auto'` 联动 Phycat 代码配色与手动覆盖优先级测试。
-  - 执行 `pnpm verify` 通过。
+> **批次 1 验收**：新增 / 更新属性测试并保留最小反例；`CHANGELOG.md` 记入 `[未发布]`；本节条目逐项勾选；全部门禁（`pnpm verify && pnpm check:budget && pnpm build:web && pnpm check:web`）全绿；本地提交不 push。
 
 ---
 
-## Stage 3：设置面板 6 栏重构 + 融入 Muse 原生表面 + 主题强调色联动（界面）
+## 批次 2：门禁（CI / 发布 / 检查）
 
-> 均衡信息架构、表面贴近 Muse 原生、控件强调色动态跟随当前主题。
+- [ ] **T1 新增 ci.yml** — push main 与 PR 时自动跑 `pnpm verify` + `pnpm check:budget`（批次 2 后 verify 内含 web 检查），结束 main 零门禁。验收：门禁（CI 在 main / PR 上实际触发并全绿）。
+- [ ] **T1 release tag 校验** — 发布前断言 tag 等于 `v` + `package.json.version` 且指向预期提交，手动触发 checkout 指定 tag 而非触发分支，`gh release create --verify-tag`，覆盖已有 release 资产须显式确认（防 `--clobber` 静默换包与旧 tag 重成 latest）。验收：回归测试（版本不一致 / 手动旧 tag 场景被拦截）+ workflow 文档核对。
+- [ ] **T2 check:web 并入 verify** — `build:web` + `check:web` 并入 `pnpm verify`，分栏断言由过期的 `>=5` 改为 `===6`，同步本文件与 AGENTS / SPEC 的门禁描述；并确保脚本跑完正常退出（2026-12-15 本机实测：10 项全过打印后进程不退出、持续吃 CPU，需显式退出或清理残留定时器 / observer）。验收：门禁（`pnpm verify` 单命令覆盖 web 产物冒烟、分栏数断言为 6 且命令正常结束）。
+- [ ] **L-元数据精确断言** — 元数据检查对 `@name`、`@namespace`、`@run-at`、`@match`、`@grant`、`@version` 做实际值精确断言，缺失 / 非法由 warn 升级为失败。验收：回归测试（逐字段篡改产物头部均使检查失败）。
+- [ ] **L-action pin SHA** — GitHub Actions 全部由大版本 pin 改为完整 commit SHA pin（注释标注对应版本）。验收：文档核对（workflow 内无浮动大版本引用）。
+- [ ] **L-pnpm 精确版本** — CI 与本地统一 pnpm 精确版本，`package.json` 写 `packageManager`（并视情况补 `engines` 对齐 Node 版本）。验收：门禁（CI 按 packageManager 安装且版本断言通过）。
+- [ ] **L-release sha256** — Release 资产附带产物 sha256 校验和文件。验收：门禁 / 文档核对（发布流程生成并上传校验和，本地可复算一致）。
+- [ ] **L-check.mjs 路径耦合（二选一：提升为自有文件）** — 将元数据检查脚本提升为仓库自有 `scripts/` 文件，理由：`verify` 不应硬依赖 vendored skill 内部路径，skill 升级不应静默改变门禁行为；不删除 `.agents/skills`（仍作开发参考保留）。验收：门禁（`check:meta` 改走自有脚本且结果与旧路径一致）。
+- [ ] **L-dependabot** — 新增 dependabot 配置覆盖 npm 与 GitHub Actions 依赖更新（若评估后暂缓，须在本条注明理由与复评条件）。验收：文档核对（配置生效、首个更新 PR 可正常触发 CI）。
+- [ ] **T3（前半）main.ts mock 单测** — 给入口层补 mock 单测，覆盖 GM 菜单、`unsafeWindow`、`onurlchange` 等油猴沙箱契约，结束入口层零覆盖。验收：回归测试（入口在三类宿主能力缺失 / 存在时均按预期降级或注册）。
+- [ ] **T3（后半）真实 DOM 契约（二选一：脱敏快照样本）** — 留脱敏的真实 Muse DOM 快照做选择器契约测试，理由：离线可复现、零运行时成本，Muse 改版时快照更新即暴露选择器失效；不采用运行时选择器命中自检（增加生产代码与体积）。验收：回归测试（核心选择器在快照上命中率断言）。
 
-### 3.1 设置面板 6 栏信息架构重构
-- [x] **拆分「排版阅读」为「字体排版」与「Markdown」**（`src/types/config.ts`、`src/ui/settings.ts`）
-  - `SettingsTabId` 更新为 `'appearance' | 'bubbles' | 'typography' | 'markdown' | 'layout' | 'general'`。
-  - 更新 `TABS` 配置、旧版 `mapLegacyTab` 兼容映射与快捷键跳转（`Alt+F` 跳转 `typography`，`Alt+P` 跳转 `markdown`）。
-  - 调整 `Markdown` 栏结构：Phycat 实时预览卡（展示 H1/H2、加粗、普通与六色高亮、Callout）+ Phycat 总开关与配色（内置 + 导入/管理 JSON + 外链配色生成器）+ 标题/高亮/Callout/水印细项 + 代码块 + 文件预览 Markdown。
-  - 调整「字体排版」栏：字体预览卡 + 正文/等宽字体与阅读间距 + WebFont + 基础视觉增强（`polish`）。
+> **批次 2 验收**：新增 / 更新属性测试并保留最小反例；`CHANGELOG.md` 记入 `[未发布]`；本节条目逐项勾选；全部门禁（`pnpm verify && pnpm check:budget && pnpm build:web && pnpm check:web`，本批后 verify 内含 web 检查）全绿；本地提交不 push。
 
-### 3.2 融入 Muse 原生表面与主题强调色动态联动
-- [x] **表面融入原生规范**（`src/styles/settings.css`）
-  - 嵌入态背景完全透明继承 Muse 原生设置弹窗底色，统一卡片圆角、分割线透明度与文字灰阶；独立居中窗与贴边抽屉复用同款原生浅白/深炭表面，不做重度毛玻璃或大面积底色染色。
-  - 宽屏顶部 Tab 栏适配 6 列等分（`repeat(6, minmax(0, 1fr))`），窄屏/贴边抽屉保持横向滚动胶囊。
-- [x] **动态主题强调色与对比度保护**（`src/runtime/tokens.ts`、`src/runtime/index.ts`、`src/ui/settings.ts`、`src/styles/settings.css`）
-  - 新增设置强调色解析逻辑：开启 Phycat 时优先取当前 Phycat `primary`，未开启时取当前主题/气泡主色，并做相对亮度对比度校正（确保高亮度/极浅强调色在浅白或深炭表面上文字与描边依然清晰可读）。
-  - 通过 CSS 变量（如 `--v2-active-ring` / `--v2-active-bg` / `--v2-active-fg` / `--mcb-accent`）联动选中态 Tab 胶囊、分段控件、Switch 开关、滑块、数值徽章、焦点环与原生侧栏「美化设置」激活态。
+---
 
-### 3.3 Stage 3 测试与整体验收
-- [x] **补充 UI 与集成测试**（`tests/settings.test.ts`、`tests/settings-runtime.test.ts`、`tests/tokens.test.ts`）
-  - 6 栏切换、`Alt+F` / `Alt+P` 快捷键与旧 Tab 映射测试。
-  - Phycat JSON 导入交互测试：面板内覆盖粘贴、补齐亮/暗槽位、导出与删除，文件上传路径见 `tests/phycat-json.test.ts`。
-  - 设置强调色对比度保护（含属性测试）与暗/亮热切同步测试。
-- [x] **全量校验**
-  - 执行 `pnpm verify` 全绿通过；`pnpm check:budget` 通过（349,614 B / gzip 99,993 B / 5,947 行，上限已上调至 360 kB / gzip 103 kB，见 `docs/ENGINEERING_SPEC.md` §2.4）。
-  - 更新 `docs/ROADMAP.md` 中 Phase 2.5 状态为已完成（v0.19.2）。
+## 批次 3：性能
+
+> 开工前先完成 P5 的预算 / 拆分决策，否则本批修复本身可能撞行数与体积线；设置懒构建评估归批次 4（与启动懒构建为同一事项，只在一处列）。
+
+- [ ] **P1 commit 分级 / rAF 合并** — 设置滑杆 `oninput` 不再无节流直达全量 `applyAppearance`：commit 按 key 分级（纯 token 只走 `applyRootTokens`）或至少 rAF 合并。验收：回归测试（连续 input 只触发合并后的一次重型应用）+ 性能用例。
+- [ ] **P1 childList 预筛 + cleanText 缓存** — 流式 childList 记录加廉价预筛，不再每批对整行跑 surfaces / actions / Phycat 三件套；行内 `cleanText` 单 pass 缓存，消除 O(C²) contains 过滤与重复全子树扫描。验收：属性测试（预筛不漏标、标记结果与全量路径一致）+ 长行流式性能用例（见下）。
+- [ ] **P2 onRefresh 降频** — code-block / md-preview / timeline 插件 `onRefresh` 不再因行外变动全文档重扫，只在配置 / 路由变化时 rescan（code-block 已有自身 observer）。验收：回归测试（行外 mutation 不触发全量 rescan、配置变化仍刷新）。
+- [ ] **P3 floating 降频 + isVisible 顺序** — 滚动帧不再全表重验 floating 元素：floating 只在 layout / route 变化时重算、滚动帧只更新可见性；`isVisible` 先判廉价尺寸再取 `getComputedStyle`。验收：回归测试（滚动不触发全文档 findComposer）+ 性能用例。
+- [ ] **P4 scrims 降频** — `syncChatScrims` 背景关闭时不跑，`cleanText` 判断改廉价顺序在前，消除 fast + full 双跑。验收：回归测试（背景关闭零 scrims 计算、开启时结果不变）。
+- [ ] **P1 长行流式性能用例** — 补「长行流式 100 批」性能用例进门禁，覆盖此前性能测试看不见的长回复流式路径。验收：门禁（用例在性能测试中运行并守住增量复杂度口径，去墙钟化见批次 4）。
+- [ ] **P5 预算与 dom-engine 拆分决策** — 决策并记录：拆分 `dom-engine.ts`（499/500 行、五块职责）与 / 或重新评估体积预算口径（含 minify 禁令，gzip 预算本身已防伪造缩减），结论写入 ENGINEERING_SPEC。验收：文档核对（决策与理由落档）+ 门禁 `check:budget` 按新口径全绿。
+- [ ] **L-themeObs 自触发** — 消除 theme observer 自触发噪声（自身写入不再触发自身回调重跑）。验收：回归测试（主题切换只触发一轮处理、无自激循环）。
+
+> **批次 3 验收**：新增 / 更新属性测试并保留最小反例；`CHANGELOG.md` 记入 `[未发布]`；本节条目逐项勾选；全部门禁（`pnpm verify && pnpm check:budget && pnpm build:web && pnpm check:web`）全绿；本地提交不 push。
+
+---
+
+## 批次 4：体验与文档
+
+- [ ] **U3 无障碍全项** — 设置 Tab 补 id / `aria-controls` / tabpanel / 方向键 / roving tabindex，range 滑块补 focus-visible 焦点环，色板按钮补 `aria-label` / `aria-pressed`，Timeline 移动抽屉补 `role=dialog` 模态语义、桌面 ticks 防读屏重复朗读。验收：回归测试（键盘导航、焦点可见、ARIA 属性断言）。
+- [ ] **U4 对比度三盲区** — 渐变气泡取两端更差者算前景、图片背景取亮度分位数双界、消除 `computeReadableFg` 返回空串信任原生前景的区间。验收：属性测试（任意渐变端点 / 图片亮度分布下文字对比度 ≥ 4.5:1）。
+- [ ] **U5 themeMode 贯穿或改文案（二选一注明）** — 「始终浅色 / 深色」要么贯穿 Phycat 配色、强调色与设置面板 / Timeline 明暗（`mcb-dark`），要么改文案为「主题包明暗」，所选方案与理由记入本条完成说明。验收：回归测试（所选语义下明暗切换结果与文案一致）+ 文档核对。
+- [ ] **L-Safari 前缀与浏览器下限** — 18 处 `backdrop-filter` 补齐 `-webkit-` 前缀（或确认目标 Safari 版本后统一），README 写明浏览器下限（约 Safari 16.2 / Firefox 121+，落地时复核）。验收：回归测试（样式契约断言前缀覆盖）+ 文档核对。
+- [ ] **L-触屏 44px** — 触屏目标由 36px 提升到 HIG 44px（无法提升处注明理由，至少守 WCAG AA 24px）。验收：回归测试（关键控件最小尺寸断言）。
+- [ ] **L-reduced-motion 与 forced-colors** — 补齐 `prefers-reduced-motion` 兜底覆盖，并评估 `forced-colors` 支持（评估结论记入本条）。验收：回归测试（reduced-motion 下动画禁用断言）+ 文档核对。
+- [ ] **L-Callout 焦点** — Callout 仅折叠标记可聚焦，标题不再全部成为 Tab 停靠点。验收：回归测试（Tab 顺序只停折叠标记）。
+- [ ] **L-safe 去重** — `safe()` 报错去重，Muse 改版持续抛错时不刷屏控制台。验收：回归测试（同类错误重复触发只记录一次 / 限频）。
+- [ ] **L-README 同步 v0.19.3** — README 全面同步至 v0.19.3：设置 6 栏、入口形态、代码块设置路径、Phycat 套数与 JSON 导入、字体来源、自定义主题双槽位、分享码 / 自定义 CSS、文件预览、双域名不互通与 localStorage 产品决策、浏览器下限、原生设置融合语言限制。验收：文档核对（逐项与当前实现对照无过期描述）。
+- [ ] **L-ROADMAP 更新** — ROADMAP 基准由 v0.16 更新至 v0.19.3，修正 Phase 版本语义漂移，Phase 3 待排项与 v0.20 硬化批次对齐。验收：文档核对。
+- [ ] **L-AGENTS / SPEC 门禁清单补齐** — AGENTS.md 与 ENGINEERING_SPEC 门禁清单补 `check:budget` 与 web 检查（批次 2 后 verify 内含 web 检查时同步表述）。验收：文档核对（三处门禁描述一致）。
+- [ ] **L-性能测试去墙钟化** — 性能门禁改用操作计数 / 相对口径替代墙钟阈值，消除共享 runner 假红（2026-12-15 本机实测：默认并行 worker 下冷启动 125ms 超 100ms 阈值、200 条追加用例 5s 超时，限 worker 后全过且加速比 95.4x），加速比基线口径写明。验收：门禁（性能测试无墙钟阈值断言且仍能拦截全量重扫回归）。
+- [ ] **L-PBT seed 可注入** — 属性测试 seed 可经环境变量注入（默认固定保证可复现），失败输出 seed 与最小反例，CI 可轮换 seed 探索新输入。验收：回归测试（注入 seed 生效、失败可凭 seed 复现）。
+- [ ] **L-覆盖率工具评估** — 评估引入覆盖率工具（如 Vitest coverage）与阈值口径，结论（引入或暂缓及理由）记入本条。验收：文档核对（评估结论落档，引入时门禁可跑）。
+- [ ] **L-dispose 完整 + setConfig 过清洗器** — settings 全局监听与 host observer 纳入 `dispose()` 完整清理，插件 `setConfig` 统一过 `sanitizeConfigPatch`。验收：回归测试（dispose 后零残留监听 / 节点、非法 setConfig 被清洗）。
+- [ ] **L-设置懒构建评估** — 实测设置六栏 DOM 在 DOMContentLoaded 预建的启动成本，评估改为首次打开时懒构建（与批次 3 启动懒构建为同一事项，只在此处列）。验收：文档核对（实测数据与结论落档，实施时补回归测试）。
+- [ ] **L-字符串静默丢弃 / 截断诊断** — 字符串配置超 2048 字符静默丢弃、customCss 超 32KB 静默截断改为留诊断记录（并视情况 UI 提示），不再无声消失。验收：回归测试（超限导入产生诊断记录且行为可预期）。
+- [ ] **L-焦点还原与复制 aria-live** — 补齐剩余焦点还原路径，复制按钮结果经 `aria-live` 播报。验收：回归测试（关闭面板焦点回触发元素、复制播报断言）。
+- [ ] **L-原生设置融合语言限制注明** — README 注明原生设置融合文案正则仅覆盖中英，其他语言下入口可能不注入及替代打开方式。验收：文档核对。
+- [ ] **T4 IndexedDB 路径补测** — 用 fake-indexeddb 补本地壁纸 IndexedDB 保存 / 读取 / 清除与失败降级全路径测试。验收：回归测试（IndexedDB 路径覆盖且失败时回退 ambient 兜底）。
+- [ ] **T4 Playwright 评估（过重暂缓注明）** — 评估最小 Playwright 冒烟（几何 / 拖动 / 软键盘等 happy-dom 覆盖不到的面），若判定过重暂缓须注明理由与复评条件，不在本批强行引入。验收：文档核对（评估结论落档）。
+- [ ] **L-分层 spec 与现状对齐（二选一：改 spec 承认现状）** — ENGINEERING_SPEC 分层图承认 config↔core、features↔ui 现有双向依赖并标注禁止新增环，理由：v0.20 为硬化批不做下沉 storage / utils 的大重构，下沉留后续阶段再评估。验收：文档核对（spec 图与代码实际依赖一致）。
+- [ ] **L-CHANGELOG 无 tag 版本段标题修正** — 修正 CHANGELOG 中有条目无 tag 的版本段（v0.12–v0.13.5）标题表述，与 README「版本历史（Git Tags）」口径一致。验收：文档核对。
+
+> **批次 4 验收**：新增 / 更新属性测试并保留最小反例；`CHANGELOG.md` 记入 `[未发布]`；本节条目逐项勾选；全部门禁（`pnpm verify && pnpm check:budget && pnpm build:web && pnpm check:web`）全绿；本地提交不 push。
+
+---
+
+## 暂缓项（注明理由，不进 v0.20 四批）
+
+- **GM 存储迁移**（`GM_getValue` / `GM_setValue`）：存储保持 localStorage 为既定产品决策（见批次 1 U6）；迁移涉及 grant 扩大、沙箱与 document-start 同步读取语义变化，收益主要是跨域名共享，待有明确需求再评估。
+- **双域名配置共享**（muse.ai 与 museai.com）：依赖 GM 存储或外部同步机制，与上一条同因暂缓；现状为两域名各存一份配置与背景图，README 注明（批次 1 / 4）。
+- **pnpm audit**：2026-12-15 审查时被本机出口策略 403 拦截、未能核实已知 CVE 状态（零运行时依赖、6 个 devDependency，风险面小但不宣称干净）；待可达环境补跑并记录结果。
+- **发布 attestation**：批次 2 先落 sha256 校验和；attestation 涉及发布流程改造，待校验和稳定后再评估。
+- **unsafeWindow grant 移除**：批次 1 先移除 / 开关诊断函数；grant 本身移除需先验证 urlchange + observer 兜底在三家脚本管理器下等价，验证完成前不冒进。
+- **新功能（Phase 3 效率工具等）**：v0.20 聚焦硬化，新功能待四批完成后再按 ROADMAP 排期。
