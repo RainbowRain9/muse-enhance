@@ -1,6 +1,6 @@
 import { GM_registerMenuCommand } from '$';
 import { version as APP_VERSION } from '../package.json';
-import { syncActiveThemeForTone } from './config/theme-bundles';
+import { resolveEffectiveTone, syncActiveThemeForTone } from './config/theme-bundles';
 import { FeatureRegistry } from './core/plugin-registry';
 import { loadConfig, saveConfig } from './core/storage';
 import { FEATURE_PLUGINS } from './features';
@@ -21,6 +21,8 @@ if (window.top === window.self) {
 
   let settingsV2: SettingsV2Handle | null = null;
   let runtime: RuntimeHandle | undefined;
+  // 首次回调是启动同步，没有“旧明暗”；之后的回调才能按旧有效明暗严格判定自定义主题绑定。
+  let lastDark: boolean | undefined;
 
   const applyPlugins = () => registry.runAppearance(ctx);
   const refresh = () => {
@@ -30,9 +32,16 @@ if (window.top === window.self) {
     registry.runRefresh(ctx);
   };
   const handleToneChange = (dark: boolean) => {
-    if (syncActiveThemeForTone(config, dark)) {
+    const before = config.activeThemeId;
+    const currentTone = lastDark === undefined ? undefined : resolveEffectiveTone(config.themeMode, lastDark);
+    lastDark = dark;
+    const changed = syncActiveThemeForTone(config, dark, undefined, currentTone);
+    if (changed) {
       saveConfig(config);
       if (runtime) runtime.applyAppearance(); else applyPlugins();
+    } else if (before !== config.activeThemeId) {
+      // 绑定失效被清空时也落盘，避免 localStorage 残留脏 ID。
+      saveConfig(config);
     }
     settingsV2?.sync();
   };

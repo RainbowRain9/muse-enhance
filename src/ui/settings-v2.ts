@@ -3,7 +3,7 @@ import { icon as ico } from '../core/icons';
 import { version as APP_VERSION } from '../../package.json';
 import { DEFAULTS, MAX_CUSTOM_CSS, WIDTH_PRESETS } from '../config/defaults';
 import { BG_COLOR_SWATCHES, BG_PRESETS, getBgPreset, FONT_PRESETS, MONO_PRESETS, MSG_AI_SWATCHES, MSG_USER_SWATCHES, PHYCAT_THEMES } from '../config/presets';
-import { SURFACE_MATERIALS, THEME_GROUPS, applyBuiltInTheme, applyMaterialOverlay, getBuiltInTheme, resolveEffectiveTone, resolveThemePatch, themeIsBound, type MaterialId } from '../config/theme-bundles';
+import { SURFACE_MATERIALS, THEME_GROUPS, applyMaterialOverlay, applyThemeEntry, clearStaleActiveTheme, getThemeBundleOrCustom, resolveEffectiveTone, resolveThemePatch, themeIsBound, type MaterialId } from '../config/theme-bundles';
 import { exportConfigToJson } from '../core/config-io';
 import { encodeThemeShareCode, parseConfigInput, SHARE_KEYS } from '../core/share-code';
 import { deleteLocalBgRecord, loadConfig, saveConfig } from '../core/storage';
@@ -83,7 +83,7 @@ export function mountSettingsV2(
   const focus = (el?: HTMLElement | null) => el?.focus({ preventScroll: true });
   const tabs = settingsEl.querySelectorAll<HTMLButtonElement>('.mcb-v2-tab-btn'), panels = settingsEl.querySelectorAll<HTMLElement>('.mcb-v2-panel');
   const panelOf = (id: SettingsTabId) => q(`[data-v2-panel="${id}"]`);
-  const commit = () => { saveConfig(cfg); (applyAppearance ?? onAppearance)?.(); syncAll(); };
+  const commit = () => { clearStaleActiveTheme(cfg, resolveEffectiveTone(cfg.themeMode, isDark())); saveConfig(cfg); (applyAppearance ?? onAppearance)?.(); syncAll(); };
   const markCustom = () => { cfg.msgPreset = 'custom'; commit(); };
   const { check: mkChk, range: mkRng, seg: mkSeg, reset: mkReset, choices, syncers, sync } = fields(cfg, commit);
   const clearImage = runtime?.clearLocalBg ?? deleteLocalBgRecord;
@@ -297,16 +297,16 @@ export function mountSettingsV2(
 
   const fontUrl = q<HTMLTextAreaElement>('#mcb-font-url');
   fontUrl.oninput = debounce(() => { cfg.customFontUrl = fontUrl.value; commit(); }, 300);
-  q('#mcb-v2-bubble-theme-reset').onclick = () => { const b = getBuiltInTheme(cfg.activeThemeId); if (b) { applyBuiltInTheme(cfg, b, resolveEffectiveTone(cfg.themeMode, isDark()), false); commit(); } };
+  q('#mcb-v2-bubble-theme-reset').onclick = () => { const b = cfg.activeThemeId ? getThemeBundleOrCustom(cfg.activeThemeId) : undefined; if (b) { applyThemeEntry(cfg, b, resolveEffectiveTone(cfg.themeMode, isDark()), false); commit(); } };
   const syncAll = () => {
     sync();
-    const dark = isDark(), sampled = runtime?.getSampledBgRgb() ?? null;
+    const dark = isDark(), tone = resolveEffectiveTone(cfg.themeMode, dark), sampled = runtime?.getSampledBgRgb() ?? null;
     root!.classList.toggle('mcb-dark', dark);
     themes.sync(); timeline.sync(); codeBlock.sync(); mdPreview.sync();
-    const bound = getBuiltInTheme(cfg.activeThemeId);
-    if (!bound || bound.id === 'default' || !themeIsBound(cfg, bound)) bubbleBanner.hidden = true;
+    const bound = cfg.activeThemeId ? getThemeBundleOrCustom(cfg.activeThemeId) : undefined;
+    if (!bound || bound.id === 'default' || !themeIsBound(cfg, bound, tone)) bubbleBanner.hidden = true;
     else {
-      const base = resolveThemePatch(bound, resolveEffectiveTone(cfg.themeMode, dark));
+      const base = resolveThemePatch(bound, tone);
       const ch = (['msgPreset','msgAiMode','msgBlur','msgBorder','msgShadow'] as const).some(k => cfg[k] !== base[k]);
       bubbleBanner.hidden = false;
       q('#mcb-v2-bubble-theme-text').textContent = `${bound.label} · ${ch ? '自定义质感' : '切换质感保留配色'}`;

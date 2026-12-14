@@ -190,6 +190,8 @@ html.mcb-sheet-lock, html.mcb-sheet-lock body { overflow: hidden !important; ove
 .mcb-theme-thumb-accent { position: absolute; left: 9px; bottom: 8px; z-index: 1; width: 18px; height: 3px; border-radius: 3px; background: linear-gradient(90deg,var(--t-accent),var(--t-accent2)); }
 .mcb-theme-name { display: flex; align-items: center; gap: 4px; overflow: hidden; font-size: 12.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .mcb-theme-card.is-active .mcb-theme-name::before { content: '✓'; color: var(--v2-active-ring); font-weight: 700; }
+.mcb-theme-slot-badge, .mcb-theme-badge { align-self: flex-start; padding: 0 5px; border-radius: 999px; background: var(--v2-active-bg); color: var(--v2-active-fg); font-size: 9.5px; font-weight: 650; line-height: 1.6; white-space: nowrap; }
+.mcb-theme-slot-note { color: var(--mcb-muted); font-size: 10px; line-height: 1.4; }
 .mcb-theme-desc { display: -webkit-box; overflow: hidden; color: var(--mcb-muted); font-size: 10.5px; line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .mcb-theme-del { position: absolute; top: 10px; right: 10px; z-index: 2; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 7px; background: #0f172a75; color: #fff; opacity: .62; }
 .mcb-theme-del:hover, .mcb-theme-del.is-confirm { opacity: 1; background: #dc2626; }
@@ -199,7 +201,10 @@ html.mcb-sheet-lock, html.mcb-sheet-lock body { overflow: hidden !important; ove
 .mcb-theme-actions .mcb-btn:disabled { opacity: .45; cursor: not-allowed; }
 .mcb-theme-save-form { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 0 2px; }
 .mcb-theme-save-form input { flex: 1; min-width: 0; height: 32px; }
+.mcb-theme-save-form select { flex: 1 1 100%; height: 32px; }
+.mcb-theme-save-hint { flex: 1 1 100%; color: var(--mcb-muted); font-size: 11.5px; line-height: 1.5; }
 .mcb-theme-save-form .mcb-btn-primary { border-color: var(--v2-active-ring); background: var(--v2-active-bg); color: var(--v2-active-fg); }
+#mcb-theme-save-ok::after { content: attr(data-suffix); }
 .mcb-theme-status, .mcb-v2-io-msg { min-height: 17px; padding-top: 4px; color: var(--mcb-muted); font-size: 11.5px; overflow-wrap: anywhere; }
 .mcb-v2-kbd-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px 14px; padding: 8px 0; }
 .mcb-v2-kbd-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; }
@@ -239,6 +244,7 @@ html.mcb-sheet-lock, html.mcb-sheet-lock body { overflow: hidden !important; ove
   #mcb-settings input[type="range"]::-webkit-slider-thumb { width: 22px; height: 22px; }
   #mcb-settings input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; }
   #mcb-settings :is(input[type="text"],select,textarea) { font-size: 16px; }
+  #mcb-settings .mcb-theme-save-form :is(input,select) { min-height: 36px; }
   .mcb-v2-kbd-grid { opacity: .55; }
 }
 /* The container is the settings surface itself, so 520px matches the phone drawer width exactly. */
