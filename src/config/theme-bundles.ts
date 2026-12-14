@@ -1,4 +1,4 @@
-import { notifySave, readJson, writeJson } from '../core/storage';
+import { notifySave, readJson, readJsonCached, writeJson } from '../core/storage';
 import { clamp, colorLuminance, formatFontFamily, hexToRgb, normalizeHex } from '../core/utils';
 import type { CodeThemeId, MsgBorderStyle, MsgShadowStyle, MuseConfig, ThemeMode } from '../types/config';
 import { DEFAULTS, MAX_CUSTOM_CSS, THEME_ID_RE, sanitizeConfigPatch } from './defaults';
@@ -236,6 +236,9 @@ function migratedThemeId(raw: unknown, seen: Set<string>, seq: { n: number }): s
   }
 }
 export function loadCustomThemes(): CustomTheme[] {
+  return [...readJsonCached(CUSTOM_KEY, () => loadCustomThemesUncached())];
+}
+function loadCustomThemesUncached(): CustomTheme[] {
   const seen = new Set<string>(), seq = { n: 0 };
   return loadList(CUSTOM_KEY, MAX_CUSTOM, (rec) => {
     const label = typeof rec.label === 'string' ? rec.label.trim().slice(0, 24) : '';

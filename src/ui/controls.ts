@@ -30,7 +30,7 @@ export const TOKEN_KEYS = new Set('width bgOverlay bgToneOverlay bgBlur msgAiOpa
 
 /** Each host owns its commit policy. Values are bound to typed keys, not DOM attributes. A commit
  * argument names the continuous key being scrubbed; no argument means a full (structural) commit. */
-export function fields<T extends Partial<MuseConfig>>(cfg: T, commit: (key?: string) => void) {
+export function fields<T extends Partial<MuseConfig>>(cfg: T, commit: (key?: string, settle?: boolean) => void) {
   const syncers: (() => void)[] = [], values = cfg as Record<string, unknown>;
   const sync = () => syncers.forEach(fn => fn());
   const check = (id: string, key: Keys<T, boolean>, label: string, save: (v: boolean) => void = () => commit()) => {
@@ -48,7 +48,7 @@ export function fields<T extends Partial<MuseConfig>>(cfg: T, commit: (key?: str
     if (extra?.classList.contains('mcb-v2-subnote')) input.setAttribute('aria-describedby', extra.id);
     const field = () => key === 'bgOverlay' && cfg.bgMode !== 'image' ? 'bgToneOverlay' : key;
     input.oninput = () => { values[field()] = sanitizeConfigNumber(key, input.valueAsNumber); save(field()); };
-    input.onchange = () => commit(); // release/blur settles token scrubbing with one full commit
+    input.onchange = () => commit(field(), true); // release/blur settles token scrubbing (no row rescan)
     syncers.push(() => {
       const n = Number(values[field()]); input.value = String(Math.max(min, n));
       badge.textContent = typeof unit === 'string' ? n + unit : unit(n);
@@ -106,11 +106,11 @@ type ColorKey = 'bgColor' | `msg${'Ai' | 'User'}Color${'' | '2'}`;
 /** Native picker, typed hex and preset swatches share one commit/sync path. Picker input is a
  * token scrub (save(key)); release (`change`) and swatch clicks settle with a full save(). */
 export function colorFields(cfg: MuseConfig, syncers: (() => void)[]) {
-  const colorPair = (id: string, key: ColorKey, save: (key?: string) => void, suffix = '') => {
+  const colorPair = (id: string, key: ColorKey, save: (key?: string, settle?: boolean) => void, suffix = '') => {
     const row = el(`<div class="mcb-color-${key === 'bgColor' ? 'row' : 'mini'}"><input id="${id}-picker${suffix}" type="color"><input id="${id}-hex${suffix}" type="text" maxlength="9"></div>`);
     const [picker, hex] = row.querySelectorAll('input');
     picker.oninput = () => { cfg[key] = hex.value = picker.value; save(key); };
-    picker.onchange = () => save();
+    picker.onchange = () => save(key, true);
     hex.oninput = debounce(() => { const color = normalizeHex(hex.value, ''); if (color) { cfg[key] = color; save(key); } }, 150);
     syncers.push(() => { picker.value = normalizeHex(cfg[key], DEFAULTS[key]); if (document.activeElement !== hex) hex.value = picker.value; });
     return row;

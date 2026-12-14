@@ -8,6 +8,21 @@ export interface RuntimeHints { dark?: boolean; ambientRgb?: [number, number, nu
 
 export const readJson = (key: string): unknown => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
 export const writeJson = (key: string, value: unknown): boolean => { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; } };
+// Parse+sanitize caches keyed by the raw stored string: scrub paths re-read custom
+// palettes/themes several times per frame, and re-sanitizing 20 records each time was
+// ~100us a call. Raw-string identity invalidates on any write (own tab or another tab).
+const jsonCache = new Map<string, { raw: string | null; value: unknown }>();
+export function readJsonCached<T>(key: string, parse: (raw: unknown) => T): T {
+  let raw: string | null = null;
+  try { raw = localStorage.getItem(key); } catch { /* private mode: parse null each time */ }
+  const hit = jsonCache.get(key);
+  if (hit && hit.raw === raw) return hit.value as T;
+  let parsed: unknown = null;
+  try { parsed = JSON.parse(raw || 'null'); } catch { parsed = null; }
+  const value = parse(parsed);
+  jsonCache.set(key, { raw, value });
+  return value;
+}
 
 // Save failures (quota / private mode) must surface in the settings panel instead of vanishing:
 // storage stays UI-free and notifies whoever registered (label = what failed, null = recovered).

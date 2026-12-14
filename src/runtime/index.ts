@@ -18,7 +18,7 @@ export interface RuntimeHooks {
   onAppearance?: () => void; onThemeToneChange?: (dark: boolean) => void; onBgStateChange?: () => void; onConfigSync?: () => void;
 }
 export interface RuntimeHandle {
-  applyAppearance: () => void; applyTokens: () => void; refreshNow: () => void; cycleWidth: () => void; getChat: () => ChatSnapshot;
+  applyAppearance: () => void; applyTokens: () => void; settleTokens: () => void; refreshNow: () => void; cycleWidth: () => void; getChat: () => ChatSnapshot;
   getDiagnostics: () => Record<string, unknown>; getLocalBgUrl: () => string; getBgLoadError: () => string;
   getSampledBgRgb: () => RgbTuple | null; getSampledBg: () => SampledBg | null; uploadLocalBg: (file: File) => Promise<{ ok: boolean; error?: string }>;
   clearLocalBg: () => Promise<void>; dispose: () => void;
@@ -282,6 +282,10 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
   const applyTokens = () => { applyRootTokens(); safe('webFonts', syncWebFonts); };
   let applying = false;
   const applyAppearance = () => { if (applying) return; applying = true; try { safe('theme', () => syncTheme(false)); try { hooks.onAppearance?.(); } catch {} applyTokens(); runPass({ bg: 'full', rows: 'all', ui: true }); } finally { applying = false; } };
+  // Slider/picker release settle: scrubbing already applied every token live, so settling only
+  // re-syncs theme/plugins and the floating/loading UI pass — no O(rows) surface/action/phycat
+  // rescan. Resting-state equivalence with applyAppearance is property-tested (perf-v021).
+  const settleTokens = () => { if (applying) return; applying = true; try { safe('theme', () => syncTheme(false)); try { hooks.onAppearance?.(); } catch {} applyTokens(); runPass({ ui: true }); } finally { applying = false; } };
 
   const darkMedia = window.matchMedia?.('(prefers-color-scheme: dark)');
   const detectDark = (): boolean => {
@@ -468,7 +472,7 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
     };
   }
   return {
-    applyAppearance, applyTokens, refreshNow, getChat, getDiagnostics,
+    applyAppearance, applyTokens, settleTokens, refreshNow, getChat, getDiagnostics,
     cycleWidth: () => { cfg.width = WIDTH_PRESETS.find((w) => w > cfg.width + 10) ?? WIDTH_PRESETS[0]; saveConfig(cfg); applyAppearance(); },
     getLocalBgUrl: () => localBgUrl, getBgLoadError: () => bgLoadError, getSampledBgRgb: () => sampledBg?.mean ?? null, getSampledBg: () => sampledBg,
     async uploadLocalBg(file) {

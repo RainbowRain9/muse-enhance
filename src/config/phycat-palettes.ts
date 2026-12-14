@@ -1,4 +1,4 @@
-import { notifySave, readJson, writeJson } from '../core/storage';
+import { notifySave, readJsonCached, writeJson } from '../core/storage';
 import type { CustomPhycatPalette, MuseConfig, PhycatFullPalette, PhycatPalettePatch, PhycatTone } from '../types/config';
 import { getPhycatTheme, phycatGradient } from './presets';
 import { THEME_ID_RE } from './defaults';
@@ -71,7 +71,7 @@ export function sanitizeCustomPhycatPalettes(raw: unknown, limit = MAX_PHY_PALET
   }
   return out;
 }
-export const loadCustomPhycatPalettes = () => sanitizeCustomPhycatPalettes(readJson(PHYCAT_PALETTE_KEY));
+export const loadCustomPhycatPalettes = () => [...readJsonCached(PHYCAT_PALETTE_KEY, sanitizeCustomPhycatPalettes)];
 export const getCustomPhycatPalette = (id: string) => loadCustomPhycatPalettes().find(p => p.id === id);
 export function saveCustomPhycatPalettes(list: CustomPhycatPalette[]) {
   const clean = sanitizeCustomPhycatPalettes(list);

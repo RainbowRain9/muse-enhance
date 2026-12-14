@@ -87,9 +87,10 @@ export function mountSettings(
   // Token scrubbing (slider / picker input) previews via root tokens only and coalesces panel sync
   // to one per frame; the release `change` (and every structural edit) settles with a full commit,
   // so the resting state is identical to a full applyAppearance.
-  const commit = (key?: string) => {
+  const commit = (key?: string, settle?: boolean) => {
     clearStaleActiveTheme(cfg, resolveEffectiveTone(cfg.themeMode, isDark())); saveConfig(cfg);
     if (key && TOKEN_KEYS.has(key) && runtime) {
+      if (settle) { cancelAnimationFrame(syncFrame); syncFrame = 0; runtime.settleTokens(); syncAll(); return; }
       runtime.applyTokens();
       if (!syncFrame) syncFrame = requestAnimationFrame(() => { syncFrame = 0; syncAll(); });
       return;
@@ -100,7 +101,7 @@ export function mountSettings(
   const saveMsg = q('#mcb-v2-save-msg');
   const abort = new AbortController(), { signal } = abort;
   const offSaveError = onSaveError(label => { const text = label ? `⚠ ${label}保存失败（存储空间不足或隐私模式），改动可能未保存` : ''; if (saveMsg.textContent !== text) saveMsg.textContent = text; });
-  const markCustom = (key?: string) => { cfg.msgPreset = 'custom'; commit(key); };
+  const markCustom = (key?: string, settle?: boolean) => { cfg.msgPreset = 'custom'; commit(key, settle); };
   const { check: mkChk, range: mkRng, seg: mkSeg, reset: mkReset, choices, syncers, sync } = fields(cfg, commit);
   const clearImage = runtime?.clearLocalBg ?? deleteLocalBgRecord;
   const scope = (id: string, key: 'fontScope' | 'bgScope', attr: string) =>
@@ -110,7 +111,7 @@ export function mountSettings(
   const shareRow = el(`<div class="mcb-v2-share-row">${button('v2-share-btn', '复制分享码')}${status('share')}</div>`);
   const bgPresetWrap = el(`<div id="mcb-bg-preset-wrap" class="mcb-col" hidden><label>渐变预设</label><div class="mcb-bg-grid" id="mcb-bg-grid">${BG_PRESETS.map((p) => `<button class="mcb-bg-tile" type="button" data-bg-preset="${p.id}" style="background:${p.css}"><span>${p.label}</span></button>`).join('')}</div></div>`);
   const { colorPair, swatches } = colorFields(cfg, syncers);
-  const saveColor = (key?: string) => { const was = cfg.bgMode; cfg.bgMode = 'color'; commit(was === 'color' ? key : undefined); };
+  const saveColor = (key?: string, settle?: boolean) => { const was = cfg.bgMode; cfg.bgMode = 'color'; commit(was === 'color' ? key : undefined, was === 'color' ? settle : undefined); };
   const bgColorWrap = el(`<div id="mcb-bg-color-wrap" class="mcb-col" hidden><label for="mcb-bg-color-hex">背景颜色</label></div>`);
   bgColorWrap.append(colorPair('mcb-bg-color', 'bgColor', saveColor), swatches('mcb-bg-swatches', 'swatch', BG_COLOR_SWATCHES, 'bgColor', saveColor));
   const bgImageWrap = el(`<div id="mcb-bg-image-wrap" class="mcb-col" hidden><label for="mcb-bg-url">图片链接（HTTPS URL）</label><input id="mcb-bg-url" type="text" placeholder="https://… 或上传本地图"><div class="mcb-file-row">${button('bg-upload-btn', '上传本地图片')}<button class="mcb-btn" id="mcb-bg-clear-local" type="button" hidden>清除本地图</button><input id="mcb-bg-file" type="file" accept="image/*" hidden></div><div class="mcb-bg-status" id="mcb-bg-status"></div></div>`);
@@ -145,8 +146,8 @@ export function mountSettings(
     const sec = el('<div class="mcb-msg-sec"></div>');
     const seg = mkSeg(`${id}-mode`, mode, `${p}-mode`, [['auto', ai ? '随背景' : '随主题'], ['color', '纯色'], ['gradient', '渐变'], [hide, ai ? '无框' : '原生']], undefined, markCustom);
     const colors = el(`<div class="mcb-col" id="${id}-color-wrap"><div class="mcb-color-pair"></div></div>`);
-    const save = (key?: string) => { if (cfg[mode] !== 'gradient') cfg[mode] = 'color'; markCustom(key); };
-    const second = colorPair(id, `${key}2`, (k) => { cfg[mode] = 'gradient'; markCustom(k); }, '2');
+    const save = (key?: string, settle?: boolean) => { if (cfg[mode] !== 'gradient') cfg[mode] = 'color'; markCustom(key, settle); };
+    const second = colorPair(id, `${key}2`, (k, settle) => { cfg[mode] = 'gradient'; markCustom(k, settle); }, '2');
     second.id = `${id}-color2-wrap`;
     colors.firstElementChild!.append(colorPair(id, key, save), second);
     colors.append(swatches(`${id}-swatches`, `${p}-swatch`, ai ? MSG_AI_SWATCHES : MSG_USER_SWATCHES, key, save));
