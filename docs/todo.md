@@ -2,7 +2,7 @@
 
 > 旧计划归档：原 v0.17 计划的 Stage 1–3 已随 v0.19.0–0.19.2 完成，本文件不再保留其条目，改为下一阶段 v0.20 硬化计划，条目源自 2026-12-15 全面审查报告（对象 v0.19.3），按报告「建议修复顺序」分四批，中高 / 中 / 低全覆盖。
 > 关联路线图：[ROADMAP.md](./ROADMAP.md)；工程规范：[ENGINEERING_SPEC.md](./ENGINEERING_SPEC.md)。
-> 正确门禁：`pnpm verify && pnpm check:budget && pnpm build:web && pnpm check:web`（注：批次 2 后 `verify` 将内含 web 检查，届时同步本行与 AGENTS / SPEC 的门禁清单）。
+> 正确门禁：`pnpm verify && pnpm check:budget`（批次 2 后 `verify` 已内含 `build:web` + `check:web` 与元数据精确断言，AGENTS / SPEC 门禁清单已同步）。
 > 每条格式：报告编号（低项自拟 `L-…`）+ 一句话内容 + 验收方式；二选一事项在条目内注明所选方案与理由。
 
 ---
@@ -27,19 +27,19 @@
 
 ## 批次 2：门禁（CI / 发布 / 检查）
 
-- [ ] **T1 新增 ci.yml** — push main 与 PR 时自动跑 `pnpm verify` + `pnpm check:budget`（批次 2 后 verify 内含 web 检查），结束 main 零门禁。验收：门禁（CI 在 main / PR 上实际触发并全绿）。
-- [ ] **T1 release tag 校验** — 发布前断言 tag 等于 `v` + `package.json.version` 且指向预期提交，手动触发 checkout 指定 tag 而非触发分支，`gh release create --verify-tag`，覆盖已有 release 资产须显式确认（防 `--clobber` 静默换包与旧 tag 重成 latest）。验收：回归测试（版本不一致 / 手动旧 tag 场景被拦截）+ workflow 文档核对。
-- [ ] **T2 check:web 并入 verify** — `build:web` + `check:web` 并入 `pnpm verify`，分栏断言由过期的 `>=5` 改为 `===6`，同步本文件与 AGENTS / SPEC 的门禁描述；并确保脚本跑完正常退出（2026-12-15 本机实测：10 项全过打印后进程不退出、持续吃 CPU，需显式退出或清理残留定时器 / observer）。验收：门禁（`pnpm verify` 单命令覆盖 web 产物冒烟、分栏数断言为 6 且命令正常结束）。
-- [ ] **L-元数据精确断言** — 元数据检查对 `@name`、`@namespace`、`@run-at`、`@match`、`@grant`、`@version` 做实际值精确断言，缺失 / 非法由 warn 升级为失败。验收：回归测试（逐字段篡改产物头部均使检查失败）。
-- [ ] **L-action pin SHA** — GitHub Actions 全部由大版本 pin 改为完整 commit SHA pin（注释标注对应版本）。验收：文档核对（workflow 内无浮动大版本引用）。
-- [ ] **L-pnpm 精确版本** — CI 与本地统一 pnpm 精确版本，`package.json` 写 `packageManager`（并视情况补 `engines` 对齐 Node 版本）。验收：门禁（CI 按 packageManager 安装且版本断言通过）。
-- [ ] **L-release sha256** — Release 资产附带产物 sha256 校验和文件。验收：门禁 / 文档核对（发布流程生成并上传校验和，本地可复算一致）。
-- [ ] **L-check.mjs 路径耦合（二选一：提升为自有文件）** — 将元数据检查脚本提升为仓库自有 `scripts/` 文件，理由：`verify` 不应硬依赖 vendored skill 内部路径，skill 升级不应静默改变门禁行为；不删除 `.agents/skills`（仍作开发参考保留）。验收：门禁（`check:meta` 改走自有脚本且结果与旧路径一致）。
-- [ ] **L-dependabot** — 新增 dependabot 配置覆盖 npm 与 GitHub Actions 依赖更新（若评估后暂缓，须在本条注明理由与复评条件）。验收：文档核对（配置生效、首个更新 PR 可正常触发 CI）。
-- [ ] **T3（前半）main.ts mock 单测** — 给入口层补 mock 单测，覆盖 GM 菜单、`unsafeWindow`、`onurlchange` 等油猴沙箱契约，结束入口层零覆盖。验收：回归测试（入口在三类宿主能力缺失 / 存在时均按预期降级或注册）。
-- [ ] **T3（后半）真实 DOM 契约（二选一：脱敏快照样本）** — 留脱敏的真实 Muse DOM 快照做选择器契约测试，理由：离线可复现、零运行时成本，Muse 改版时快照更新即暴露选择器失效；不采用运行时选择器命中自检（增加生产代码与体积）。验收：回归测试（核心选择器在快照上命中率断言）。
+- [x] **T1 新增 ci.yml** — push main 与 PR 时自动跑 `pnpm verify` + `pnpm check:budget`（批次 2 后 verify 内含 web 检查），结束 main 零门禁。验收：门禁（CI 在 main / PR 上实际触发并全绿）。完成说明：`ci.yml` 已落（push main + PR、frozen-lockfile、`verify && check:budget`、`contents: read`、Node 24）；本地未 push，CI 实际触发待 push 后确认。
+- [x] **T1 release tag 校验** — 发布前断言 tag 等于 `v` + `package.json.version` 且指向预期提交，手动触发 checkout 指定 tag 而非触发分支，`gh release create --verify-tag`，覆盖已有 release 资产须显式确认（防 `--clobber` 静默换包与旧 tag 重成 latest）。验收：回归测试（版本不一致 / 手动旧 tag 场景被拦截）+ workflow 文档核对。完成说明：tag==`v`+version 且指向构建 HEAD 断言、手动 checkout 指定 tag、`--verify-tag`、覆盖已有资产须 `overwrite_existing=true`（默认 false，未确认且 release 已存在则失败），由 `tests/ci-release-gates.test.ts` 与 `tests/release-budget.test.ts` 顺序断言守护。
+- [x] **T2 check:web 并入 verify** — `build:web` + `check:web` 并入 `pnpm verify`，分栏断言由过期的 `>=5` 改为 `===6`（已改），同步本文件与 AGENTS / SPEC 的门禁描述；并确保脚本跑完正常退出（2026-12-15 本机实测：10 项全过打印后进程不退出、持续吃 CPU，需显式退出或清理残留定时器 / observer）。验收：门禁（`pnpm verify` 单命令覆盖 web 产物冒烟、分栏数断言为 6 且命令正常结束）。完成说明：verify 顺序 typecheck→test→build→check:meta→build:web→check:web（web 构建 `emptyOutDir:false` 不覆盖油猴产物）；check-web 关窗口后显式 `process.exit`，本地 timeout 实测正常退出 exit 0。
+- [x] **L-元数据精确断言** — 元数据检查对 `@name`、`@namespace`、`@run-at`、`@match`、`@grant`、`@version` 做实际值精确断言，缺失 / 非法由 warn 升级为失败。验收：回归测试（逐字段篡改产物头部均使检查失败）。完成说明：`scripts/check.mjs` 精确断言 @name/@namespace/@version(=package.json)/@run-at document-start/@match 仅 https 双域名/@grant 恰三项/@noframes 无值且恰一项（另禁 @include），`tests/meta-header.test.ts` 逐字段篡改 17 例全红、原样全过。
+- [x] **L-action pin SHA** — GitHub Actions 全部由大版本 pin 改为完整 commit SHA pin（注释标注对应版本）。验收：文档核对（workflow 内无浮动大版本引用）。完成说明：`git ls-remote` 解析当前 v4 大版本 tag（pnpm/action-setup 为 annotated tag，取 peeled commit）后 pin SHA 并注释版本，ci/release 两 workflow 一致，测试断言无浮动引用。
+- [x] **L-pnpm 精确版本** — CI 与本地统一 pnpm 精确版本，`package.json` 写 `packageManager`（并视情况补 `engines` 对齐 Node 版本）。验收：门禁（CI 按 packageManager 安装且版本断言通过）。完成说明：`packageManager: pnpm@10.34.10` + `engines.node >=24 <25`，两 workflow 显式 pnpm 10.34.10 / Node 24。
+- [x] **L-release sha256** — Release 资产附带产物 sha256 校验和文件。验收：门禁 / 文档核对（发布流程生成并上传校验和，本地可复算一致）。完成说明：release 生成 `dist/muse-enhance.user.js.sha256` 随资产上传（create 与确认覆盖两路均带）。
+- [x] **L-check.mjs 路径耦合（二选一：提升为自有文件）** — 将元数据检查脚本提升为仓库自有 `scripts/` 文件，理由：`verify` 不应硬依赖 vendored skill 内部路径，skill 升级不应静默改变门禁行为；不删除 `.agents/skills`（仍作开发参考保留）。验收：门禁（`check:meta` 改走自有脚本且结果与旧路径一致）。完成说明：提升为 `scripts/check.mjs`（保留来源注释），`check:meta` 改指新路径，`.agents/skills` 原文件保留未删。
+- [x] **L-dependabot** — 新增 dependabot 配置覆盖 npm 与 GitHub Actions 依赖更新（若评估后暂缓，须在本条注明理由与复评条件）。验收：文档核对（配置生效、首个更新 PR 可正常触发 CI）。完成说明：`.github/dependabot.yml` 覆盖 npm + github-actions，monthly 分组、PR 上限 3；首个更新 PR 待 push 后观察。
+- [x] **T3（前半）main.ts mock 单测** — 给入口层补 mock 单测，覆盖 GM 菜单、`unsafeWindow`、`onurlchange` 等油猴沙箱契约，结束入口层零覆盖。验收：回归测试（入口在三类宿主能力缺失 / 存在时均按预期降级或注册）。完成说明：`tests/main-entry.test.ts`（GM 菜单 8 项注册与回调、unsafeWindow history hook、urlchange）+ `tests/main-entry-no-gm.test.ts`（无 GM / 无 unsafeWindow 安全启动），零 src 改动；油猴沙箱三家（Tampermonkey / ScriptCat / Violentmonkey）差异无法本地验证，真机待验。
+- [x] **T3（后半）真实 DOM 契约（二选一：脱敏快照样本）** — 留脱敏的真实 Muse DOM 快照做选择器契约测试，理由：离线可复现、零运行时成本，Muse 改版时快照更新即暴露选择器失效；不采用运行时选择器命中自检（增加生产代码与体积）。验收：回归测试（核心选择器在快照上命中率断言）。完成说明（部分）：无真实 Muse DOM 快照来源（需登录态抓取），已做选择器清单契约测试 `tests/host-selector-contract.test.ts`（src 宿主选择器 token 26 项登记与 fixture 对照，新增未登记 / 登记过期即红）；脱敏真实快照待 Rain 提供后补命中率断言，未伪造快照。
 
-> **批次 2 验收**：新增 / 更新属性测试并保留最小反例；`CHANGELOG.md` 记入 `[未发布]`；本节条目逐项勾选；全部门禁（`pnpm verify && pnpm check:budget && pnpm build:web && pnpm check:web`，本批后 verify 内含 web 检查）全绿；本地提交不 push。
+> **批次 2 验收**：新增 / 更新属性测试并保留最小反例；`CHANGELOG.md` 记入 `[未发布]`；本节条目逐项勾选；全部门禁（`pnpm verify && pnpm check:budget`，verify 已内含 web 检查）全绿；本地提交不 push。
 
 ---
 

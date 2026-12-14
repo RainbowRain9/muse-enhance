@@ -151,4 +151,4 @@ flowchart LR
 - [ ] **零延迟检查**：未新增 `setInterval`、长 `debounce`、`innerText`、无限定全树 `querySelectorAll('div')` 或全清重打属性逻辑。
 - [ ] **体积检查**：未突破单文件与产物预算；如逼近上限，先删冗余再加功能。
 - [ ] **测试覆盖**：新增功能含单测，修复 Bug 含属性测试（PBT）与不变量断言。
-- [ ] **全量门禁通过**：本地执行 `pnpm verify`（`typecheck` + `test` + `build` + `check:meta`）全部通过且 0 报错。
+- [ ] **全量门禁通过**：本地执行 `pnpm verify && pnpm check:budget`（`verify` = `typecheck` + `test` + `build` + `check:meta` 元数据精确断言 + `build:web` + `check:web` 产物冒烟）全部通过且 0 报错；CI 在 push `main` 与 PR 上跑同一门禁。

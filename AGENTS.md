@@ -11,7 +11,9 @@
   - `src/features/`：独立插件目录（所有新增功能必须按 `FeaturePlugin` 接口独立实现并注册）。
   - `src/ui/`：声明式设置面板、原生设置融合宿主、快捷入口触发器与主题包视图。
 - `tests/`：Vitest + happy-dom 单元测试、属性测试（`pbt.ts` / `bugs-property.test.ts`）、不变量形式化验证（`invariants.test.ts`）与性能基准（`performance.test.ts`）。
-- `.github/workflows/release.yml`：推送 `v*` 标签时自动执行 `pnpm verify` 并发布 GitHub Release 产物。
+- `.github/workflows/ci.yml`：push `main` 与 PR 时自动执行 `pnpm verify` + `pnpm check:budget`（只读权限）。
+- `.github/workflows/release.yml`：推送 `v*` 标签（或手动指定 tag）时断言 tag 与 `package.json` 版本一致且指向构建 HEAD，执行 `pnpm verify` + `pnpm check:budget` 后发布 GitHub Release 产物与 sha256 校验和；覆盖已有资产须手动显式确认。
+- `scripts/check.mjs`：仓库自有元数据门禁（源自 scriptcat-userscript skill 的检查器，另加头部字段精确断言），`pnpm check:meta` 走此文件。
 - `CHANGELOG.md`：面向用户的版本更新日志（按 Keep a Changelog 分点排版，每次发版或合入用户可见改动须同步更新）。
 - `docs/ENGINEERING_SPEC.md`：**强制性工程架构、防屎山与零延迟性能规范（改动前必读）**。
 - `docs/ROADMAP.md`：同类 AI 聊天美化产品调研与分阶段开发路线图。
@@ -28,8 +30,9 @@ pnpm dev           # 启动 Vite + vite-plugin-monkey 开发服务（支持浏�
 pnpm build         # 打包生成 dist/muse-enhance.user.js
 pnpm typecheck     # TypeScript 类型检查
 pnpm test          # 运行 Vitest 单元测试
-pnpm check:meta    # 使用 scriptcat-userscript 静态检查构建产物的 UserScript Header 与 @grant
-pnpm verify        # 依次执行 typecheck + test + build + check:meta
+pnpm check:meta    # 用 scripts/check.mjs 精确断言构建产物的 UserScript Header 字段与 @grant
+pnpm verify        # 依次执行 typecheck + test + build + check:meta + build:web + check:web
+pnpm check:budget  # 产物 / gzip / 源码行数预算（verify 之外单独跑，CI 与 release 均执行）
 ```
 
 ## 编码约定
@@ -40,4 +43,4 @@ pnpm verify        # 依次执行 typecheck + test + build + check:meta
 2. 任何 DOM 注入（Callout、高亮、按钮栏等）必须遵循 React/Next.js Hydration 安全原则：不在 `document.body` 头部强行 `prepend`、避免破坏 React 管理的文本节点结构、保证可逆且在 `MutationObserver` 中过滤脚本自生节点。
 3. 严禁引入兼容层堆叠、逻辑多处复制、`setInterval` 轮询、长防抖、`innerText` 强制回流、全量清属性再重写或流式 $O(N)$ 全扫。
 4. 所有新增配置项须在 `src/types/config.ts` 与 `src/config/defaults.ts`（唯一清洗器 `sanitizeConfigPatch`）声明默认值并保证旧版本 `localStorage` 平滑向后兼容。
-5. 每次修复 Bug 必须补充对应的属性测试（PBT）与不变量断言；每次改动完成后执行 `pnpm verify` 确保类型、单测、构建与油猴元数据全部通过。
+5. 每次修复 Bug 必须补充对应的属性测试（PBT）与不变量断言；每次改动完成后执行 `pnpm verify && pnpm check:budget` 确保类型、单测、双构建、油猴元数据、Web 冒烟与体积预算全部通过。

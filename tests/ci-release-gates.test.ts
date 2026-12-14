@@ -1,0 +1,94 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { existsSync, readFileSync } from 'node:fs';
+
+const read = (path: string) => readFileSync(path, 'utf8');
+const pkg = JSON.parse(read('package.json'));
+const ci = read('.github/workflows/ci.yml');
+const release = read('.github/workflows/release.yml');
+const dependabot = read('.github/dependabot.yml');
+
+describe('CI gate (batch 2 T1)', () => {
+  it('runs verify + budget on push to main and on pull requests, read-only', () => {
+    expect(ci).toMatch(/push:\s*\n\s*branches:\s*\n\s*- main/);
+    expect(ci).toContain('pull_request:');
+    expect(ci).toMatch(/permissions:\s*\n\s*contents: read/);
+    expect(ci).not.toContain('contents: write');
+    expect(ci).toContain('pnpm install --frozen-lockfile');
+    expect(ci).toMatch(/run: pnpm verify[\s\S]+run: pnpm check:budget/);
+  });
+
+  it('pins Node 24 and the exact pnpm from packageManager in both workflows', () => {
+    expect(pkg.packageManager).toBe('pnpm@10.34.10');
+    expect(pkg.engines.node).toContain('24');
+    for (const workflow of [ci, release]) {
+      expect(workflow).toContain('node-version: 24');
+      expect(workflow).toContain('version: 10.34.10');
+      expect(workflow).toContain('pnpm install --frozen-lockfile');
+    }
+  });
+
+  it('pins every action to a full commit SHA with a version comment, never a floating tag', () => {
+    for (const workflow of [ci, release]) {
+      const uses = [...workflow.matchAll(/uses:\s*(\S+)(?:\s*#\s*(\S+))?/g)];
+      expect(uses.length).toBeGreaterThanOrEqual(3);
+      for (const [, ref, comment] of uses) {
+        expect(ref).toMatch(/^[\w-]+\/[\w-]+@[0-9a-f]{40}$/);
+        expect(comment).toMatch(/^v\d+\.\d+\.\d+$/);
+      }
+    }
+  });
+});
+
+describe('release gate (batch 2 T1 / supply chain)', () => {
+  it('checks out the requested tag and asserts it equals v + package.json version at HEAD', () => {
+    expect(release).toContain('ref: ${{ inputs.tag || github.ref }}');
+    expect(release).toContain('fetch-depth: 0');
+    expect(release).toContain('require(\'./package.json\').version');
+    expect(release).toContain('if [ "$TAG_NAME" != "v$version" ]');
+    expect(release).toContain('git rev-list -n 1 "$TAG_NAME"');
+    expect(release).toContain('git rev-parse HEAD');
+  });
+
+  it('requires explicit confirmation before overwriting an existing release', () => {
+    expect(release).toMatch(/overwrite_existing:[\s\S]*?type: boolean[\s\S]*?default: false/);
+    expect(release).toContain('if [ "$OVERWRITE_EXISTING" != "true" ]');
+    // --clobber 只出现在确认守卫之后。
+    expect(release.indexOf('OVERWRITE_EXISTING')).toBeLessThan(release.indexOf('--clobber'));
+  });
+
+  it('creates releases with --verify-tag and uploads a sha256 checksum asset', () => {
+    expect(release).toContain('gh release create');
+    expect(release).toContain('--verify-tag');
+    expect(release).toContain('sha256sum muse-enhance.user.js > muse-enhance.user.js.sha256');
+    expect(release.match(/muse-enhance\.user\.js\.sha256/g)!.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('scopes write permission to the release job only', () => {
+    expect(release).toMatch(/^permissions: \{\}$/m);
+    expect(release).toMatch(/jobs:\s*\n\s*release:[\s\S]*?permissions:\s*\n\s*contents: write/);
+  });
+});
+
+describe('verify chain and dependabot (batch 2 T2 / L)', () => {
+  it('verify covers typecheck, tests, both builds, exact meta and the web smoke in order', () => {
+    expect(pkg.scripts.verify).toBe(
+      'pnpm typecheck && pnpm test && pnpm build && pnpm check:meta && pnpm build:web && pnpm check:web',
+    );
+    // check:meta 走仓库自有脚本，不再硬依赖 vendored skill 内部路径；skill 原文件保留。
+    expect(pkg.scripts['check:meta']).toBe('node scripts/check.mjs dist/muse-enhance.user.js');
+    expect(existsSync('scripts/check.mjs')).toBe(true);
+    expect(existsSync('.agents/skills/scriptcat-userscript/scripts/check.mjs')).toBe(true);
+    const checkWeb = read('scripts/check-web.mjs');
+    expect(checkWeb).toContain("querySelectorAll('[data-v2-tab]').length, 6");
+    expect(checkWeb).toContain('process.exit(0)');
+    expect(checkWeb).toContain('process.exit(1)');
+  });
+
+  it('dependabot watches npm and GitHub Actions monthly, grouped', () => {
+    expect(dependabot).toContain('package-ecosystem: npm');
+    expect(dependabot).toContain('package-ecosystem: github-actions');
+    expect(dependabot.match(/interval: monthly/g)).toHaveLength(2);
+    expect(dependabot).toContain('groups:');
+  });
+});

@@ -7,28 +7,60 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v0.14.0)'
+        description: 'Release tag (e.g. v0.20.0)'
         required: true
+        type: string
+      overwrite_existing:
+        description: 'Overwrite assets of an existing release for this tag'
+        required: false
+        type: boolean
+        default: false
 
-permissions:
-  contents: write
+# 写权限只下放到发布 job，工作流顶层不授予任何权限。
+permissions: {}
 
 jobs:
   release:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      TAG_NAME: ${{ inputs.tag || github.ref_name }}
+      OVERWRITE_EXISTING: ${{ inputs.overwrite_existing }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - name: Checkout repository at release tag
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # 手动触发必须构建指定 tag 本身，而不是触发 workflow 的分支。
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - name: Assert tag matches package version and points at HEAD
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          if [ "$TAG_NAME" != "v$version" ]; then
+            echo "::error::tag $TAG_NAME does not match package.json version v$version"
+            exit 1
+          fi
+          tag_commit="$(git rev-list -n 1 "$TAG_NAME")"
+          head_commit="$(git rev-parse HEAD)"
+          if [ "$tag_commit" != "$head_commit" ]; then
+            echo "::error::tag $TAG_NAME points at $tag_commit, not the checked-out HEAD $head_commit"
+            exit 1
+          fi
+          echo "tag $TAG_NAME == v$version at $head_commit"
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
-          version: 10
+          version: 10.34.10
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
 
       - name: Install dependencies
@@ -40,15 +72,27 @@ jobs:
       - name: Enforce userscript and source budgets before upload
         run: pnpm check:budget
 
+      - name: Generate sha256 checksum
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum muse-enhance.user.js > muse-enhance.user.js.sha256
+          cat muse-enhance.user.js.sha256
+
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG_NAME: ${{ inputs.tag || github.ref_name }}
         run: |
+          set -euo pipefail
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
-            gh release upload "$TAG_NAME" dist/muse-enhance.user.js --clobber
+            if [ "$OVERWRITE_EXISTING" != "true" ]; then
+              echo "::error::release $TAG_NAME already exists; re-run manually with overwrite_existing=true to replace its assets"
+              exit 1
+            fi
+            gh release upload "$TAG_NAME" dist/muse-enhance.user.js dist/muse-enhance.user.js.sha256 --clobber
           else
-            gh release create "$TAG_NAME" dist/muse-enhance.user.js \
+            gh release create "$TAG_NAME" dist/muse-enhance.user.js dist/muse-enhance.user.js.sha256 \
+              --verify-tag \
               --title "Muse Enhance $TAG_NAME" \
               --generate-notes
           fi

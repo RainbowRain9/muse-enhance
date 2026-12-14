@@ -104,7 +104,7 @@ await check('设置入口可打开 / 关闭，快捷键可再次呼出', async (
   entry.focus(); entry.click();
   assert.equal(settings().hidden, false, '点击入口后设置面板仍隐藏');
   assert.ok(win.document.getElementById('mcb-root').classList.contains('mcb-v2'));
-  assert.ok(settings().querySelectorAll('[data-v2-tab]').length >= 5, '设置分栏未渲染');
+  assert.equal(settings().querySelectorAll('[data-v2-tab]').length, 6, '设置分栏应恰为 6 栏');
   win.document.getElementById('mcb-v2-close').click();
   assert.equal(settings().hidden, true, '关闭按钮未隐藏设置面板');
   win.document.dispatchEvent(new win.KeyboardEvent('keydown', {
@@ -244,11 +244,14 @@ await check('分享码导出 / 导入可往返恢复配置', async () => {
   assert.equal(importText().value.trim(), shareCode, '导入后不应改写原始分享码');
 });
 
-win.close();
+// happy-dom 窗口内运行时注册的 observer / 定时器会让 Node 事件循环常驻：
+// 先关窗口清理，再显式退出，避免全过打印后进程不退出持续吃 CPU（2026-12-15 实测）。
+try { win.close(); } catch { /* 清理失败不掩盖检查结果，下方显式退出兜底 */ }
 
 if (failures.length) {
   console.error(`\n[check-web] ${failures.length} 项失败，${passed} 项通过`);
-  process.exitCode = 1;
+  process.exit(1);
 } else {
   console.log(`\n[check-web] 全部 ${passed} 项通过`);
+  process.exit(0);
 }
