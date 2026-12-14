@@ -99,7 +99,7 @@ html.mcb-sheet-lock, html.mcb-sheet-lock body { overflow: hidden !important; ove
 #mcb-settings .mcb-row:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 #mcb-settings .mcb-col:not([hidden]) { display: flex; flex-direction: column; gap: 6px; }
 #mcb-settings .mcb-col-head { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; }
-:is(.mcb-v2-card,.mcb-code-settings,.mcb-timeline-options,.mcb-msg-sec,#mcb-bg-controls,#mcb-phy-controls) > :is(.mcb-row,.mcb-col) { padding: 9px 0; border-bottom: 1px solid var(--v2-divider); }
+:is(.mcb-v2-card,.mcb-code-settings,.mcb-md-preview-settings,#mcb-md-preview-options,.mcb-timeline-options,.mcb-msg-sec,#mcb-bg-controls,#mcb-phy-controls) > :is(.mcb-row,.mcb-col) { padding: 9px 0; border-bottom: 1px solid var(--v2-divider); }
 #mcb-settings :is(.mcb-row,.mcb-col):last-child { border-bottom: 0; }
 #mcb-settings label { cursor: pointer; font-size: 12.5px; }
 #mcb-settings .mcb-badge { color: var(--mcb-accent); font: 650 12px/1.2 inherit; font-variant-numeric: tabular-nums; background: color-mix(in srgb, var(--mcb-accent) 12%, #0000); padding: 2px 8px; border-radius: 999px; }

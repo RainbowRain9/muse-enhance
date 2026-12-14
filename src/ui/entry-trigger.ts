@@ -1,4 +1,4 @@
-import { bounds, EDITOR, setVars } from '../core/dom';
+import { bounds, EDITOR, OWN, setVars } from '../core/dom';
 import { NARROW_MAX_WIDTH } from '../config/defaults';
 import { isBlockingOverlayOpen, isElementOccluded } from '../core/overlay';
 import { isVisible } from '../runtime/dom-engine';
@@ -9,7 +9,7 @@ type Box = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>;
 interface AnchorScan { anchor?: DOMRect; element?: HTMLElement; peers: Box[] }
 interface TriggerPlace { right: number; top: number; height: number }
 const CALL_RE = /通话|电话|语音|视频|call|voice|audio|video|meeting|phone/i;
-const EXCLUDED = '#mcb-root,#mcb-native-embed,[role="dialog"],[aria-modal="true"],dialog,[role="menu"],[role="listbox"],[role="tooltip"],[data-radix-popper-content-wrapper],[role="log"],[data-message-item],[data-mcb-gen]';
+const EXCLUDED = `${OWN},[role="dialog"],[aria-modal="true"],dialog,[role="menu"],[role="listbox"],[role="tooltip"],[data-radix-popper-content-wrapper],[role="log"],[data-message-item],[data-mcb-gen]`;
 export const INPUTS = `${EDITOR},input[type="search"],input[type="text"],input:not([type])`;
 const EDGE = 10, ICON_SIZE = 32;
 

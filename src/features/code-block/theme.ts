@@ -11,27 +11,26 @@ export interface CodePalette {
 export interface CodeTheme { id: Exclude<CodeThemeId, 'auto'>; label: string; dark: boolean; palette: CodePalette }
 export interface CodeThemeState { id: CodeThemeId; light: CodePalette; dark: CodePalette }
 export type CodeThemeConfig = { codeTheme?: CodeThemeId } & Partial<Pick<MuseConfig, 'phycatTheme' | 'msgAiColor' | 'bgColor' | 'activeThemeId' | 'bgMode'>>;
-type PaletteValues = readonly [string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string];
-const PALETTE_KEYS = ['bg', 'head', 'edge', 'ink', 'muted', 'hover', 'active', 'success', 'error', 'kw', 'str', 'num', 'com', 'fn', 'type', 'var', 'const', 'op', 'punct'] as const;
-const p = (v: PaletteValues): CodePalette => {
-  const out = {} as Record<keyof CodePalette, string>;
+const PALETTE_KEYS = 'bg head edge ink muted hover active success error kw str num com fn type var const op punct'.split(' ') as (keyof CodePalette)[];
+const p = (raw: string): CodePalette => {
+  const v = raw.split(' '), out = {} as Record<keyof CodePalette, string>;
   for (let i = 0; i < PALETTE_KEYS.length; i++) out[PALETTE_KEYS[i]] = v[i];
   out.surface = out.bg;
   return out;
 };
-const t = (id: CodeTheme['id'], label: string, dark: boolean, v: PaletteValues): CodeTheme => ({ id, label, dark, palette: p(v) });
+const t = (id: CodeTheme['id'], label: string, dark: boolean, v: string): CodeTheme => ({ id, label, dark, palette: p(v) });
 export const CODE_THEMES: readonly CodeTheme[] = [
-  t('one-dark', 'One Dark', true, ['#282c34', '#21252b', '#3e4451', '#abb2bf', '#7f848e', 'rgba(255,255,255,.07)', '#61afef', '#98c379', '#e06c75', '#c678dd', '#98c379', '#d19a66', '#787f8c', '#61afef', '#e5c07b', '#e06c75', '#d19a66', '#56b6c2', '#abb2bf']),
-  t('tokyo-night', 'Tokyo Night', true, ['#1a1b26', '#16161e', '#292e42', '#a9b1d6', '#565f89', 'rgba(255,255,255,.06)', '#7aa2f7', '#9ece6a', '#f7768e', '#bb9af7', '#9ece6a', '#ff9e64', '#737ca4', '#7aa2f7', '#2ac3de', '#c0caf5', '#ff9e64', '#89ddff', '#a9b1d6']),
-  t('tokyo-night-day', 'Tokyo Night Day', false, ['#e1e2e7', '#d4d6e4', '#b8bccd', '#3760bf', '#848cb5', 'rgba(46,125,233,.1)', '#2e7de9', '#587539', '#f52a65', '#9854f1', '#587539', '#b15c00', '#697db9', '#2e7de9', '#007197', '#3760bf', '#b15c00', '#007197', '#6172b0']),
-  t('github-dark', 'GitHub Dark', true, ['#0d1117', '#161b22', '#30363d', '#c9d1d9', '#8b949e', 'rgba(110,118,129,.15)', '#58a6ff', '#3fb950', '#f85149', '#ff7b72', '#a5d6ff', '#79c0ff', '#8b949e', '#d2a8ff', '#ffa657', '#ffa657', '#79c0ff', '#ff7b72', '#c9d1d9']),
-  t('github-light', 'GitHub Light', false, ['#ffffff', '#f6f8fa', '#d0d7de', '#1f2328', '#656d76', 'rgba(208,215,222,.35)', '#0969da', '#1a7f37', '#cf222e', '#cf222e', '#0a3069', '#0550ae', '#6e7781', '#8250df', '#953800', '#953800', '#0550ae', '#cf222e', '#1f2328']),
-  t('catppuccin-mocha', 'Catppuccin Mocha', true, ['#1e1e2e', '#181825', '#313244', '#cdd6f4', '#6c7086', 'rgba(205,214,244,.08)', '#89b4fa', '#a6e3a1', '#f38ba8', '#cba6f7', '#a6e3a1', '#fab387', '#6c7086', '#89b4fa', '#f9e2af', '#f5e0dc', '#fab387', '#89dceb', '#bac2de']),
-  t('catppuccin-latte', 'Catppuccin Latte', false, ['#eff1f5', '#e6e9ef', '#ccd0da', '#4c4f69', '#8c8fa1', 'rgba(76,79,105,.08)', '#1e66f5', '#40a02b', '#d20f39', '#8839ef', '#448441', '#c05d2c', '#808497', '#1e66f5', '#ac7838', '#aa7573', '#c05d2c', '#1d87ba', '#5c5f77']),
-  t('nord', 'Nord', true, ['#2e3440', '#272c36', '#3b4252', '#d8dee9', '#7b88a1', 'rgba(216,222,233,.07)', '#88c0d0', '#a3be8c', '#bf616a', '#81a1c1', '#a3be8c', '#b48ead', '#8b95aa', '#88c0d0', '#8fbcbb', '#d8dee9', '#b48ead', '#81a1c1', '#eceff4']),
+  t('one-dark', 'One Dark', true, '#282c34 #21252b #3e4451 #abb2bf #7f848e rgba(255,255,255,.07) #61afef #98c379 #e06c75 #c678dd #98c379 #d19a66 #787f8c #61afef #e5c07b #e06c75 #d19a66 #56b6c2 #abb2bf'),
+  t('tokyo-night', 'Tokyo Night', true, '#1a1b26 #16161e #292e42 #a9b1d6 #565f89 rgba(255,255,255,.06) #7aa2f7 #9ece6a #f7768e #bb9af7 #9ece6a #ff9e64 #737ca4 #7aa2f7 #2ac3de #c0caf5 #ff9e64 #89ddff #a9b1d6'),
+  t('tokyo-night-day', 'Tokyo Night Day', false, '#e1e2e7 #d4d6e4 #b8bccd #3760bf #848cb5 rgba(46,125,233,.1) #2e7de9 #587539 #f52a65 #9854f1 #587539 #b15c00 #697db9 #2e7de9 #007197 #3760bf #b15c00 #007197 #6172b0'),
+  t('github-dark', 'GitHub Dark', true, '#0d1117 #161b22 #30363d #c9d1d9 #8b949e rgba(110,118,129,.15) #58a6ff #3fb950 #f85149 #ff7b72 #a5d6ff #79c0ff #8b949e #d2a8ff #ffa657 #ffa657 #79c0ff #ff7b72 #c9d1d9'),
+  t('github-light', 'GitHub Light', false, '#ffffff #f6f8fa #d0d7de #1f2328 #656d76 rgba(208,215,222,.35) #0969da #1a7f37 #cf222e #cf222e #0a3069 #0550ae #6e7781 #8250df #953800 #953800 #0550ae #cf222e #1f2328'),
+  t('catppuccin-mocha', 'Catppuccin Mocha', true, '#1e1e2e #181825 #313244 #cdd6f4 #6c7086 rgba(205,214,244,.08) #89b4fa #a6e3a1 #f38ba8 #cba6f7 #a6e3a1 #fab387 #6c7086 #89b4fa #f9e2af #f5e0dc #fab387 #89dceb #bac2de'),
+  t('catppuccin-latte', 'Catppuccin Latte', false, '#eff1f5 #e6e9ef #ccd0da #4c4f69 #8c8fa1 rgba(76,79,105,.08) #1e66f5 #40a02b #d20f39 #8839ef #448441 #c05d2c #808497 #1e66f5 #ac7838 #aa7573 #c05d2c #1d87ba #5c5f77'),
+  t('nord', 'Nord', true, '#2e3440 #272c36 #3b4252 #d8dee9 #7b88a1 rgba(216,222,233,.07) #88c0d0 #a3be8c #bf616a #81a1c1 #a3be8c #b48ead #8b95aa #88c0d0 #8fbcbb #d8dee9 #b48ead #81a1c1 #eceff4'),
 ];
-const NEUTRAL_LIGHT = p(['#f8f9fb', '#f1f3f6', 'rgba(15,23,42,.12)', '#475569', '#64748b', 'rgba(15,23,42,.075)', '#1d4ed8', '#047857', '#b91c1c', '#cf222e', '#0a3069', '#0550ae', '#6e7781', '#8250df', '#953800', '#953800', '#0550ae', '#cf222e', '#1f2328']);
-const NEUTRAL_DARK = p(['#1a1d24', '#252933', 'rgba(255,255,255,.13)', '#c0c8d4', '#8b95a7', 'rgba(255,255,255,.09)', '#93c5fd', '#6ee7b7', '#fca5a5', '#c678dd', '#98c379', '#d19a66', '#7f848e', '#61afef', '#e5c07b', '#e06c75', '#d19a66', '#56b6c2', '#abb2bf']);
+const NEUTRAL_LIGHT: CodePalette = { ...CODE_THEMES[4].palette, bg: '#f8f9fb', surface: '#f8f9fb', head: '#f1f3f6', edge: 'rgba(15,23,42,.12)', ink: '#475569', muted: '#64748b', hover: 'rgba(15,23,42,.075)', active: '#1d4ed8', success: '#047857', error: '#b91c1c' };
+const NEUTRAL_DARK: CodePalette = { ...CODE_THEMES[0].palette, bg: '#1a1d24', surface: '#1a1d24', head: '#252933', edge: 'rgba(255,255,255,.13)', ink: '#c0c8d4', muted: '#8b95a7', hover: 'rgba(255,255,255,.09)', active: '#93c5fd', success: '#6ee7b7', error: '#fca5a5', com: '#7f848e' };
 const toHex = (rgb: RgbTuple): string => `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
 /** 正文色必须对实际生成的背景达到 WCAG AA 4.5:1；按背景亮度选择黑/白方向，保留主题色相。 */
 function contrastHex(color: RgbTuple, bg: RgbTuple, target: RgbTuple, ratio: number, steps: number) {

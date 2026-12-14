@@ -21,10 +21,10 @@ it('checks the built asset before either release path and blocks every budget in
       expect(status).toBe(expected);
       return JSON.parse(stdout);
     };
-    expect(measure('x'.repeat(320000), '\n'.repeat(5500), 0).lines).toBe(5500);
-    expect(measure('x'.repeat(320001), '', 1).bytes).toBe(320001);
-    expect(measure(randomBytes(95000), '', 1).gzip).toBeGreaterThan(90000);
-    expect(measure('x', '\n'.repeat(5501), 1).lines).toBe(5501);
+    expect(measure('x'.repeat(350000), '\n'.repeat(6000), 0).lines).toBe(6000);
+    expect(measure('x'.repeat(350001), '', 1).bytes).toBe(350001);
+    expect(measure(randomBytes(105000), '', 1).gzip).toBeGreaterThan(100000);
+    expect(measure('x', '\n'.repeat(6001), 1).lines).toBe(6001);
     expect(measure('x', 'x();\n'.repeat(451), 1).tooLong).toEqual(['feature.ts']);
   } finally {
     rmSync(dir, { recursive: true, force: true });

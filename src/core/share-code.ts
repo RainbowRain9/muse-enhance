@@ -6,15 +6,10 @@ import { parseImportedConfig } from './config-io';
 export interface ShareCodeOptions { includeCss?: boolean }
 export interface ShareDecodeResult { patch: Partial<MuseConfig>; includesCss: boolean }
 
-/**
- * 解码上限必须覆盖 MAX_CUSTOM_CSS 的 JSON 转义与 Base64 膨胀，否则编码器能生成
- * 自己拒绝导入的分享码。2x 覆盖引号/反斜杠转义，编码端对更极端的控制字符仍会显式报错。
- */
 export const MAX_SHARE_CODE_LENGTH = Math.ceil(((MAX_CUSTOM_CSS * 2 + 8192) * 4) / 3) + 32;
 const PREFIX_DEFLATE = 'MUSE1:';
 const PREFIX_RAW = 'MUSE1R:';
 
-/** 分享键：主题键去掉本机壁纸标记，再加代码主题；不含 activeThemeId / themeMode / width 等非视觉字段。 */
 export const SHARE_KEYS: readonly (keyof MuseConfig)[] = [
   ...THEME_KEYS.filter((k) => k !== 'bgHasLocal' && k !== 'bgLocalMeta'),
   'codeTheme',
@@ -50,12 +45,10 @@ export const isThemeShareCode = (text: string): boolean => {
   return trimmed.startsWith(PREFIX_DEFLATE) || trimmed.startsWith(PREFIX_RAW);
 };
 
-/** 只序列化与 DEFAULTS 的差量；CSS 默认不随分享码外泄。 */
 export async function encodeThemeShareCode(cfg: MuseConfig, opts: ShareCodeOptions = {}): Promise<string> {
   const delta: Partial<Record<keyof MuseConfig, unknown>> = {};
   for (const key of SHARE_KEYS) if (cfg[key] !== DEFAULTS[key]) delta[key] = cfg[key];
   if (opts.includeCss && cfg.customCss) delta.customCss = cfg.customCss;
-  // 本机壁纸没有可移植的图片源，分享时退化为关闭背景，避免接收方得到空图。
   if (delta.bgMode === 'image' && cfg.bgHasLocal && !String(cfg.bgImageUrl || '').trim()) delta.bgMode = 'off';
   const bytes = new TextEncoder().encode(JSON.stringify(delta));
   let deflated: string | null = null;

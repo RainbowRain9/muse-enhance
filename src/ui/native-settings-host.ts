@@ -1,4 +1,4 @@
-import { bounds } from '../core/dom';
+import { bounds, OWN } from '../core/dom';
 import { icon as svgIcon } from '../core/icons';
 import { NARROW_MAX_WIDTH } from '../config/defaults';
 
@@ -16,7 +16,7 @@ const SETTINGS_TITLE_RE = /^(?:设置|设定|settings|preferences|偏好设置)$
 const NAV_ITEM = 'button,[role="tab"],[role="menuitem"],[role="button"],a';
 const TITLE_SELECTOR = 'h1,h2,h3,h4,[role="heading"],[aria-label="设置"],[aria-label="Settings"]';
 const DIALOG = '[role="dialog"],[aria-modal="true"],dialog[open]';
-const EXCL = '#mcb-root,#mcb-native-embed,[data-mcb-gen],[role="log"],[data-message-item]';
+const EXCL = `${OWN},[data-mcb-gen],[role="log"],[data-message-item]`;
 
 const cleanLabel = (el: Element) => el.textContent?.replace(/\s+/g, ' ').trim() || el.getAttribute('aria-label')?.trim() || '';
 const navItems = (root: HTMLElement): HTMLElement[] =>

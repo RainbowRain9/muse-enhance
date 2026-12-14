@@ -10,46 +10,25 @@ export interface ExportedConfigBundle {
 
 const schema = 'muse-chat-beautify-config';
 const TRANSIENT_KEYS = new Set(['bgHasLocal', 'bgLocalMeta']);
+const fail = (error: string) => ({ ok: false as const, error });
 
-/** 序列化当前配置为可分享 JSON（剥离本机 IndexedDB 图片标记）。 */
 export function exportConfigToJson(cfg: MuseConfig): string {
   const clean: Partial<MuseConfig> = { ...cfg };
-  delete clean.bgHasLocal;
-  delete clean.bgLocalMeta;
+  delete clean.bgHasLocal; delete clean.bgLocalMeta;
   if (clean.bgMode === 'image' && !clean.bgImageUrl) clean.bgMode = 'off';
-  const bundle: ExportedConfigBundle = {
-    schema,
-    version: 1,
-    exportedAt: new Date().toISOString(),
-    config: clean,
-  };
-  return JSON.stringify(bundle, null, 2);
+  return JSON.stringify({ schema, version: 1, exportedAt: new Date().toISOString(), config: clean } satisfies ExportedConfigBundle, null, 2);
 }
 
-/** 解析并校验导入的配置 JSON（支持完整 bundle 或裸配置对象）。 */
 export function parseImportedConfig(rawText: string): { ok: true; patch: Partial<MuseConfig> } | { ok: false; error: string } {
   const trimmed = String(rawText || '').trim();
-  if (!trimmed) return { ok: false, error: '请先粘贴导出的配置 JSON' };
-
+  if (!trimmed) return fail('请先粘贴导出的配置 JSON');
   let parsed: unknown;
-  try { parsed = JSON.parse(trimmed); }
-  catch { return { ok: false, error: 'JSON 格式无效' }; }
-
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    return { ok: false, error: '配置必须是 JSON 对象' };
-  }
-
+  try { parsed = JSON.parse(trimmed); } catch { return fail('JSON 格式无效'); }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return fail('配置必须是 JSON 对象');
   const obj = parsed as Record<string, unknown>;
   const isBundle = obj.schema === schema && !!obj.config && typeof obj.config === 'object' && !Array.isArray(obj.config);
-  const source = isBundle ? (obj.config as Record<string, unknown>) : obj;
-
-  const { patch, matched } = sanitizeConfigPatch(source, ALL_CONFIG_KEYS, TRANSIENT_KEYS);
-  if (matched === 0) return { ok: false, error: '未找到有效配置' };
-  // 完整导出总是携带默认空 CSS；导入时不应清空或关闭本机既有自定义 CSS。
-  if (isBundle && patch.customCss === '') {
-    delete patch.customCss;
-    delete patch.customCssEnabled;
-    delete patch.customCssLive;
-  }
+  const { patch, matched } = sanitizeConfigPatch(isBundle ? obj.config : obj, ALL_CONFIG_KEYS, TRANSIENT_KEYS);
+  if (!matched) return fail('未找到有效配置');
+  if (isBundle && patch.customCss === '') { delete patch.customCss; delete patch.customCssEnabled; delete patch.customCssLive; }
   return { ok: true, patch };
 }

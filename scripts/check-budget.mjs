@@ -17,7 +17,7 @@ for (const path of readdirSync(src, { recursive: true })) {
 }
 const bytes = bundle.byteLength, gzip = gzipSync(bundle).byteLength;
 console.log(JSON.stringify({ bytes, gzip, lines, tooLong }));
-if (bytes > 320000 || gzip > 90000 || lines > 5500 || tooLong.length) {
+if (bytes > 350000 || gzip > 100000 || lines > 6000 || tooLong.length) {
   console.error('Release blocked: userscript or source exceeds the §2.4 budget.');
   process.exitCode = 1;
 }

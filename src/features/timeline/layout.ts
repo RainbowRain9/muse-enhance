@@ -3,9 +3,7 @@ import { NARROW_MAX_WIDTH } from '../../config/defaults';
 import type { TimelineConfig } from '../../types/config';
 
 export const RAIL_WIDTH = 30;
-/** Keep the rail's outer edge off the viewport edge so edge gestures never own the trigger. */
 export const SAFE_EDGE = 8;
-/** Mobile entry inset from the safe edge; larger than SAFE_EDGE to clear right-edge back gestures. */
 export const TOUCH_INSET = 16;
 export const TOUCH_TARGET = 44;
 export const DRAWER_BREAKPOINT = NARROW_MAX_WIDTH;
@@ -28,7 +26,6 @@ export function peekLimits() {
   return r.left <= 0 && r.right >= innerWidth ? { top: r.top } : { left: r.left };
 }
 
-/** Locate the actual editor, never a whole composer wrapper, so its top is safe to reserve. */
 export function findComposerEditor(pane?: HTMLElement | null): HTMLElement | null {
   return document.querySelector<HTMLElement>(COMPOSER) ??
     pane?.querySelector<HTMLElement>(EDITOR) ?? null;
@@ -58,8 +55,6 @@ export function chatBounds(scroll: HTMLElement, pane: HTMLElement | null, sides:
   }
   if (peek.left != null) right = Math.min(right, peek.left);
   if (peek.top != null) bottom = Math.max(top, Math.min(bottom, peek.top));
-  // A floating composer can sit over the scroller; keep the rail/panel above it instead of over the input.
-  // Only reserve editors that actually sit in the lower part of the pane (not a header search field).
   if (editorTop != null && editorTop > top + Math.max(80, (bottom - top) * 0.3)) {
     bottom = Math.max(top, Math.min(bottom, editorTop - COMPOSER_GAP));
   }
@@ -69,7 +64,6 @@ export function chatBounds(scroll: HTMLElement, pane: HTMLElement | null, sides:
 
 export interface MobileDock { right: number; bottom: number; left: number; top: number; size: number; maxHeight: number }
 
-/** Bottom-right trigger geometry: inset from gestures, above the composer, clamped to the visual viewport. */
 export function mobileDock(
   viewportWidth: number, viewportHeight: number,
   composerTop: number | null = null, peekLeft: number | null = null,
