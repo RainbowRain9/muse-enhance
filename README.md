@@ -1,90 +1,185 @@
 # Muse Enhance
 
-Muse Chat（`muse.ai` / `museai.com`）对话美化与效率增强油猴脚本（兼容 Tampermonkey / ScriptCat / Violentmonkey）。
+给 Muse Chat（muse.ai）换皮肤、调排版的油猴脚本。装上以后，对话页面可以换成 Claude、Gemini、ChatGPT 那样的界面，AI 回复里的 Markdown 更好读，电脑和手机都能用。
 
-- **一键安装（最新 Release）**：[muse-enhance.user.js](https://github.com/RainbowRain9/muse-enhance/releases/latest/download/muse-enhance.user.js)
-- **全部版本发布页**：[GitHub Releases](https://github.com/RainbowRain9/muse-enhance/releases)
-- **更新日志**：[CHANGELOG.md](./CHANGELOG.md)
-- **本地从源码构建**：`pnpm install && pnpm build`（产物输出至 `dist/muse-enhance.user.js`）
-- **发布前检查**：`pnpm verify && pnpm check:budget`；后一步检查实际油猴产物的字节数、gzip 大小和源码行数，超限会阻止发布。
-- **纯 Web 调试构建**：`pnpm build:web && pnpm check:web`（输出 `dist/muse-enhance.web.js`，不覆盖油猴产物）
-- **开源协议**：[MIT License](./LICENSE)
+<!-- 待补截图：docs/assets/readme/hero.png，放首屏：桌面端浅色主视觉，最好浅色、深色各一张并排
+![浅色与深色主题下的 Muse 对话页](docs/assets/readme/hero.png)
+-->
 
-## 功能特性（v0.17.0）
+- **安装**：[点这里装最新版](https://github.com/RainbowRain9/muse-enhance/releases/latest/download/muse-enhance.user.js)，需要浏览器里已有 Tampermonkey、ScriptCat 或 Violentmonkey
+- **上手**：[使用教程](./docs/USER_GUIDE.md)
+- **更新**：[更新日志](./CHANGELOG.md) · [全部版本](https://github.com/RainbowRain9/muse-enhance/releases)
 
-- **手机与触屏入口**：窄屏下快捷入口自动收成 32×32 图标，优先贴在顶部通话/图标按钮旁，空位不足时移到右上安全悬浮；默认「仅原生设置」也能直接点开，不必先改配置。单栏/全屏原生设置会出现唯一「美化设置」项，点击直接打开独立抽屉。
-- **手机设置抽屉**：独立设置窗在 ≤640px 变为全宽底部抽屉，Live Peek 为半屏，5 个分栏可横滑；触屏设置按钮最小高度为 36px，滑块手柄为 22px，文本输入框和下拉框使用 16px 字号以减少 iOS 聚焦缩放。触屏毛玻璃与滚动帧率以真机为准，不承诺固定帧率。
+脚本在页面开始加载时就把样式铺好，打开页面或切换对话都不会先闪一下原版界面。
 
-- **原生设置无缝融合 + 顶部 5 栏分组卡片面板（`Alt+,`）**：
-  - **默认不遮挡主界面**：打开 Muse 自带设置，在「法律信息」下方、「退出」上方选择 **「美化设置」**。点击任意原生分栏即可切回。需要额外入口时，在「通用与数据」中选择右上胶囊或左下悬浮。
-  - **顶部 5 大实装分栏**：右侧面板顶部清晰划分 **外观主题 / 气泡材质 / 排版阅读 / 布局导航 / 通用与数据**，搭配 Muse 同款圆角分组卡片与配置 **JSON 导出/导入备份**。
-  - **贴边实时预览（Live Peek）**：点击「贴边预览」关闭原生弹窗，将当前分栏移到右侧抽屉，边看聊天画布边调参数。未打开原生设置时，`Alt+,` 和油猴菜单可直接呼出独立设置窗；在「通用与数据」中可以改为默认贴边打开。
-- **双模自适应主题预设包（v0.14.0）**：在「外观主题 → 主题预设包」一键切换背景、气泡、Phycat 配色、字体与阅读参数。
-  - **全套浅/深双模 + 自动跟随系统/站点明暗**：支持「跟随系统 / 始终浅色 / 始终深色」三态切换，白天/夜晚自动无缝热切每套主题的浅色与深色版本；预览卡片实时联动当前极性。
-  - **主流 AI 界面 1:1 风格还原（全局同步侧栏与主画布）**：内置 **Claude**（日间奶油暖纸 `#FAF9F5` / 夜间暖深炭 `#262624` + 陶土橙 + 无框思源宋体）、**Gemini**（日间柔白 `#FAF9F9` / 夜间深炭 `#131314` + 大圆角胶囊 + Google 蓝）、**Codex / ChatGPT**（日间纯白 `#FFFFFF` / 夜间中性炭灰 `#212121` + 单色墨灰）。
-  - 同时内置 **原版增强 / 极光液态玻璃 / 书卷暖纸 / Catppuccin（Latte / Mocha）/ Tokyo Night（Day / Night）/ 森语极简**，共 **9 套双模主题**。
-  - 支持把当前搭配保存为 **自定义主题**（仅存本机），切换前自动备份最近 5 次外观，可一键 **恢复切换前外观**。主题只联动外观字段，不改动聊天列宽与 Timeline 布局。
-- **正交气泡质感与双通道定制（`Alt+M`）**：
-  - **4 种正交气泡质感（保留当前主题配色）**：无框排版、温润实卡、冰透磨砂、液态晶透。在「气泡材质」页切换质感只调透明度、模糊度、描边与阴影，**不会冲掉当前所选主题的配色**，且切明暗后仍自动保留质感偏好；顶部提示条支持一键「还原主题默认质感」。
-  - **AI 回复框 & 我的提问气泡双通道独立定制**：支持随背景/随主题、纯色、双色渐变、无框/原生，以及独立不透明度滑块与快捷色板；自动识别内嵌气泡，杜绝双层套盒。
-  - **毛玻璃材质与联动**：自定义模糊度（0–32px）、透色饱和度（100–200%）、圆角、无/细边/高光玻璃边框、悬浮阴影，支持底部输入框与顶栏一键同步毛玻璃；跨明暗文字对比度自动保护。
+## 它能帮你做什么
 
-- **代码块美化**：顶栏显示语言和行数，支持单块换行、折叠和复制完整源码。默认开启行号与三色圆点，超过 40 行自动收起。打开「美化设置 → 排版阅读 → 代码块」可调整阈值（0–200 行，0 表示只手动折叠）、设置默认换行，或关闭增强以恢复原样。
-- **Phycat Markdown 风格渲染（`Alt+P`）**：参考 `obsidian-theme-phycat` / `typora-theme-phycat`
-  - **Callout 提示框解析**：自动渲染 `> [!note|tip|warning|important|caution|danger|bug|success|question|abstract|example|quote|info|todo|failure]`（支持别名及 `+/-` 折叠、点击收起/展开与角落水印）。
-  - **加粗与高亮**：主题强调色加粗（悬停发光下划线）、自动解析 `==高亮文本==` / `**==加粗高亮==**` / `==**高亮加粗**==` 为 Phycat 荧光笔渐层涂抹效果（自动跳过代码与数学公式）、波浪下划线斜体。
-  - **完整排版与 8 套配色**：薄荷青（默认）、樱花粉、晴空蓝、森语绿、紫梅韵、暖橘秋、陶土橙（Claude 专属）、极简墨灰（Codex / ChatGPT 专属）；含胶囊 H2、渐变 H1 下划线、菱形分割线、主题色表格与普通引用卡片。
-- **自定义背景（`Alt+B`）**：8 款精选渐变预设、纯色取色器、网络图片 URL 与本地上传（IndexedDB 缓存）、聊天区/全局作用域、阅读遮罩、高斯模糊与毛玻璃卡片保护。
-- **自定义字体（`Alt+F`）**：正文与代码双通道预设、本机自定义字体名、可选在线 WebFont、字号/行高/字间距调节与实时预览。
-- **宽屏与 Timeline（`Alt+W` / `Alt+T`）**：提问目录贴在聊天区内侧，跟随会话栏和 Agent 面板收放，不再固定在浏览器边缘。至少两条提问时出现，窄屏下收成目录按钮。
-  - 在「美化设置 → 布局导航 → Timeline 提问目录」中选择左侧或右侧、悬停或点击展开、单行紧凑显示，调整边距（4–32 px）与目录宽度（260–420 px）。
-  - 点击刻度或标题跳转；可固定目录、回到顶部或直达底部。搜索仅匹配当前已加载的提问，不保存搜索词。`↑` / `↓` 选取结果，`Enter` 跳转，`Esc` 清空搜索或关闭目录。
+### 一键换主题
 
-## 纯 Web 分发（可选）
+内置 9 套主题，每套都带浅色和深色两个版本，系统或 Muse 切换明暗时自动跟着换。
 
-适合把同一套美化逻辑直接注入 Muse 页面、做本地调试或由页面自行加载，不经过油猴扩展：
+| 主题 | 样子 |
+| --- | --- |
+| Claude | 奶油暖纸配陶土橙，无框宋体 |
+| Gemini | 柔白底色配大圆角胶囊气泡 |
+| Codex / ChatGPT | 黑白灰，等宽代码字体 |
+| 原版增强 | 沿用 Muse 原生的背景和字体，气泡随明暗切换 |
+| 极光液态玻璃 | 晨雾、星云渐变配玻璃气泡 |
+| 书卷暖纸 | 纸墨色配霞鹜文楷 |
+| Catppuccin | 浅色 Latte、深色 Mocha |
+| Tokyo Night | 灰蓝与蓝紫，适合代码和长文 |
+| 森语极简 | 青瓷与墨绿 |
+
+<!-- 待补截图：docs/assets/readme/theme-gallery-light.png 与 theme-gallery-dark.png，9 套主题各截一小块拼成九宫格，浅色、深色各一张
+![9 套主题的浅色版本](docs/assets/readme/theme-gallery-light.png)
+
+![同样 9 套主题的深色版本](docs/assets/readme/theme-gallery-dark.png)
+-->
+
+主题明暗可以设成「跟随系统」「始终浅色」或「始终深色」。自己调好的配色能存成自定义主题，浅色、深色各存一份。每次换主题前，脚本会自动备份最近 5 次外观，不满意就点「恢复上次外观」。
+
+### AI 回复更好读
+
+脚本用 Phycat 这套 Markdown 排版风格重画回复里的元素。一级标题带渐变下划线（可以改成居中），二级标题是胶囊或「双子塔」样式，三级到六级标题前面有等级圆点。
+
+加粗会换成主题强调色，斜体带波浪下划线。`==文字==` 变成荧光笔效果，`==🔴文字==` 这样的写法还有红、橙、黄、绿、蓝、紫六种彩色高亮。
+
+`> [!tip]`、`> [!warning]` 这类写法会变成带图标、能点击折叠的提示框，一共 15 种，右下角有淡水印。配色有 16 套，也能导入 Phycat 配色生成器导出的 JSON。
+
+<!-- 待补截图：docs/assets/readme/markdown.png，一段同时有提示框、标题、高亮和表格的回复
+![提示框的效果](docs/assets/readme/markdown.png)
+-->
+
+### 代码块像个编辑器
+
+顶栏显示语言和行数，带三色圆点、行号和一键复制。超过 40 行的代码默认折叠，阈值可以调到 0 到 200 行。高亮主题有 8 套（One Dark、Tokyo Night、GitHub、Catppuccin、Nord 的昼间和夜间版），也可以设成「自动」，跟着当前外观走。
+
+<!-- 待补截图：docs/assets/readme/code.png，带行号和顶栏的代码块，深色主题更上镜
+![深色主题下的代码块](docs/assets/readme/code.png)
+-->
+
+### 气泡、背景、字体分开调
+
+- **气泡**：提问靠右、回复靠左的两栏布局，4 种质感（无框排版、温润实卡、冰透磨砂、液态晶透），换质感不会冲掉主题配色。提问气泡和 AI 回复框能分开设置成纯色、渐变、无框或原生，毛玻璃的模糊度、饱和度、圆角、边框、阴影都有滑块，还能一键同步到输入框和顶栏。
+- **背景**：8 款渐变、纯色取色器、网络图片或本地上传，可以只铺聊天区，也可以铺满整页。阅读遮罩、背景模糊和毛玻璃卡片各自有开关。
+- **字体**：霞鹜文楷、思源黑体、思源宋体、HarmonyOS Sans、MiSans、更纱黑体，代码字体有 JetBrains Mono、Fira Code、Maple Mono、Cascadia Code。这些都是在线字体，选中就加载，手机上同样生效；也可以填本机字体名。字号、行高、字间距可调。
+- **列宽**：聊天区宽度在 820 到 1680 像素之间可调，`Alt+W` 在几档常用宽度间循环。
+
+### 长对话配一份提问目录
+
+对话里有两条以上提问时，聊天区内侧会出现 Timeline 目录。点刻度或标题跳到对应提问，可以搜索、固定，也能一键回到顶部或底部。目录贴着聊天区，跟着侧栏和 Agent 面板一起伸缩。
+
+<!-- 待补截图：docs/assets/readme/timeline.png，展开的提问目录
+![Timeline 提问目录](docs/assets/readme/timeline.png)
+-->
+
+### 设置就在 Muse 自己的设置里
+
+打开 Muse 的设置，左栏会多出一项「美化设置」，默认不在主界面放任何悬浮按钮。面板分 6 栏：外观主题、气泡材质、字体排版、Markdown、布局导航、通用与数据。点「贴边预览」，面板会缩成右侧抽屉，边看聊天边调。
+
+<!-- 待补截图：docs/assets/readme/settings.png，外观主题栏
+![美化设置面板](docs/assets/readme/settings.png)
+-->
+
+## 电脑和手机都能用
+
+同一份脚本，同一套设置项，在电脑和手机上各有一套合适的摆法。
+
+| | 电脑网页端 | 手机端 |
+| --- | --- | --- |
+| 设置入口 | Muse 设置里的「美化设置」，或 `Alt+,` | 顶栏的圆形美化按钮，和「邀请」按钮并排放 |
+| 设置面板 | 居中窗口，或右侧贴边抽屉 | 从底部滑出的抽屉，分栏横向滑动 |
+| 提问目录 | 贴在聊天区内侧，悬停或点击展开 | 底部目录，屏幕侧边有一个能拖着走的抓手 |
+| 气泡操作栏 | 悬停时出现 | 常显，直接点得到 |
+| 字体 | 在线字体或本机字体 | 在线字体，不依赖手机装了什么字体 |
+
+手机上还做了这些处理：触屏按钮高度不小于 36 像素，滑块手柄 22 像素，输入框用 16 像素字号，避免 iPhone 聚焦时放大页面；弹出软键盘时面板跟着上移；宽表格和长公式可以横向滑动；面板和目录的进出场动效跟随系统的「减少动态效果」设置。
+
+<!-- 待补截图：docs/assets/readme/mobile.png，手机端浅色、深色各一张并排
+![手机端浅色与深色](docs/assets/readme/mobile.png)
+-->
+
+## 安装
+
+1. 在浏览器里装好 Tampermonkey、ScriptCat 或 Violentmonkey 中的一个。
+2. 点上面的安装链接，脚本管理器会弹出安装页，点「安装」。
+3. 打开 [muse.ai](https://muse.ai)，刷新页面。
+
+Chrome 138 及以上还要多做一步：右键 Tampermonkey 图标 →「管理扩展」→ 打开「允许用户脚本」。旧版 Chrome 和 Edge 没有这个开关时，改在扩展管理页打开「开发者模式」。Firefox 不受影响。
+
+手机上需要先有一个能装油猴脚本的浏览器，之后的步骤相同。
+
+脚本会通过管理器自动检查更新。想手动更新，重新点一次安装链接就行。
+
+## 快速上手
+
+1. 打开 Muse 的设置，点左栏的「美化设置」。也可以按 `Alt+,`，或者点浏览器工具栏里脚本管理器的菜单。
+2. 在「外观主题」里点一张主题卡片，右上角选「跟随系统」或固定浅色、深色。
+3. 点面板右上角的「贴边预览」，面板缩到右边，边看聊天边调。
+
+| 快捷键 | 作用 |
+| --- | --- |
+| `Alt` + `,` | 打开或关闭美化设置 |
+| `Alt` + `B` | 外观主题 |
+| `Alt` + `M` | 气泡材质 |
+| `Alt` + `F` | 字体排版 |
+| `Alt` + `P` | Markdown |
+| `Alt` + `W` | 切换聊天列宽 |
+| `Alt` + `T` | 开关提问目录 |
+
+更多的分步操作见[使用教程](./docs/USER_GUIDE.md)。
+
+## 常见问题
+
+**装好了，页面没变化？**
+先确认脚本管理器里脚本处于启用状态，再刷新 muse.ai。Chrome 138 及以上检查「允许用户脚本」有没有打开（见上面「安装」）。还不行就打开「通用与数据 → 复制诊断信息」，贴到 Issue 里。
+
+**怎么临时关掉自己写的 CSS？**
+在网址后面加上 `?mcb-safe=1` 打开页面，自定义 CSS 和外链字体 CSS 会暂停生效，去掉后恢复。油猴菜单里也有「安全模式：紧急停用自定义 CSS」。
+
+**换了字体，页面没变？**
+在线字体要联网从 jsDelivr 加载，稍等几秒。不想联网就关掉「自动加载在线 WebFont」，只在本机已装的字体里选。
+
+**主题换乱了，想退回去？**
+「外观主题」里点「恢复上次外观」，能退回最近 5 次换主题前的样子。「通用与数据」里还有「全部恢复默认」。
+
+**手机上怎么打开设置？**
+点顶栏那个圆形的美化按钮。顶栏放不下时，它会沿着侧边下移。也可以从 Muse 自己的设置里点「美化设置」，手机上会从底部弹出抽屉。
+
+**我的设置会上传到哪里吗？**
+不会。所有设置只存在这台设备的浏览器里（localStorage 和 IndexedDB），包括自定义主题、壁纸和换主题前的备份。换设备时，在「通用与数据」里点「复制配置 JSON」，再到新设备上粘贴导入。
+
+**会和 Muse 官方有关系吗？**
+没有。这是第三方脚本，与 Muse、Anthropic、Google、OpenAI 都没有隶属或合作关系。
+
+## 从源码构建
 
 ```bash
-pnpm build:web    # 生成 dist/muse-enhance.web.js；不清理 dist，不改写 user.js
-pnpm check:web    # 在 happy-dom 中实际执行 Web IIFE，检查启动、设置、路由与分享码
+pnpm install
+pnpm build        # 生成 dist/muse-enhance.user.js
+pnpm verify       # 类型检查 + 单元测试 + 构建 + 脚本头检查
+pnpm check:budget # 检查产物体积和源码行数
 ```
 
-- Web 产物是无 UserScript 头、无 GM_* / unsafeWindow 强依赖的单文件 IIFE，与油猴版共用 `src/main.ts` 启动编排、设置面板、配置存储与 SPA 路由 Hook。
-- 适用环境：Muse Chat 页面本身能加载/注入该脚本；设置入口、快捷键、分享码导出导入、主题与代码块增强可用。
-- 与油猴版的差异：没有油猴菜单、`@match` 自动匹配和脚本管理器更新；页面刷新/路由生命周期由宿主页面决定，生产使用请自行部署并做好缓存版本管理。
-- 油猴版体积与 `check:meta` 约束只针对 `dist/muse-enhance.user.js`；Web 产物用于调试/页面集成，不承诺油猴商店式分发。两产物可共存，建议先执行默认 `pnpm build`，再执行 `pnpm build:web`。
+不经过脚本管理器、直接由页面加载的纯 Web 版本：`pnpm build:web` 生成 `dist/muse-enhance.web.js`（无 UserScript 头、无 `GM_*` 依赖的 IIFE），`pnpm check:web` 会在 happy-dom 里实际运行一遍。Web 版本没有自动匹配网址、脚本菜单和自动更新，适合调试或自行部署。
 
-## 版本历史（Git Tags）
-
-完整分点更新说明见 [CHANGELOG.md](./CHANGELOG.md)。
-
-- `v0.9.0`：宽屏 + Timeline + 自定义字体与阅读排版增强基线
-- `v0.10.0`：新增自定义背景引擎（渐变 / 纯色 / 图片 URL / IndexedDB 本地上传 / 遮罩模糊 / 毛玻璃）
-- `v0.11.0`：新增 Phycat Markdown 风格渲染、Callout 提示框与加粗/高亮解析
-- `v0.11.1`：加固启动顺序、避免 `body.prepend` 与 Next.js hydration 冲突、浮窗自愈与油猴沙箱兼容高亮遍历
-- `v0.11.2`：修复渐变/纯色背景被白色容器或默认遮罩洗白的问题（多点视觉射线扫描自动透明遮挡层 + 伪元素清除 + 渐变/图片独立遮罩浓度 + 增强渐变预设层次）
-- `v0.12.0`：新增消息框背景与毛玻璃材质自定义系统（`Alt+M`：AI/用户双通道纯色/渐变/透明度、6 套预设、随背景/壁纸自动取色、液态高光描边、输入框同步与自动文字对比度保护）
-- `v0.12.1`：修复 Muse Chat IM 气泡结构下 AI 消息外层套大框、内层灰气泡未生效的问题（改为精准定位内层圆角灰气泡与工具调用卡片，去掉外层整行背景与多余内边距）
-- `v0.13.0`：搭建 `Vite + TypeScript + vite-plugin-monkey` 油猴开发脚手架；推出 1:1 对齐原版 Muse 风格的双栏分组卡片设置窗（5 大栏位 + 贴边实时预览 + 滑块自动透视 + JSON 配置导入导出）
-- `v0.13.1`：将「美化设置」嵌入 Muse 原生设置弹窗，顶部五栏共用一套控件，支持贴边预览与快捷键直达。
-- `v0.13.2`：修复面板关闭后仍遮挡页面、未启用的控件误显示，以及调宽度或切换 Timeline 后入口偏好丢失的问题；适配短窗口、原生弹窗重绘和贴边切换。
-- `v0.13.3`：新增代码块顶栏、行号、长代码自动折叠、换行及一键复制，在「排版阅读」中可独立调整或关闭。
-- `v0.13.4`：代码块优先复用 Muse 原生复制和下载工具栏，语言、行数、换行和折叠同排显示，避免重复占行。
-- `v0.13.5`：Timeline 改为跟随聊天区的玻璃目录，支持左右停靠、调整宽度和边距、紧凑显示、关键词搜索与临时固定。
-- `v0.14.0`：新增双模自适应主题预设包（9 套全亮/暗双模内置主题，含 Claude / Gemini / Codex & ChatGPT 全局还原 + 跟随系统/始终浅色/始终深色自动热切 + 陶土橙/极简墨灰 Phycat 色板 + 真实卡片预览 + 自定义保存与备份恢复）；将气泡页重构为 4 种正交气泡质感（保留当前主题配色不冲突）；修复跨明暗表面与预览对比度、宿主切明暗类丢失及设置面板误关问题。
-- `v0.15.0`：首屏 `document-start` 零延迟渲染与切对话零闪烁生效、增量消息更新与背景差量标记、移除旧版兼容脚本精简 56% 源码、修复 10 项对比度/布局/配置/语法边界问题，新增工程规范、更新日志与属性测试/性能基准。
+架构边界和性能规范见 [docs/ENGINEERING_SPEC.md](./docs/ENGINEERING_SPEC.md)。
 
 ## 作者、致谢与参考声明
 
-- **作者与演进说明**：本项目由 **RainbowRain9** 维护。项目最早起源于 **Herberht** 的初始本地单文件版本，现已在此基础上几乎全部重构为 `Vite + TypeScript + vite-plugin-monkey` 模块化工程，并独立重写与新增了原生设置融合、贴边实时预览、双通道毛玻璃气泡引擎、代码块美化、聊天区停靠可搜索 Timeline 与整套主题预设包等核心能力。
-- **开源项目参考**（仅借鉴配色、排版或交互设计思路，相关代码均为独立实现，版权归各原作者所有）：
-  - **Phycat Markdown 排版风格**：[sumruler/obsidian-theme-phycat](https://github.com/sumruler/obsidian-theme-phycat)、[sumruler/typora-theme-phycat](https://github.com/sumruler/typora-theme-phycat)（Callout 提示框、强调色加粗、荧光高亮与胶囊标题风格参考）
-  - **Timeline 导航交互理念**：[voyager-crew/voyager](https://github.com/voyager-crew/voyager)（原 Gemini Voyager，长对话提问时间轴与目录交互参考）
-  - **开源配色方案**：[catppuccin/catppuccin](https://github.com/catppuccin/catppuccin)（Catppuccin Mocha / Latte 配色参考）、[enkia/tokyo-night-vscode-theme](https://github.com/enkia/tokyo-night-vscode-theme)（Tokyo Night 配色参考）
-  - **构建工具**：[vite-plugin-monkey](https://github.com/lisonge/vite-plugin-monkey)
-- **可选在线字体资源**（仅在开启「在线 WebFont」时按需加载，遵循各自开源字体协议）：
-  - 霞鹜文楷：[lxgw/LxgwWenKai](https://github.com/lxgw/LxgwWenKai)（SIL OFL 1.1）
-  - 思源黑体 / 思源宋体 / JetBrains Mono / Fira Code：通过 Google Fonts 加载（SIL OFL 1.1）
-- **界面风格与商标免责声明**：
-  - 内置主题中的「Claude 暖纸」「Gemini 晴白」「Codex 极简」「ChatGPT 暗夜」仅为基于公开界面观感独立调配的配色与排版预设，不包含任何官方图标、字体文件或专有源码。
-  - **Muse**、**Claude (Anthropic)**、**Gemini (Google)**、**ChatGPT / Codex (OpenAI)**、**Obsidian**、**Typora** 等名称及相关商标归各自权利人所有。本项目为非官方第三方浏览器美化脚本，与上述产品或公司无隶属、合作或背书关系。如有任何版权或署名异议，请提交 Issue 联系处理。
+本项目由 **RainbowRain9** 维护。项目最早起源于 **Herberht** 的初始本地单文件版本，现已在此基础上几乎全部重构为 `Vite + TypeScript + vite-plugin-monkey` 模块化工程，并独立重写与新增了原生设置融合、贴边实时预览、双通道毛玻璃气泡引擎、代码块美化、聊天区停靠可搜索 Timeline 与整套主题预设包等核心能力。
+
+以下项目只借鉴了配色、排版或交互思路，相关代码均为独立实现，版权归各原作者：
+
+- Phycat Markdown 排版风格：[sumruler/obsidian-theme-phycat](https://github.com/sumruler/obsidian-theme-phycat)、[sumruler/typora-theme-phycat](https://github.com/sumruler/typora-theme-phycat)
+- Timeline 导航交互：[voyager-crew/voyager](https://github.com/voyager-crew/voyager)
+- 配色方案：[catppuccin/catppuccin](https://github.com/catppuccin/catppuccin)、[enkia/tokyo-night-vscode-theme](https://github.com/enkia/tokyo-night-vscode-theme)
+- 构建工具：[vite-plugin-monkey](https://github.com/lisonge/vite-plugin-monkey)
+
+内置的在线字体都从 jsDelivr 加载，遵循各自的字体协议：霞鹜文楷（[lxgw/LxgwWenKai](https://github.com/lxgw/LxgwWenKai)）、思源黑体、思源宋体、JetBrains Mono、Fira Code、更纱黑体、Maple Mono、Cascadia Code 为 SIL OFL 1.1；HarmonyOS Sans 版权归华为，MiSans 版权归小米，按各自公开发布的字体许可协议使用。
+
+内置主题里的「Claude」「Gemini」「Codex / ChatGPT」只是照着公开界面观感独立调配的配色和排版预设，不包含任何官方图标、字体文件或源码。Muse、Claude (Anthropic)、Gemini (Google)、ChatGPT / Codex (OpenAI)、Obsidian、Typora 等名称和商标归各自权利人所有。如有版权或署名异议，请提 Issue 联系。
+
+## 许可证
+
+[MIT](./LICENSE)
