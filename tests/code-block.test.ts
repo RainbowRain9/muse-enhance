@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { CODE_BLOCK_DEFAULTS } from '../src/config/defaults';
 import { CodeBlock } from '../src/features/code-block/block';
@@ -58,5 +60,30 @@ it('leaves unrelated message controls alone', () => {
     <pre>hello</pre>`);
   expect(document.querySelector('[data-mcb-code-toolbar]')).toBeNull();
   expect(pre.previousElementSibling?.querySelector('.mcb-code-copy')).not.toBeNull();
+  block.dispose();
+});
+
+it('merges deeply wrapped .hatch-md-code json header, keeps JSON label, and strips wrapper chrome', () => {
+  const { pre, block } = mount(`
+    <div class="ur-sm mb-6 flex">
+      <div class="hatch-md-code">
+        <div class="hatch-code-head">
+          <span>json</span>
+          <div>
+            <button aria-label="复制代码"><svg></svg></button>
+            <button aria-label="导出 JSON"><svg></svg></button>
+          </div>
+        </div>
+        <div class="body-wrap"><div class="scroll"><div class="inner"><pre><code>{"ok":true}</code></pre></div></div></div>
+      </div>
+    </div>`);
+  const head = document.querySelector('.hatch-code-head')!;
+  expect(head.getAttribute('data-mcb-code-toolbar')).toBe('1');
+  expect(head.querySelector('.mcb-code-bar .mcb-code-language')?.textContent).toBe('JSON');
+  expect(head.querySelector('.mcb-code-copy')).toBeNull();
+  expect(pre.getAttribute('data-mcb-code')).toBe('native');
+  const css = readFileSync(resolve(process.cwd(), 'src/features/code-block/style.css'), 'utf8');
+  expect(css).toContain('.hatch-md-code:has(pre[data-mcb-code])');
+  expect(css).toContain('[data-mcb-code-toolbar] :is(span,div,p,code,label):not(');
   block.dispose();
 });

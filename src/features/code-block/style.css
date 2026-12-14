@@ -9,6 +9,11 @@
 .mcb-code-bar[data-folded="true"] { border-radius: 12px; margin-bottom: 12px; }
 .mcb-code-bar [hidden] { display: none !important; }
 :is(div,figure,section):not([data-message-item],[data-message-role],[role="log"]):has(> [data-mcb-code-toolbar]:first-child + :last-child) { padding-block: 0 !important; row-gap: 0 !important; }
+.hatch-md-code:has(pre[data-mcb-code]) { padding: 0 !important; gap: 0 !important; row-gap: 0 !important; border: 0 !important; background: #0000 !important; }
+.hatch-md-code:has(pre[data-mcb-code]) > :not([data-mcb-code-toolbar]):has(pre[data-mcb-code]) { padding: 0 !important; margin: 0 !important; border: 0 !important; background: #0000 !important; }
+.hatch-md-code:has(pre[data-mcb-code]) > .mcb-code-bar { margin-top: 0 !important; }
+.hatch-md-code:has(pre[data-mcb-code]) pre[data-mcb-code] { margin-bottom: 0 !important; }
+[data-mcb-code-toolbar] :is(span,div,p,code,label):not(.mcb-code-bar,.mcb-code-bar *,button,button *,[role="button"],[role="button"] *,a[download],a[download] *,:has(button,[role="button"],a[download])) { display: none !important; }
 [data-mcb-code-toolbar] {
   position: relative !important; inset: auto !important; width: 100% !important; display: flex !important; align-items: center !important;
   flex-flow: row nowrap !important; opacity: 1 !important; pointer-events: auto !important; gap: 4px !important;

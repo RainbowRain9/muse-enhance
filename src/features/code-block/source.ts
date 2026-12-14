@@ -1,22 +1,31 @@
-const LANGUAGES: Record<string, string> = {
-  js: 'JavaScript', javascript: 'JavaScript', ts: 'TypeScript', typescript: 'TypeScript',
-  jsx: 'JSX', tsx: 'TSX', py: 'Python', python: 'Python', sh: 'Shell', shell: 'Shell',
-  bash: 'Bash', zsh: 'Zsh', cpp: 'C++', csharp: 'C#', cs: 'C#', java: 'Java',
-  go: 'Go', rust: 'Rust', rs: 'Rust', html: 'HTML', css: 'CSS', json: 'JSON',
-  yaml: 'YAML', yml: 'YAML', sql: 'SQL', md: 'Markdown', markdown: 'Markdown',
-  text: '纯文本', txt: '纯文本', plaintext: '纯文本',
+const LANGUAGES: Record<string, string> = Object.fromEntries(
+  'js/javascript:JavaScript,ts/typescript:TypeScript,jsx:JSX,tsx:TSX,py/python:Python,sh/shell:Shell,bash:Bash,zsh:Zsh,cpp:C++,csharp/cs:C#,java:Java,go:Go,rust/rs:Rust,html:HTML,css:CSS,json:JSON,yaml/yml:YAML,sql:SQL,md/markdown:Markdown,text/txt/plaintext:纯文本'
+    .split(',').flatMap((e) => { const [ks, v] = e.split(':'); return ks.split('/').map((k) => [k, v]); }),
+);
+
+const formatLang = (token: string): string => {
+  const name = token.trim().split(/\s/)[0].slice(0, 32);
+  const key = name.toLowerCase();
+  return Object.hasOwn(LANGUAGES, key) ? LANGUAGES[key] : name;
 };
 
-export function languageLabel(pre: HTMLElement): string {
-  const code = pre.querySelector('code');
-  for (const el of [code, pre, pre.parentElement]) {
+export function languageLabel(pre: HTMLElement, toolbar?: HTMLElement | null): string {
+  const nodes: (Element | null)[] = [pre.querySelector('code'), pre];
+  for (let p = pre.parentElement, d = 0; p && d < 4 && !p.matches('[data-message-item],[data-message-role],[role="log"],[data-mcb-md],.ur-sm,.prose'); p = p.parentElement, d++) {
+    nodes.push(p);
+  }
+  for (const el of nodes) {
     if (!el) continue;
-    const token = el.dataset.language || el.dataset.lang || el.getAttribute('language') ||
-      el.className.match(/(?:^|\s)(?:language|lang)-([^\s]+)/i)?.[1];
-    if (!token) continue;
-    const name = token.trim().split(/\s/)[0].slice(0, 32);
-    const key = name.toLowerCase();
-    return Object.hasOwn(LANGUAGES, key) ? LANGUAGES[key] : name;
+    const token = (el instanceof HTMLElement ? el.dataset.language || el.dataset.lang : '') ||
+      el.getAttribute('language') || el.className.match(/(?:^|\s)(?:language|lang)-([^\s]+)/i)?.[1];
+    if (token) return formatLang(token);
+  }
+  if (toolbar) {
+    for (const el of toolbar.querySelectorAll<HTMLElement>('span,div,p,code,label')) {
+      if (el.closest('.mcb-code-bar,button,[role="button"],a[download]') || el.querySelector('button,[role="button"],a[download]')) continue;
+      const t = el.textContent?.trim() || '';
+      if (/^[a-z0-9_+#.-]{1,24}$/i.test(t)) return formatLang(t);
+    }
   }
   return '纯文本';
 }
@@ -57,46 +66,28 @@ export function numberGutter(source: HTMLElement, count: number, wrap: boolean):
 
   const range = document.createRange();
   if (typeof range.getClientRects !== 'function') return labels.join('\n');
-  const walker = document.createTreeWalker(source, 5);
   const top = source.getBoundingClientRect().top + (parseFloat(getComputedStyle(source).paddingTop) || 0) - source.scrollTop;
-  // Shiki 等渲染器也可能直接以行容器分行，不含换行文本。
+  let last = -1;
+  const mark = (i: number, rect?: DOMRect) => {
+    const row = rect ? Math.round((rect.top - top) / height) : last + 1;
+    if (row > last + 1) labels[i] = '\n'.repeat(row - last - 1) + labels[i];
+    last = row;
+  };
   if (source.children.length === count && [...source.children].every((el) => el.matches('.line, [data-line], div'))) {
-    let last = -1;
-    for (let i = 0; i < count; i++) {
-      const rect = source.children[i].getClientRects()[0];
-      const row = rect ? Math.round((rect.top - top) / height) : last + 1;
-      if (row > last + 1) labels[i] = '\n'.repeat(row - last - 1) + labels[i];
-      last = row;
-    }
+    for (let i = 0; i < count; i++) mark(i, source.children[i].getClientRects()[0]);
     return labels.join('\n');
   }
-  let line = 0;
-  let previousRow = -1;
-  let atStart = true;
+  const walker = document.createTreeWalker(source, 5);
+  let line = 0, atStart = true;
   for (let node = walker.nextNode(); node && line < count; node = walker.nextNode()) {
-    if (node.nodeName === 'BR') {
-      line++;
-      atStart = true;
-      continue;
-    }
+    if (node.nodeName === 'BR') { line++; atStart = true; continue; }
     if (node.nodeType !== 3) continue;
     const text = node.nodeValue || '';
-    let start = 0;
-    while (start < text.length && line < count) {
-      if (atStart) {
-        range.setStart(node, start);
-        range.setEnd(node, start + 1);
-        const rect = range.getClientRects()[0];
-        const row = rect ? Math.round((rect.top - top) / height) : previousRow + 1;
-        if (row > previousRow + 1) labels[line] = '\n'.repeat(row - previousRow - 1) + labels[line];
-        previousRow = row;
-        atStart = false;
-      }
-      const newline = text.indexOf('\n', start);
-      if (newline < 0) break;
-      line++;
-      start = newline + 1;
-      atStart = true;
+    for (let start = 0; start < text.length && line < count;) {
+      if (atStart) { range.setStart(node, start); range.setEnd(node, start + 1); mark(line, range.getClientRects()[0]); atStart = false; }
+      const nl = text.indexOf('\n', start);
+      if (nl < 0) break;
+      line++; start = nl + 1; atStart = true;
     }
   }
   return labels.join('\n');

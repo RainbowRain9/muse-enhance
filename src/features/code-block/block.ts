@@ -1,6 +1,6 @@
 import { icon as svgIcon } from '../../core/icons';
 import type { CodeBlockConfig, CodeThemeId } from '../../types/config';
-import { findNativeToolbar } from './native-toolbar';
+import { findNativeToolbar, hasCopyAction } from './native-toolbar';
 import { languageLabel, lineCount, numberGutter, readSource } from './source';
 import { applyShikiTokens, AUTO_DARK, AUTO_LIGHT, clearShikiTokens, codeThemeState, releaseCodeThemeStyle, retainCodeThemeStyle, type CodeThemeState } from './theme';
 
@@ -61,7 +61,8 @@ export class CodeBlock {
     if (tb !== this.toolbar) { syncTheme(this.toolbar); this.toolbar?.removeAttribute('data-mcb-code-toolbar'); this.toolbar = tb; }
     if (tb) {
       if (!tb.hasAttribute('data-mcb-code-toolbar')) tb.dataset.mcbCodeToolbar = '1';
-      if (this.copy.parentElement) this.copy.remove();
+      if (hasCopyAction(tb)) this.copy.remove();
+      else if (!this.copy.parentElement) this.fold.before(this.copy);
       if (this.bar.parentElement !== tb) tb.insertBefore(this.bar, tb.firstChild);
     } else {
       if (!this.copy.parentElement) this.fold.before(this.copy);
@@ -73,7 +74,7 @@ export class CodeBlock {
     if (config.codeWrap !== this.config.codeWrap) this.wrapped = undefined;
     if (config.codeFoldAfter !== this.config.codeFoldAfter) this.folded = undefined;
     this.config = config; this.mountToolbar();
-    const lang = languageLabel(this.pre); if (this.language.textContent !== lang) this.language.textContent = lang;
+    const lang = languageLabel(this.pre, this.toolbar); if (this.language.textContent !== lang) this.language.textContent = lang;
     this.dots.hidden = !config.codeMacDots;
     const lines = lineCount(readSource(this.source));
     if (this.lines !== lines || !this.count.textContent) this.count.textContent = `${lines} 行`;
