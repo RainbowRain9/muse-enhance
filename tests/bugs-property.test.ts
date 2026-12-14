@@ -6,15 +6,20 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ALL_CONFIG_KEYS, DEFAULTS, normalizeEntryMode, sanitizeConfigPatch, TIMELINE_RANGES } from '../src/config/defaults';
-import { CALLOUT_ALIAS, CALLOUT_META } from '../src/config/presets';
+import { CALLOUT_ALIAS, CALLOUT_META, FONT_PRESETS, MONO_PRESETS, PHYCAT_THEMES } from '../src/config/presets';
 import {
+  addCustomTheme,
   applyBuiltInTheme,
   applyMaterialOverlay,
   BUILT_IN_THEMES,
+  clearStaleActiveTheme,
+  loadCustomThemes,
   loadThemeBackups,
   popThemeBackup,
   pushThemeBackup,
+  resolveCustomThemePatch,
   resolveEffectiveTone,
+  resolveThemePatch,
   sameThemePatch,
   SURFACE_MATERIALS,
   syncActiveThemeForTone,
@@ -26,7 +31,7 @@ import {
 } from '../src/config/theme-bundles';
 import { mountStyle, setVars, shouldSuppressScrollAnchor } from '../src/core/dom';
 import { findBlockingOverlay, isBlockingOverlayOpen } from '../src/core/overlay';
-import { saveConfig } from '../src/core/storage';
+import { loadConfig, saveConfig } from '../src/core/storage';
 import { hexToRgb, mixRgb, wcagContrast } from '../src/core/utils';
 import { codeBlockPlugin } from '../src/features/code-block';
 import { CodeBlock } from '../src/features/code-block/block';
@@ -50,7 +55,7 @@ import { EntryTriggerController } from '../src/ui/entry-trigger';
 import { mountSettings } from '../src/ui/settings';
 import { createThemeBundleControls } from '../src/ui/theme-bundles';
 import { NativeSettingsHost } from '../src/ui/native-settings-host';
-import { arb, forAll } from './pbt';
+import { arb, forAll, type Arb } from './pbt';
 
 function rect(left: number, top: number, width: number, height: number): DOMRect {
   return {
@@ -462,7 +467,8 @@ describe('Historical Bugs -> Property-Based Tests', () => {
   // Theme bundle non-theme isolation & bounded deduplicated LIFO backup stack
   // -------------------------------------------------------------------------
   it('[116d47a] built-in themes never mutate non-theme fields and backup stack obeys bounded LIFO', () => {
-    const nonThemeKeys = ALL_CONFIG_KEYS.filter((k) => !(THEME_KEYS as readonly string[]).includes(k) && k !== 'activeThemeId');
+    // themeOriginId is bookkeeping of the theme engine like activeThemeId (which preset the look derives from).
+    const nonThemeKeys = ALL_CONFIG_KEYS.filter((k) => !(THEME_KEYS as readonly string[]).includes(k) && k !== 'activeThemeId' && k !== 'themeOriginId');
 
     forAll(
       arb.record({
@@ -1959,5 +1965,62 @@ describe('Historical Bugs -> Property-Based Tests', () => {
         for (const [name, n] of seq) { steps[name](n); expectSelection(); }
         setVars(document.documentElement, resolveAccentTokens(cfg, pageDark), '--'); expectExclusiveRing();
       }, { runs: 8, seed: 1912 });
+  });
+
+  // -------------------------------------------------------------------------
+  // Theme origin (2026-12, after v0.19.2): a theme saved from a tweaked preset took its fallback from
+  // activeThemeId, which any colour or font edit had already cleared, so its other tone fell back to
+  // the native "原版增强" look instead of the preset the user started from.
+  // -------------------------------------------------------------------------
+  it('[theme-origin] a variant of any preset keeps that preset as its other tone after arbitrary edits, unbinding and a reload', () => {
+    const editors = {
+      bgColor: arb.hexColor(), msgAiColor: arb.hexColor(), msgAiColor2: arb.hexColor(), msgUserColor: arb.hexColor(),
+      fontPreset: arb.constantFrom(...FONT_PRESETS.map((f) => f.id)), monoPreset: arb.constantFrom(...MONO_PRESETS.map((f) => f.id)),
+      phycatTheme: arb.constantFrom(...PHYCAT_THEMES.map((t) => t.id)),
+      bgMode: arb.constantFrom<MuseConfig['bgMode']>('off', 'preset', 'color'),
+      msgAiMode: arb.constantFrom<MuseConfig['msgAiMode']>('auto', 'color', 'gradient'),
+      msgUserMode: arb.constantFrom<MuseConfig['msgUserMode']>('auto', 'color', 'gradient', 'native'),
+      msgRadius: arb.int(6, 26), fontSize: arb.int(13, 20), msgAiOpacity: arb.int(0, 100), bgBlur: arb.int(0, 24),
+    };
+    const edit = arb.oneOf(...(Object.keys(editors) as (keyof typeof editors)[]).map((key) => arb.map(editors[key] as Arb<unknown>, (value) => [key, value] as const)));
+    forAll(
+      arb.record({
+        theme: arb.int(0, BUILT_IN_THEMES.length - 1), tone: arb.constantFrom<ThemeTone>('light', 'dark'),
+        edits: arb.array(edit, { maxLength: 8 }),
+      }),
+      ({ theme, tone, edits }) => {
+        const source = BUILT_IN_THEMES[theme], other: ThemeTone = tone === 'dark' ? 'light' : 'dark';
+        const cfg: MuseConfig = { ...DEFAULTS };
+        applyBuiltInTheme(cfg, source, tone);
+        for (const [key, value] of edits) Object.assign(cfg, { [key]: value });
+        clearStaleActiveTheme(cfg, tone); // What the settings panel's commit() runs after every change.
+        saveConfig(cfg); // The lineage has to outlive a reload, not just the open panel.
+        const reloaded = loadConfig(), saved = addCustomTheme('变体', reloaded, tone);
+        expect(saved.fallbackThemeId).toBe(source.id);
+        expect(sameThemePatch(resolveCustomThemePatch(saved, tone), themePatch(reloaded))).toBe(true);
+        expect(sameThemePatch(resolveCustomThemePatch(saved, other), resolveThemePatch(source, other))).toBe(true);
+      },
+      { runs: 300, seed: 1214 },
+    );
+  });
+
+  it('[theme-origin] recolouring a preset in the mounted panel and saving it keeps the preset as the other tone and names it in the hint', () => {
+    const cfg: MuseConfig = { ...DEFAULTS };
+    mountSettings('test', cfg);
+    const settings = document.getElementById('mcb-settings')!;
+    const tile = <T extends HTMLElement = HTMLElement>(selector: string) => settings.querySelector<T>(selector)!;
+    forAll(arb.tuple(arb.int(0, BUILT_IN_THEMES.length - 1), arb.constantFrom<ThemeTone>('light', 'dark')), ([idx, tone]) => {
+      const source = BUILT_IN_THEMES[idx], here = tone === 'dark' ? '深色' : '浅色', other = tone === 'dark' ? '浅色' : '深色';
+      tile(`#mcb-theme-mode-seg button[data-theme-mode="${tone}"]`).click();
+      tile(`.mcb-theme-card[data-theme-id="${source.id}"]`).click();
+      const picker = tile<HTMLInputElement>('#mcb-msg-ai-picker');
+      picker.value = '#1a2b3c'; picker.dispatchEvent(new Event('input'));
+      expect(cfg.activeThemeId).toBe('');
+      tile('#mcb-theme-save').click();
+      expect(tile('#mcb-theme-slot-hint').textContent).toBe(`当前保存槽位：${here}；未配置的${other}沿用「${source.label}」`);
+      tile<HTMLInputElement>('#mcb-theme-name').value = '变体';
+      tile('#mcb-theme-save-ok').click();
+      expect(loadCustomThemes()[0]).toMatchObject({ fallbackThemeId: source.id, [tone]: { msgAiColor: '#1a2b3c' } });
+    }, { runs: 18, seed: 1215 });
   });
 });

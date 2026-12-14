@@ -9,11 +9,13 @@ import {
   applyBuiltInTheme,
   applyMaterialOverlay,
   BUILT_IN_THEMES,
+  clearStaleActiveTheme,
   getBuiltInTheme,
   matchesTheme,
   resolveThemePatch,
   sameThemePatch,
   syncActiveThemeForTone,
+  themeOrigin,
   themePatch,
   themeTone,
 } from '../src/config/theme-bundles';
@@ -189,6 +191,17 @@ describe('Implicit Invariants: Formal Verification & Counterexample Regressions'
     cfg.msgAiColor = '#123456';
     expect(syncActiveThemeForTone(cfg, true)).toBe(false);
     expect(cfg.activeThemeId).toBe('');
+
+    // Unbinding never drops the lineage: for every preset and tone, a colour or font edit clears the binding
+    // but the look still names the preset it derives from, so a variant saved later keeps its other tone.
+    for (const theme of BUILT_IN_THEMES) for (const tone of ['light', 'dark'] as const) {
+      const edited: MuseConfig = { ...DEFAULTS };
+      applyBuiltInTheme(edited, theme, tone);
+      edited.msgAiColor = '#123456'; edited.fontPreset = 'custom'; edited.customFont = 'Nope';
+      expect(clearStaleActiveTheme(edited, tone)).toBe(true);
+      expect(edited).toMatchObject({ activeThemeId: '', themeOriginId: theme.id });
+      expect(themeOrigin(edited)).toBe(theme);
+    }
   });
 
   // -------------------------------------------------------------------------

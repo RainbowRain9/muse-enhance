@@ -116,6 +116,8 @@ export interface MuseConfig extends CodeBlockConfig, TimelineConfig, MdPreviewCo
   customCssLive: boolean;
   themeMode: ThemeMode;
   activeThemeId: string;
+  /** 当前外观派生自哪个主题；解绑后仍保留，另存新主题时另一侧明暗沿用它的。 */
+  themeOriginId: string;
 }
 
 export interface PhycatPalette { primary: string; secondary: string; bold: string; grad: string }

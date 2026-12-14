@@ -728,6 +728,7 @@ describe('settings import flow', () => {
       bgLocalMeta: 'old.png',
       codeTheme: 'nord',
       activeThemeId: 'tokyo-night',
+      themeOriginId: 'tokyo-night',
       width: 1480,
       customCss: '.keep-me { opacity: 1; }',
       customCssEnabled: true,
@@ -736,14 +737,18 @@ describe('settings import flow', () => {
     const handle = mountSettings('0.15.0', target);
     handle!.open('general');
     document.getElementById('mcb-v2-import-toggle')!.click();
+    const importText = document.getElementById('mcb-v2-import-text') as HTMLTextAreaElement;
+    const applyImport = async (text: string, via: string) => {
+      importText.value = text;
+      document.getElementById('mcb-v2-import-apply')!.click();
+      await vi.waitFor(() => {
+        expect(document.getElementById('mcb-v2-io-msg')?.textContent ?? '').toContain(`已从${via}导入`);
+      });
+    };
 
-    // 分享码只含 bgColor（其它视觉键均为 DEFAULTS）：导入后必须把旧主题残留的 codeTheme / bgBlur / bgHasLocal / activeThemeId 清干净，同时保留 width 与本机 CSS。
+    // 分享码只含 bgColor（其它视觉键均为 DEFAULTS）：导入后必须把旧主题残留的 codeTheme / bgBlur / bgHasLocal / activeThemeId / 来源主题清干净，同时保留 width 与本机 CSS。
     const shareCode = await encodeThemeShareCode(makeConfig({ bgMode: 'color', bgColor: '#faf9f5' }));
-    (document.getElementById('mcb-v2-import-text') as HTMLTextAreaElement).value = shareCode;
-    document.getElementById('mcb-v2-import-apply')!.click();
-    await vi.waitFor(() => {
-      expect(document.getElementById('mcb-v2-io-msg')?.textContent ?? '').toContain('已从分享码导入');
-    });
+    await applyImport(shareCode, '分享码');
     expect(target).toMatchObject({
       bgMode: 'color',
       bgColor: '#faf9f5',
@@ -752,21 +757,22 @@ describe('settings import flow', () => {
       bgLocalMeta: '',
       codeTheme: DEFAULTS.codeTheme,
       activeThemeId: '',
+      themeOriginId: '',
       width: 1480,
       customCss: '.keep-me { opacity: 1; }',
       customCssEnabled: true,
       customCssLive: true,
     });
 
-    // 完整配置 JSON 携带默认空 CSS 时，导入不应静默关闭或清空本机已启用的自定义 CSS。
-    const defaultBundle = exportConfigToJson(makeConfig({ width: 1320 }));
-    (document.getElementById('mcb-v2-import-text') as HTMLTextAreaElement).value = defaultBundle;
-    document.getElementById('mcb-v2-import-apply')!.click();
-    await vi.waitFor(() => {
-      expect(document.getElementById('mcb-v2-io-msg')?.textContent ?? '').toContain('已从配置 JSON导入');
-    });
+    // 旧版 JSON 没有来源字段：改了外观键时退回它绑定的主题，另存才不会无故掉回「原版增强」。
+    await applyImport(JSON.stringify({ bgColor: '#eef3fa', activeThemeId: 'gemini' }), '配置 JSON');
+    expect(target).toMatchObject({ bgColor: '#eef3fa', themeOriginId: 'gemini' });
+
+    // 完整配置 JSON 原样带回来源；携带默认空 CSS 时，导入不应静默关闭或清空本机已启用的自定义 CSS。
+    await applyImport(exportConfigToJson(makeConfig({ width: 1320, themeOriginId: 'claude' })), '配置 JSON');
     expect(target).toMatchObject({
       width: 1320,
+      themeOriginId: 'claude',
       customCss: '.keep-me { opacity: 1; }',
       customCssEnabled: true,
       customCssLive: true,

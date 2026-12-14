@@ -4,7 +4,7 @@ import {
   BUILT_IN_THEMES, activeThemeLabel, addCustomTheme, applyThemeEntry, applyCustomThemeTone,
   applyThemePatch, findActiveTheme, getBuiltInTheme, getThemeBundleOrCustom, isCustomTheme, loadCustomThemes,
   loadThemeBackups, matchesTheme, popThemeBackup, pushThemeBackup, removeCustomTheme, resolveEffectiveTone,
-  resolveThemePatch, themeFontFamily, themeIsBound, themePreview, updateCustomThemeSlot,
+  resolveThemePatch, themeFontFamily, themeIsBound, themeOrigin, themePreview, updateCustomThemeSlot,
   type CustomTheme, type ThemeEntry, type ThemePatch, type ThemeTone,
 } from '../config/theme-bundles';
 import { fields, el, button, option, selectButton } from './controls';
@@ -17,7 +17,8 @@ type SlotKind = 'light' | 'dark' | 'dual';
 const toneLabel = (tone: ThemeTone): string => tone === 'dark' ? '深色' : '浅色';
 const slotsOf = (theme: CustomTheme): SlotKind => theme.light && theme.dark ? 'dual' : theme.dark ? 'dark' : 'light';
 const slotBadge = (slots: SlotKind): string => slots === 'dual' ? '双模' : slots === 'dark' ? '深' : '浅';
-const fallbackLabel = (theme: CustomTheme): string => getBuiltInTheme(theme.fallbackThemeId || 'default')?.label ?? '原版增强';
+/** 另存或补槽时另一侧明暗沿用的内置主题：内置来源是它自己，自定义来源是它的回退。 */
+const fallbackLabel = (theme?: ThemeEntry): string => (theme && (isCustomTheme(theme) ? getBuiltInTheme(theme.fallbackThemeId || 'default') : theme)?.label) ?? '原版增强';
 const slotDesc = (slots: SlotKind, theme: CustomTheme): string => slots === 'dual'
   ? '双模 · 浅色 + 深色'
   : slots === 'light' ? `仅浅色 · 深色回退「${fallbackLabel(theme)}」`
@@ -91,6 +92,8 @@ export function createThemeBundleControls(cfg: MuseConfig, commit: () => void, g
   }
   const onDelete = (t: CustomTheme, btn: HTMLButtonElement) => {
     if (pendingDel?.id === t.id) {
+      // 删掉的正是当前外观的来源：改指向它继承的内置预设，另存时不必无故掉回「原版增强」。
+      if (cfg.themeOriginId === t.id) cfg.themeOriginId = t.fallbackThemeId || 'default';
       resetDel(); removeCustomTheme(t.id); custom = loadCustomThemes(); render(); commit();
       status(`已删除 ${t.label}`); return;
     }
@@ -165,7 +168,7 @@ export function createThemeBundleControls(cfg: MuseConfig, commit: () => void, g
     okBtn.dataset.suffix = target ? `${toneLabel(tone)}槽位` : `为${toneLabel(tone)}`;
     okBtn.setAttribute('aria-label', okBtn.textContent + okBtn.dataset.suffix);
     if (!target) {
-      hintEl.textContent = `当前保存槽位：${toneLabel(tone)}；未配置的${toneLabel(other)}会回退到内置主题`;
+      hintEl.textContent = `当前保存槽位：${toneLabel(tone)}；未配置的${toneLabel(other)}沿用「${fallbackLabel(themeOrigin(cfg, custom))}」`;
     } else {
       const has = !!target[tone];
       hintEl.textContent = `当前保存槽位：${toneLabel(tone)}；将${has ? '覆盖' : '补齐'}「${target.label}」的${toneLabel(tone)}槽位`
@@ -200,7 +203,7 @@ export function createThemeBundleControls(cfg: MuseConfig, commit: () => void, g
   restoreBtn.onclick = () => {
     const b = popThemeBackup();
     if (!b) { status('暂无备份', true); return; }
-    applyThemePatch(cfg, b.patch); cfg.activeThemeId = b.activeThemeId || '';
+    applyThemePatch(cfg, b.patch); cfg.activeThemeId = b.activeThemeId || ''; cfg.themeOriginId = b.themeOriginId || cfg.activeThemeId;
     cfg.codeTheme = b.codeTheme || 'auto';
     if (typeof b.customCss === 'string') {
       cfg.customCss = b.customCss;

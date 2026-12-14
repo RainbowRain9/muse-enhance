@@ -4,7 +4,7 @@ import { version as APP_VERSION } from '../../package.json';
 import { DEFAULTS, MAX_CUSTOM_CSS, WIDTH_PRESETS } from '../config/defaults';
 import { loadCustomPhycatPalettes, MAX_PHY_PALETTES, saveCustomPhycatPalettes } from '../config/phycat-palettes';
 import { BG_COLOR_SWATCHES, BG_PRESETS, getBgPreset, FONT_PRESETS, MONO_PRESETS, MSG_AI_SWATCHES, MSG_USER_SWATCHES } from '../config/presets';
-import { SURFACE_MATERIALS, THEME_GROUPS, applyMaterialOverlay, applyThemeEntry, clearStaleActiveTheme, getThemeBundleOrCustom, resolveEffectiveTone, resolveThemePatch, themeIsBound, type MaterialId } from '../config/theme-bundles';
+import { SURFACE_MATERIALS, THEME_GROUPS, adoptThemeOrigin, applyMaterialOverlay, applyThemeEntry, clearStaleActiveTheme, getThemeBundleOrCustom, resolveEffectiveTone, resolveThemePatch, themeIsBound, type MaterialId } from '../config/theme-bundles';
 import { exportConfigToJson } from '../core/config-io';
 import { encodeThemeShareCode, parseConfigInput, SHARE_KEYS } from '../core/share-code';
 import { deleteLocalBgRecord, loadConfig, saveConfig } from '../core/storage';
@@ -419,7 +419,7 @@ export function mountSettings(
       for (const k of SHARE_KEYS) dst[k] = DEFAULTS[k];
       cfg.bgHasLocal = false; cfg.bgLocalMeta = cfg.activeThemeId = cfg.phycatCustomId = '';
     }
-    Object.assign(cfg, res.patch);
+    Object.assign(cfg, res.patch); adoptThemeOrigin(cfg, res.patch, res.via === 'share');
     refreshConfig();
     const summary = count ? `已从${src}导入 ${count} 项配置` : '已从分享码还原默认外观';
     showIo(`${summary}${res.includesCss ? '；自定义 CSS 默认关闭，请检查后在高级自定义开启' : ''}`, 'ok');

@@ -37,6 +37,7 @@ import {
   type ThemePatch,
 } from '../src/config/theme-bundles';
 import { createThemeBundleControls } from '../src/ui/theme-bundles';
+import { loadConfig, saveConfig } from '../src/core/storage';
 import type { MuseConfig } from '../src/types/config';
 
 const CUSTOM_KEY = 'muse-chat-beautify:themes:v1';
@@ -478,6 +479,53 @@ describe('theme bundles', () => {
     expect(bound.activeThemeId).toBe('claude');
   });
 
+  it('keeps the chosen preset as the other tone of a variant saved after unbinding edits, across a reload', () => {
+    const claude = getBuiltInTheme('claude')!, gemini = getBuiltInTheme('gemini')!;
+    const cfg: MuseConfig = { ...DEFAULTS };
+    applyBuiltInTheme(cfg, claude, 'light');
+    // 反例：只换一次 AI 气泡色就解绑；旧实现另存后深色回退到「原版增强」。
+    cfg.msgAiColor = '#123456';
+    expect(clearStaleActiveTheme(cfg, 'light')).toBe(true);
+    saveConfig(cfg);
+    const saved = addCustomTheme('我的 Claude', loadConfig(), 'light');
+    expect(saved).toMatchObject({ fallbackThemeId: 'claude' });
+    expect(saved.dark).toBeUndefined();
+    expect(sameThemePatch(resolveCustomThemePatch(saved, 'dark'), claude.dark)).toBe(true);
+
+    // 对称：深色微调另存后，浅色沿用该预设的浅色。
+    applyBuiltInTheme(cfg, gemini, 'dark');
+    cfg.phycatTheme = 'forest'; clearStaleActiveTheme(cfg, 'dark');
+    const night = addCustomTheme('我的 Gemini', cfg, 'dark');
+    expect(night.fallbackThemeId).toBe('gemini');
+    expect(night.light).toBeUndefined();
+    expect(sameThemePatch(resolveCustomThemePatch(night, 'light'), gemini.light)).toBe(true);
+
+    // 旧配置没有来源记录时，仍以当时绑定的主题为准。
+    const legacy: MuseConfig = { ...DEFAULTS };
+    applyBuiltInTheme(legacy, claude, 'light'); legacy.themeOriginId = '';
+    expect(addCustomTheme('旧配置', legacy, 'light').fallbackThemeId).toBe('claude');
+  });
+
+  it('lets a variant inherit what its custom source shows on the other tone, slot included', () => {
+    const tokyo = getBuiltInTheme('tokyo-night')!, cfg: MuseConfig = { ...DEFAULTS };
+    applyBuiltInTheme(cfg, tokyo, 'light');
+    const single = addCustomTheme('单槽来源', cfg, 'light');
+    applyThemeEntry(cfg, single, 'light');
+    cfg.msgAiColor = '#abcdef'; clearStaleActiveTheme(cfg, 'light');
+    const fromSingle = addCustomTheme('单槽的变体', cfg, 'light');
+    expect(fromSingle).toMatchObject({ fallbackThemeId: 'tokyo-night' });
+    expect(fromSingle.dark).toBeUndefined();
+
+    // 来源自己调过深色槽：变体带走这一槽，只靠 fallbackThemeId 回不到它。
+    applyThemeEntry(cfg, single, 'dark'); cfg.msgRadius = 9;
+    const dual = updateCustomThemeSlot(single.id, cfg, 'dark')!;
+    applyThemeEntry(cfg, dual, 'light');
+    cfg.msgAiColor = '#123456'; clearStaleActiveTheme(cfg, 'light');
+    const fromDual = addCustomTheme('双槽的变体', cfg, 'light');
+    expect(fromDual).toMatchObject({ fallbackThemeId: 'tokyo-night', dark: dual.dark });
+    expect(resolveCustomThemePatch(fromDual, 'dark')).toEqual({ ...tokyo.dark, ...dual.dark });
+  });
+
   it('hot-switches dual-slot custom themes while preserving an explicit surface material', () => {
     const tokyo = getBuiltInTheme('tokyo-night')!;
     const cfg: MuseConfig = { ...DEFAULTS };
@@ -851,6 +899,34 @@ describe('theme bundle controls', () => {
     expect(cfg.bgColor).toBe(getBuiltInTheme('claude')!.dark.bgColor);
     saveBtn.click();
     expect(document.querySelector('#mcb-theme-save-hint')!.textContent).toBe('保存为深色模式');
+  });
+
+  it('restores the origin with a backup and re-points it to the inherited preset when the source theme is deleted', () => {
+    const cfg: MuseConfig = { ...DEFAULTS }, claude = getBuiltInTheme('claude')!;
+    applyBuiltInTheme(cfg, claude, 'light');
+    const controls = createThemeBundleControls(cfg, vi.fn(), () => false);
+    document.body.append(controls.controls);
+    controls.backup('换主题前');
+    applyBuiltInTheme(cfg, getBuiltInTheme('gemini')!, 'light');
+    expect(cfg.themeOriginId).toBe('gemini');
+
+    // 调色解绑后恢复备份：外观与来源一起回到切换前。
+    cfg.msgAiColor = '#123456'; controls.sync();
+    expect(cfg.activeThemeId).toBe('');
+    document.querySelector<HTMLButtonElement>('#mcb-theme-restore')!.click();
+    expect(cfg).toMatchObject({ themeOriginId: 'claude', msgAiColor: claude.light.msgAiColor });
+    expect(addCustomTheme('恢复后另存', cfg, 'light').fallbackThemeId).toBe('claude');
+
+    // 删除正作为来源的自定义主题：来源改指向它继承的内置预设。
+    document.querySelector<HTMLButtonElement>('#mcb-theme-save')!.click();
+    document.querySelector<HTMLInputElement>('#mcb-theme-name')!.value = '来源';
+    document.querySelector<HTMLButtonElement>('#mcb-theme-save-ok')!.click();
+    expect(cfg.themeOriginId).toBe(loadCustomThemes()[0].id);
+    cfg.msgAiColor = '#123456'; controls.sync();
+    const del = document.querySelector<HTMLButtonElement>('.mcb-theme-del')!;
+    del.click(); del.click();
+    expect(cfg.themeOriginId).toBe('claude');
+    expect(addCustomTheme('删除后另存', cfg, 'light').fallbackThemeId).toBe('claude');
   });
 
   it('unbinds a custom theme when the current tone reverts to the fallback palette', () => {

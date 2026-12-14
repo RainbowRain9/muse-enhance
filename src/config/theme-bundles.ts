@@ -41,7 +41,7 @@ export interface CustomTheme { id: string; label: string; createdAt: string; lig
 export type ThemeEntry = ThemeBundle | CustomTheme;
 export const isCustomTheme = (theme: ThemeEntry): theme is CustomTheme => 'createdAt' in theme;
 export interface ThemeBackup {
-  id: string; at: string; label: string; activeThemeId?: string; codeTheme?: CodeThemeId; patch: ThemePatch;
+  id: string; at: string; label: string; activeThemeId?: string; themeOriginId?: string; codeTheme?: CodeThemeId; patch: ThemePatch;
   /** 仅导入前备份会附带本机自定义 CSS，用于恢复被导入内容覆盖的样式。 */
   customCss?: string; customCssEnabled?: boolean; customCssLive?: boolean;
 }
@@ -90,7 +90,7 @@ const keptMaterial = (cfg: MuseConfig, theme: ThemeEntry, tone: ThemeTone): Mate
 export function applyThemeEntry(cfg: MuseConfig, theme: ThemeEntry, tone: ThemeTone, preserveMaterial = false): void {
   const prevMat = preserveMaterial ? keptMaterial(cfg, theme, tone) : null;
   applyThemePatch(cfg, resolveThemePatch(theme, tone));
-  cfg.activeThemeId = theme.id;
+  cfg.activeThemeId = cfg.themeOriginId = theme.id;
   if (prevMat) applyMaterialOverlay(cfg, prevMat);
 }
 export const applyBuiltInTheme = applyThemeEntry, applyCustomTheme = applyThemeEntry;
@@ -262,16 +262,25 @@ export function getThemeBundleOrCustom(id: string, custom?: readonly CustomTheme
   return getBuiltInTheme(id) ?? (custom ?? loadCustomThemes()).find((t) => t.id === id);
 }
 export const saveCustomThemes = (list: CustomTheme[]): void => { writeJson(CUSTOM_KEY, list.slice(0, MAX_CUSTOM)); };
+/**
+ * 当前外观的派生来源。调色或换字体会让 activeThemeId 解绑清空，但另存时仍要沿用所选预设的另一侧明暗，
+ * 所以来源单独记在 themeOriginId：套用主题时写入，解绑不动，备份、恢复与导入跟外观一起走。
+ * 旧配置没有来源记录，退回仍绑定的主题。
+ */
+export const themeOrigin = (cfg: MuseConfig, custom?: readonly CustomTheme[]): ThemeEntry | undefined =>
+  getThemeBundleOrCustom(cfg.themeOriginId, custom) ?? getThemeBundleOrCustom(cfg.activeThemeId, custom);
+/** 导入替换外观后重算来源：带来源的配置照搬，旧数据退回它绑定的主题；只导入布局等非外观键时保持不动。 */
+export function adoptThemeOrigin(cfg: MuseConfig, patch: Partial<MuseConfig>, replaced: boolean): void {
+  if (replaced || THEME_KEYS.some((k) => k in patch)) cfg.themeOriginId = patch.themeOriginId ?? cfg.activeThemeId;
+}
 export function addCustomTheme(label: string, cfg: MuseConfig, tone?: ThemeTone): CustomTheme {
-  const patch = themePatch(cfg), slot = tone ?? themeTone(patch), list = loadCustomThemes();
-  // 当前绑定的是自定义主题时，继承它已解析出的内置回退，避免新主题无谓退回「原版增强」。
-  const current = getThemeBundleOrCustom(cfg.activeThemeId, list);
-  const fallbackThemeId = current && isCustomTheme(current)
-    ? current.fallbackThemeId || 'default'
-    : current?.id ?? 'default';
+  const patch = themePatch(cfg), slot = tone ?? themeTone(patch), list = loadCustomThemes(), other: ThemeTone = slot === 'dark' ? 'light' : 'dark';
+  const current = themeOrigin(cfg, list), custom = current && isCustomTheme(current) ? current : undefined;
+  // 未保存的另一侧要等于来源在该明暗下的样子：内置来源记为回退；自定义来源沿用它的内置回退，并带走它自己调过的那一侧。
+  const fallbackThemeId = custom ? custom.fallbackThemeId || 'default' : current?.id ?? 'default';
   const theme: CustomTheme = {
     id: uid('custom'), label: label.trim().slice(0, 24), createdAt: timestamp(), fallbackThemeId,
-    [slot]: patch,
+    [slot]: patch, ...(custom?.[other] ? { [other]: custom[other] } : {}),
   };
   saveCustomThemes([theme, ...list.filter((i) => i.id !== theme.id)]);
   return theme;
@@ -290,7 +299,7 @@ export function loadThemeBackups(): ThemeBackup[] {
   return loadList(BACKUP_KEY, MAX_BACKUPS, (rec) => {
     const patch = sanitizeThemePatch(rec.patch);
     if (!patch) return null;
-    const extra = sanitizeConfigPatch(rec, ['codeTheme', 'customCss']).patch;
+    const extra = sanitizeConfigPatch(rec, ['codeTheme', 'customCss', 'themeOriginId']).patch;
     return {
       id: typeof rec.id === 'string' && rec.id || uid('backup'), at: timestamp(rec.at), patch,
       label: typeof rec.label === 'string' && rec.label.slice(0, 32) || '切换前外观',
@@ -310,7 +319,7 @@ export function pushThemeBackup(cfg: MuseConfig, label = '切换前外观', opts
   if (list[0] && sameThemePatch(list[0].patch, patch) && (list[0].codeTheme ?? DEFAULTS.codeTheme) === cfg.codeTheme && sameCss) return list[0];
   const b: ThemeBackup = {
     id: uid('backup'), at: timestamp(), label: label.trim().slice(0, 32) || '切换前外观',
-    activeThemeId: cfg.activeThemeId || undefined, codeTheme: cfg.codeTheme, patch,
+    activeThemeId: cfg.activeThemeId || undefined, themeOriginId: cfg.themeOriginId || cfg.activeThemeId || undefined, codeTheme: cfg.codeTheme, patch,
     ...(includeCss ? { customCss: css ?? '', customCssEnabled: !!cfg.customCssEnabled, customCssLive: !!cfg.customCssLive } : {}),
   };
   saveThemeBackups([b, ...list]);

@@ -128,7 +128,7 @@ flowchart LR
 1. **I1 对比度与亮度统一**：`colorLuminance(hex) === rgbLuminance(hexToRgb(hex))`（统一 BT.709）；对任意 RGB 背景、透明度与宿主明暗，`computeReadableFg`（`#ffffff` / `#030508`，交叉点 $L^* = 0.1823$）保证实际文字 WCAG 2.1 AA 对比度 $\ge 4.5:1$。
 2. **I2 配置清洗全域幂等与无损往返**：`sanitizeConfigPatch` 对任意恶意 JSON 不抛错、不产出 `NaN`/`Infinity`、不将 `null`/`""`/`true`/`[]` 强转为数字，满足 $\text{sanitize}^2 = \text{sanitize}$，且所有内置主题（含 `letterSpacing: 0.005`）导出导入精确一致。
 3. **I3 主题色调回退守恒**：`bgMode === 'off'` 或 `image` 且缺少有效底色时，`themeTone(patch, fallback)` 必须严格返回 `fallback`。
-4. **I4 双模主题切换幂等与材质正交**：用户未覆盖材质时 `light -> dark -> light` 严格回到原主题快照；用户覆盖正交材质后切色调须保留材质；改动 `msgAiColor` 等调色板字段须自动解绑 `activeThemeId`。
+4. **I4 双模主题切换幂等与材质正交**：用户未覆盖材质时 `light -> dark -> light` 严格回到原主题快照；用户覆盖正交材质后切色调须保留材质；改动 `msgAiColor` 等调色板字段须自动解绑 `activeThemeId`，但不得丢失派生来源 `themeOriginId`——基于预设微调后另存的新主题，未保存的另一侧明暗须等于来源在该明暗下的样子。
 5. **I5 高亮与 Callout 文法无损**：`findHighlightSpans` 绝不匹配 `===`/`====`/跨行/首尾空白，且 `revert(enhance(dom))` 精确还原原文与零残留。
 6. **I6 Timeline 视口内收与边界非反转**：有空间时目录必可达，展开面板严格落在 $[0, \text{viewportWidth}]$ 内；任意重叠侧栏下 `chatBounds` 满足 $0 \le \text{left} \le \text{right} \le W$。
 7. **I7 正反序滚动对称与单调**：`jumpScrollTop` 有界、未钳位时对齐误差为 0 且对 `targetTop` 单调不减；`edgeScrollTop` 绝不返回 `-0`；`max === 0` 时 `isAtBottom` 对正反序对称返回 `false`。

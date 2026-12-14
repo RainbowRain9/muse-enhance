@@ -107,6 +107,7 @@ export const DEFAULTS: MuseConfig = {
   customCssLive: false,
   themeMode: 'auto',
   activeThemeId: '',
+  themeOriginId: '',
 };
 
 export const COLOR_CONFIG_KEYS = new Set<keyof MuseConfig>([
@@ -174,7 +175,7 @@ export function sanitizeConfigPatch<K extends keyof MuseConfig>(
     else if (typeof value === 'number' && Number.isFinite(value)) patch[key] = sanitizeConfigNumber(key, value);
     else if (typeof value === 'string') {
       if (key === 'customCss') { patch[key] = value.slice(0, MAX_CUSTOM_CSS); continue; }
-      if (value.length > 2048 || (key === 'activeThemeId' && value.length > 64)) continue;
+      if (value.length > 2048 || ((key === 'activeThemeId' || key === 'themeOriginId') && value.length > 64)) continue;
       if (key === 'phycatCustomId' && value && !THEME_ID_RE.test(value)) continue;
       if (key === 'entryMode' && !VALID_ENTRY_MODES.has(value)) continue;
       if (ENUM_CONFIG_SETS[key]?.has(value) === false) continue;
