@@ -108,4 +108,4 @@
   - 设置强调色对比度保护（含属性测试）与暗/亮热切同步测试。
 - [x] **全量校验**
   - 执行 `pnpm verify` 全绿通过；`pnpm check:budget` 通过（349,614 B / gzip 99,993 B / 5,947 行，上限已上调至 360 kB / gzip 103 kB，见 `docs/ENGINEERING_SPEC.md` §2.4）。
-  - 更新 `docs/ROADMAP.md` 中 Phase 2.5 状态为已完成（版本号在发版时确定）。
+  - 更新 `docs/ROADMAP.md` 中 Phase 2.5 状态为已完成（v0.19.2）。
