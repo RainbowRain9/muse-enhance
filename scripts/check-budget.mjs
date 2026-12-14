@@ -17,10 +17,12 @@ for (const path of readdirSync(src, { recursive: true })) {
 }
 const bytes = bundle.byteLength, gzip = gzipSync(bundle).byteLength;
 console.log(JSON.stringify({ bytes, gzip, lines, tooLong }));
-// Raised with the maintainer for Stage 3 (350 kB / 100 kB -> 360 kB / 103 kB) and again for the phone Timeline dock
-// and motion (-> 371 kB / 106 kB, source lines 6,000 -> 6,300) once dedupe and dead-code cleanup were exhausted.
-// ~3% headroom; user-visible behavior is never cut just to fit.
-if (bytes > 371000 || gzip > 106000 || lines > 6300 || tooLong.length) {
+// Raised with the maintainer for Stage 3 (350 kB / 100 kB -> 360 kB / 103 kB), again for the phone Timeline dock
+// and motion (-> 371 kB / 106 kB, source lines 6,000 -> 6,300), and again for the v0.20 batch-3 performance
+// work (-> 388 kB / 111 kB, source lines 6,630; measured 376.8 kB / gzip 107.8 kB / 6,436 lines after splitting
+// dom-find.ts out of dom-engine.ts and dedupe) once dedupe and dead-code cleanup were exhausted.
+// ~3% headroom; user-visible behavior is never cut just to fit, and minify stays off.
+if (bytes > 388000 || gzip > 111000 || lines > 6630 || tooLong.length) {
   console.error('Release blocked: userscript or source exceeds the §2.4 budget.');
   process.exitCode = 1;
 }

@@ -190,14 +190,20 @@ class Timeline {
   }
 }
 
-let current: Timeline | undefined, previous: TimelineConfig = TIMELINE_DEFAULTS;
-const dispose = () => { current?.dispose(); current = undefined; };
+let current: Timeline | undefined, previous: TimelineConfig = TIMELINE_DEFAULTS, lastQuestions: ChatSnapshot['questions'] = [], lastHref = '';
+const dispose = () => { current?.dispose(); current = undefined; lastQuestions = []; lastHref = ''; };
 function refresh(ctx: FeatureContext) {
+  const before = previous;
   previous = ctx.getConfig();
   const root = document.getElementById('mcb-root');
   if (!root || !previous.timeline || !ctx.getChat) return dispose();
   const { scroll, questions } = ctx.getChat();
   if (!scroll || questions.length < 2) return dispose();
+  // Same route, config and question set: layout/scroll observers already keep placement current.
+  if (current?.matches(root, scroll) && location.href === lastHref && keys.every((k) => before[k] === previous[k])
+    && questions.length === lastQuestions.length && questions.every((q, i) => q.element === lastQuestions[i].element && q.text === lastQuestions[i].text)
+    && document.getElementById('mcb-timeline')?.isConnected) return;
+  lastQuestions = questions; lastHref = location.href;
   if (!current?.matches(root, scroll)) { dispose(); current = new Timeline(root, scroll, ctx.setConfig); }
   current.refresh(questions, previous);
 }

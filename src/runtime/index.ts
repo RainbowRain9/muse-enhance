@@ -7,6 +7,7 @@ import { clamp, colorLuminance, formatBytes, type RgbTuple } from '../core/utils
 import type { ChatSnapshot, MuseConfig } from '../types/config';
 import { applyCustomCss, CUSTOM_CSS_STYLE_ID, isSafeMode, removeCustomCss } from './custom-css';
 import { DomEngine, chatScope, findChatPane, findComposer, findMessageLog, findScrollContainer } from './dom-engine';
+import { OWN_GEN, prescreenRow } from './dom-find';
 import { applyPhycatThemeVars, enhancePhycat } from './phycat';
 import { runtimeCss } from '../styles';
 import { getActiveOverlay, resolveAccentTokens, resolveBgView, resolveBodyFont, resolveMessageStyleTokens, resolveMonoFont, resolveScrimColor } from './tokens';
@@ -16,7 +17,7 @@ export interface RuntimeHooks {
   onAppearance?: () => void; onThemeToneChange?: (dark: boolean) => void; onBgStateChange?: () => void; onConfigSync?: () => void;
 }
 export interface RuntimeHandle {
-  applyAppearance: () => void; refreshNow: () => void; cycleWidth: () => void; getChat: () => ChatSnapshot;
+  applyAppearance: () => void; applyTokens: () => void; refreshNow: () => void; cycleWidth: () => void; getChat: () => ChatSnapshot;
   getDiagnostics: () => Record<string, unknown>; getLocalBgUrl: () => string; getBgLoadError: () => string;
   getSampledBgRgb: () => RgbTuple | null; uploadLocalBg: (file: File) => Promise<{ ok: boolean; error?: string }>;
   clearLocalBg: () => Promise<void>; dispose: () => void;
@@ -239,26 +240,35 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
   };
 
   const getChat = (): ChatSnapshot => engine.getChat();
-  const runPass = (o: { widen?: boolean; bg?: 'full' | 'fast'; rows?: Iterable<HTMLElement> | 'all'; ui?: boolean | 'scroll'; feat?: boolean }) => {
+  // Rows known to carry an inner (non-row) surface: plain streaming appends into them cannot change
+  // surface/action marking, so the childList prescreen can skip the row without rescanning it.
+  const innerSurfaceRows = new WeakSet<HTMLElement>();
+  const runPass = (o: { widen?: boolean; bg?: 'full' | 'fast'; gen?: number; rows?: Iterable<HTMLElement> | 'all'; phy?: Iterable<HTMLElement>; ui?: boolean | 'scroll'; feat?: boolean }) => {
     if (!document.body) return;
     if (o.widen) safe('widen', () => engine.discoverAndWiden());
-    if (o.bg) safe('bg', () => engine.markBgContainers(o.bg === 'full'));
+    if (o.bg) safe('bg', () => engine.markBgContainers(o.bg === 'full', o.gen));
     if (o.rows) {
-      const r = o.rows === 'all' ? undefined : o.rows;
+      const r = o.rows === 'all' ? undefined : [...o.rows];
       if (cfg.bubbles || bubbles) {
         bubbles = cfg.bubbles;
         safe('actions', () => engine.markActionBars(r));
         safe('surfaces', () => engine.markMessageSurfaces(r));
+        if (r) for (const row of r) { if (row.querySelector('[data-mcb-msg-surface]')) innerSurfaceRows.add(row); else innerSurfaceRows.delete(row); }
         if (bubbles) safe('touchRows', () => observeVisibleRows(r)); else stopActions();
       }
-      safe('phycat', () => enhancePhycat(cfg, r));
+      safe('phycat', () => enhancePhycat(cfg, o.phy ?? r));
     }
     if (o.ui === true) safe('loading', () => engine.markLoadingBubbles());
-    if (o.ui) safe('floating', () => engine.markFloatingChatControls(!!o.feat || o.rows === 'all'));
+    // Scroll frames only re-check already-marked floating controls; candidate rescans happen on
+    // layout / route / feature passes (ui === true), never per scroll frame.
+    if (o.ui) safe('floating', () => engine.markFloatingChatControls(o.ui === true || !!o.feat || o.rows === 'all'));
     if (o.feat) safe('features', () => hooks.onRefresh?.(getChat));
   };
 
-  const applyAppearance = () => { try { hooks.onAppearance?.(); } catch {} applyRootTokens(); safe('webFonts', syncWebFonts); runPass({ bg: 'full', rows: 'all', ui: true }); };
+  // Token-only preview for slider / picker scrubbing: root vars, accent, message style, background
+  // paint and webfonts — no DOM marking scans, no plugin refresh. Release settles via applyAppearance.
+  const applyTokens = () => { applyRootTokens(); safe('webFonts', syncWebFonts); };
+  const applyAppearance = () => { try { hooks.onAppearance?.(); } catch {} applyTokens(); runPass({ bg: 'full', rows: 'all', ui: true }); };
 
   const darkMedia = window.matchMedia?.('(prefers-color-scheme: dark)');
   const detectDark = (): boolean => {
@@ -295,9 +305,10 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
   const queuePending = (rows: Iterable<HTMLElement>) => { for (const r of rows) if (r.isConnected && needsSurface(r)) pendingRows.add(r); };
   const refreshNow = () => { pendingRows.clear(); safe('mount', ensureMounted); refreshTheme(); runPass({ widen: true, bg: 'full', rows: 'all', ui: true, feat: true }); };
 
-  let rafId = 0, pFull = false, pBg = false, pUi = false, pFeat = false, lastHref = location.href;
+  let rafId = 0, pFull = false, pBg = false, pUi = false, pFeat = false, lastHref = location.href, domGen = 0;
   const schedule = () => {
     if (rafId) return;
+    const gen = domGen; // a fast bg pass at this generation lets the full pass add only the raycast
     rafId = requestAnimationFrame(() => {
       rafId = 0;
       if (pFull) { pFull = pBg = pUi = pFeat = false; refreshNow(); return; }
@@ -305,33 +316,40 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
       const retry = [...pendingRows].filter(r => r.isConnected);
       pendingRows.clear();
       pBg = pUi = pFeat = false;
-      runPass({ bg, ui, feat, rows: retry.length ? retry : undefined });
+      runPass({ bg, gen, ui, feat, rows: retry.length ? retry : undefined });
     });
   };
   const onRoute = () => {
-    lastHref = location.href; anchorGuard.reset(); stopActions(); pendingRows.clear(); safe('mount', ensureMounted);
+    lastHref = location.href; domGen++; anchorGuard.reset(); stopActions(); pendingRows.clear(); safe('mount', ensureMounted);
     const routeRows = [...document.querySelectorAll<HTMLElement>(ROW)].filter(needsSurface);
-    runPass({ widen: true, bg: 'fast', rows: routeRows.length ? routeRows : undefined });
+    runPass({ widen: true, bg: 'fast', gen: domGen, rows: routeRows.length ? routeRows : undefined });
     queuePending(routeRows);
     pBg = pUi = pFeat = true; schedule();
   };
 
-  const OWN_GEN = '[data-mcb-gen],.mcb-callout-title,[data-mcb-callout-src],[data-mcb-mark-delim]';
   const onlyOwn = (nodes: NodeList) => !!nodes.length && [...nodes].every(n => n instanceof Element && n.matches(OWN_GEN));
+  const hasInnerSurface = (row: HTMLElement) => {
+    if (innerSurfaceRows.has(row)) return true;
+    const found = !!row.querySelector('[data-mcb-msg-surface]');
+    if (found) innerSurfaceRows.add(row);
+    return found;
+  };
   const domObs = new MutationObserver(ms => {
     if (location.href !== lastHref) return onRoute();
     if (!document.body) return;
-    const dirtyRows = new Set<HTMLElement>(); let layout = false;
+    domGen++;
+    const dirtyRows = new Set<HTMLElement>(), phyRows = new Set<HTMLElement>(); let layout = false;
     for (const m of ms) {
       const t = m.target instanceof Element ? m.target : m.target.parentElement;
       if (!t || t.closest(`${OWN},[data-mcb-gen]`)) continue;
       const row = t.closest<HTMLElement>(ROW);
       if (row) {
-        if (m.type === 'attributes') { dirtyRows.add(row); pFeat = true; continue; }
-        if (onlyOwn(m.addedNodes)) continue;
+        if (m.type === 'attributes') { dirtyRows.add(row); phyRows.add(row); pFeat = true; continue; }
+        if (onlyOwn(m.addedNodes) && !m.removedNodes.length) continue;
         if (!t.closest('[data-message-role="assistant"]')) pFeat = true;
-        const text = m.target.nodeValue;
-        if (!text || text.includes('==') || text.includes('[!') || t.closest('blockquote:not(.mcb-callout)') || !row.querySelector('[data-mcb-msg-surface]')) dirtyRows.add(row);
+        const hit = prescreenRow(row, t, m, cfg.bubbles, hasInnerSurface);
+        if (hit.dirty) dirtyRows.add(row);
+        if (hit.phy) phyRows.add(row);
         continue;
       }
       if (t.closest('[data-mcb-md]')) { if (!onlyOwn(m.addedNodes)) pFeat = true; continue; }
@@ -339,19 +357,30 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
       for (const n of m.removedNodes) if (n instanceof Element && (n.matches(`${ROW},[data-mcb-md]`) || n.querySelector(`${ROW},[data-mcb-md]`))) pFeat = true;
       for (const n of m.addedNodes) {
         if (!(n instanceof HTMLElement) || n.matches(`[data-mcb-gen],script,style,${OWN}`)) continue;
-        if (n.matches(ROW)) { dirtyRows.add(n); pFeat = true; }
-        else { layout = true; n.querySelectorAll<HTMLElement>(ROW).forEach(r => dirtyRows.add(r)); }
+        if (n.matches(ROW)) { dirtyRows.add(n); phyRows.add(n); pFeat = true; }
+        else { layout = true; n.querySelectorAll<HTMLElement>(ROW).forEach(r => { dirtyRows.add(r); phyRows.add(r); }); }
       }
       if (t.closest('[role="log"]')) pUi = true;
     }
     if (layout) { safe('mount', ensureMounted); pBg = pFeat = true; }
     if (dirtyRows.size || layout) pUi = true;
-    runPass({ widen: layout, bg: layout ? 'fast' : undefined, rows: dirtyRows.size ? dirtyRows : undefined });
+    if (dirtyRows.size || layout) runPass({ widen: layout, bg: layout ? 'fast' : undefined, gen: domGen, rows: dirtyRows.size ? dirtyRows : undefined, phy: phyRows });
     queuePending(dirtyRows);
     if (pBg || pUi || pFeat) schedule();
   });
   const refreshTheme = () => safe('theme', () => syncTheme(false));
-  const themeObs = new MutationObserver(refreshTheme);
+  // Own writes (CSS vars, mcb-* classes) must not retrigger dark detection: only a host dark/light
+  // or data-theme change, an externally cleared style (vars gone), or a wiped mcb-* class probes.
+  const themeObs = new MutationObserver(ms => {
+    for (const m of ms) {
+      if (m.attributeName === 'data-theme') return refreshTheme();
+      if (m.attributeName === 'style') { if (!doc.style.getPropertyValue('--mcb-width')) return refreshTheme(); continue; }
+      const old = new Set((m.oldValue || '').split(/\s+/));
+      if (doc.classList.contains('dark') !== old.has('dark') || doc.classList.contains('light') !== old.has('light')) return refreshTheme();
+      if ((cfg.bubbles && !doc.classList.contains('mcb-bubbles')) || (cfg.polish && !doc.classList.contains('mcb-polish'))
+        || (cfg.phycat && !doc.classList.contains('mcb-phycat')) || (cfg.bgMode !== 'off' && !doc.classList.contains('mcb-bg-on'))) return refreshTheme();
+    }
+  });
 
   // Synchronous document-start boot (0ms before first paint)
   safe('themeInit', () => syncTheme(true)); safe('rootTokens', applyRootTokens); safe('webFonts', syncWebFonts);
@@ -371,7 +400,7 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
   }, signal);
 
   domObs.observe(doc, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['data-message-role', 'data-message-item'] });
-  themeObs.observe(doc, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] });
+  themeObs.observe(doc, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'], attributeOldValue: true });
   darkMedia?.addEventListener?.('change', refreshTheme, { signal });
   // No diagnostics global on window/unsafeWindow: page scripts must not fingerprint the script
   // or read config through it. Diagnostics stay behind the settings panel copy button (redacted).
@@ -382,8 +411,10 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
   const anchorGuard = watchScrollAnchor(findScrollContainer, (sc, down) => engine.syncScrollAnchor(sc, down), signal);
   for (const ev of [ROUTE_EVENT, 'popstate', 'hashchange', 'urlchange']) window.addEventListener(ev, onRoute, { signal });
   window.addEventListener('resize', () => { syncViewport(); pFull = true; schedule(); }, { signal, passive: true });
+  let scrollCache: HTMLElement | null = null;
   document.addEventListener('scroll', (e) => {
-    const sc = findScrollContainer() || chatScope(), t = e.target;
+    if (!scrollCache?.isConnected) scrollCache = findScrollContainer() || chatScope();
+    const sc = scrollCache, t = e.target;
     if (t === document || t === window || (sc && t instanceof Element && (sc.contains(t) || t.contains(sc)))) {
       if (t === sc || t === document || t === window) anchorGuard.onScroll(sc);
       schedule();
@@ -421,7 +452,7 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
     };
   }
   return {
-    applyAppearance, refreshNow, getChat, getDiagnostics,
+    applyAppearance, applyTokens, refreshNow, getChat, getDiagnostics,
     cycleWidth: () => { cfg.width = WIDTH_PRESETS.find((w) => w > cfg.width + 10) ?? WIDTH_PRESETS[0]; saveConfig(cfg); applyAppearance(); },
     getLocalBgUrl: () => localBgUrl, getBgLoadError: () => bgLoadError, getSampledBgRgb: () => sampledBgRgb,
     async uploadLocalBg(file) {

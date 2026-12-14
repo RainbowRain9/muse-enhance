@@ -47,14 +47,14 @@
 
 > 开工前先完成 P5 的预算 / 拆分决策，否则本批修复本身可能撞行数与体积线；设置懒构建评估归批次 4（与启动懒构建为同一事项，只在一处列）。
 
-- [ ] **P1 commit 分级 / rAF 合并** — 设置滑杆 `oninput` 不再无节流直达全量 `applyAppearance`：commit 按 key 分级（纯 token 只走 `applyRootTokens`）或至少 rAF 合并。验收：回归测试（连续 input 只触发合并后的一次重型应用）+ 性能用例。
-- [ ] **P1 childList 预筛 + cleanText 缓存** — 流式 childList 记录加廉价预筛，不再每批对整行跑 surfaces / actions / Phycat 三件套；行内 `cleanText` 单 pass 缓存，消除 O(C²) contains 过滤与重复全子树扫描。验收：属性测试（预筛不漏标、标记结果与全量路径一致）+ 长行流式性能用例（见下）。
-- [ ] **P2 onRefresh 降频** — code-block / md-preview / timeline 插件 `onRefresh` 不再因行外变动全文档重扫，只在配置 / 路由变化时 rescan（code-block 已有自身 observer）。验收：回归测试（行外 mutation 不触发全量 rescan、配置变化仍刷新）。
-- [ ] **P3 floating 降频 + isVisible 顺序** — 滚动帧不再全表重验 floating 元素：floating 只在 layout / route 变化时重算、滚动帧只更新可见性；`isVisible` 先判廉价尺寸再取 `getComputedStyle`。验收：回归测试（滚动不触发全文档 findComposer）+ 性能用例。
-- [ ] **P4 scrims 降频** — `syncChatScrims` 背景关闭时不跑，`cleanText` 判断改廉价顺序在前，消除 fast + full 双跑。验收：回归测试（背景关闭零 scrims 计算、开启时结果不变）。
-- [ ] **P1 长行流式性能用例** — 补「长行流式 100 批」性能用例进门禁，覆盖此前性能测试看不见的长回复流式路径。验收：门禁（用例在性能测试中运行并守住增量复杂度口径，去墙钟化见批次 4）。
-- [ ] **P5 预算与 dom-engine 拆分决策** — 决策并记录：拆分 `dom-engine.ts`（499/500 行、五块职责）与 / 或重新评估体积预算口径（含 minify 禁令，gzip 预算本身已防伪造缩减），结论写入 ENGINEERING_SPEC。验收：文档核对（决策与理由落档）+ 门禁 `check:budget` 按新口径全绿。
-- [ ] **L-themeObs 自触发** — 消除 theme observer 自触发噪声（自身写入不再触发自身回调重跑）。验收：回归测试（主题切换只触发一轮处理、无自激循环）。
+- [x] **P1 commit 分级 / rAF 合并** — 设置滑杆 `oninput` 不再无节流直达全量 `applyAppearance`：commit 按 key 分级（纯 token 只走 `applyRootTokens`）或至少 rAF 合并。验收：回归测试（连续 input 只触发合并后的一次重型应用）+ 性能用例。 完成说明：`TOKEN_KEYS` 分级（滑杆 / 取色器 input 只走 `applyTokens` 根变量 + 面板 sync rAF 合并，松手 `change` 一次全量 `applyAppearance` 结算）；代码折叠滑杆同样只预览徽章。回归测试断言拖动零全量、松手恰一次、稳态快照与全量 apply 等价。
+- [x] **P1 childList 预筛 + cleanText 缓存** — 流式 childList 记录加廉价预筛，不再每批对整行跑 surfaces / actions / Phycat 三件套；行内 `cleanText` 单 pass 缓存，消除 O(C²) contains 过滤与重复全子树扫描。验收：属性测试（预筛不漏标、标记结果与全量路径一致）+ 长行流式性能用例（见下）。 完成说明：`prescreenRow`（dom-find）廉价预筛 Callout/高亮文本、新表面 / 操作栏候选、移除与未标记行，普通流式增量整行跳过；Phycat 只跑可能变的行；`characterData` 先查文本后查表面；surfaces/actions 行内 `cleanText` 单 pass 缓存，inner 过滤改祖先标记法去 O(C²)。属性测试 + 漏标最小反例（Callout/高亮/字符数据/新行/操作栏）守护。
+- [x] **P2 onRefresh 降频** — code-block / md-preview / timeline 插件 `onRefresh` 不再因行外变动全文档重扫，只在配置 / 路由变化时 rescan（code-block 已有自身 observer）。验收：回归测试（行外 mutation 不触发全量 rescan、配置变化仍刷新）。 完成说明：code-block 靠自身 observer 增量，`onRefresh` 仅路由 / 配置变化 rescan；md-preview 候选签名（路由/开关/候选数/子节点数）不变跳过扫描；timeline 同路由同题集跳过，`getChat` 预览只取前约 1k 字符清洗（上限 512 字）。回归测试以操作计数断言。
+- [x] **P3 floating 降频 + isVisible 顺序** — 滚动帧不再全表重验 floating 元素：floating 只在 layout / route 变化时重算、滚动帧只更新可见性；`isVisible` 先判廉价尺寸再取 `getComputedStyle`。验收：回归测试（滚动不触发全文档 findComposer）+ 性能用例。 完成说明：滚动帧只复查已知 floating 候选可见性 + 原生回到底部按钮，候选重扫只在 layout/route/feat；`findComposer` 缓存 + 失效（断开/隐藏/layout 强制）；`isVisible` 先判 rect 尺寸再 `getComputedStyle`。回归测试断言滚动帧零 composer 扫描、零尺寸零样式读取。
+- [x] **P4 scrims 降频** — `syncChatScrims` 背景关闭时不跑，`cleanText` 判断改廉价顺序在前，消除 fast + full 双跑。验收：回归测试（背景关闭零 scrims 计算、开启时结果不变）。 完成说明：bgMode off 且无同步毛玻璃、无分屏预览时跳过 scrims/unveil（分屏预览仍揭幕，保留既有行为）；候选判断几何先于 cleanText/样式；fast+full 同 DOM 世代合并（full 只补 raycast）。回归测试覆盖三态与合并计数。
+- [x] **P1 长行流式性能用例** — 补「长行流式 100 批」性能用例进门禁，覆盖此前性能测试看不见的长回复流式路径。验收：门禁（用例在性能测试中运行并守住增量复杂度口径，去墙钟化见批次 4）。 完成说明：`performance.test.ts` 新增 300 段长行 100 批流式用例，断言以操作计数为主（每批 ≤2 次 added-node 检查、零 getComputedStyle），墙钟只记录不设阈值（去墙钟化见批次 4）；末尾 Callout 仍被标记。
+- [x] **P5 预算与 dom-engine 拆分决策** — 决策并记录：拆分 `dom-engine.ts`（499/500 行、五块职责）与 / 或重新评估体积预算口径（含 minify 禁令，gzip 预算本身已防伪造缩减），结论写入 ENGINEERING_SPEC。验收：文档核对（决策与理由落档）+ 门禁 `check:budget` 按新口径全绿。 完成说明：决策为部分拆分 + 预算上调。发现/可见性/预筛拆到 `src/runtime/dom-find.ts`（dom-engine 499→442 行），取色器工厂下沉 controls（settings 499→494 行）；标记方法共享私有标记集，进一步拆分净增行数/风险大于收益，暂不拆；minify 禁令保留。去重后实测 376,842 B / gzip 107,802 B / 6,436 行，超旧上限 371 kB/106 kB/6,300，按先例（现值 + 约 3% 余量）上调至 388 kB / gzip 111 kB / 6,630 行，同步 SPEC §2.4、check-budget 与 release-budget 测试；未删用户可感知行为。
+- [x] **L-themeObs 自触发** — 消除 theme observer 自触发噪声（自身写入不再触发自身回调重跑）。验收：回归测试（主题切换只触发一轮处理、无自激循环）。 完成说明：theme observer 只在宿主 dark/light、data-theme 变化、外部清除 style（变量消失）或 mcb-* 类被抹除时探测明暗，自身写变量/类名不再自触发。回归测试断言自写零 getComputedStyle 探测、宿主切换与外部清除仍生效。
 
 > **批次 3 验收**：新增 / 更新属性测试并保留最小反例；`CHANGELOG.md` 记入 `[未发布]`；本节条目逐项勾选；全部门禁（`pnpm verify && pnpm check:budget && pnpm build:web && pnpm check:web`）全绿；本地提交不 push。
 

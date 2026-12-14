@@ -3,6 +3,8 @@ import { NARROW_MAX_WIDTH } from '../config/defaults';
 import { saveRuntimeHints } from '../core/storage';
 import { clamp } from '../core/utils';
 import type { ChatSnapshot, MuseConfig } from '../types/config';
+import { DIALOG_OWN, chatScope, cleanText, findChatPane, findComposer, findComposerCard, findMessageLog, findScrollContainer, hasPaintedBgFromStyle, hasRadius, isVisible, px, type PaneRect } from './dom-find';
+export { chatScope, cleanText, findChatPane, findComposer, findMessageLog, findScrollContainer, hasPaintedBgFromStyle, isVisible, px, type PaneRect } from './dom-find';
 
 const BG_ATTRS = { clear: 'data-mcb-bg-clear', pseudo: 'data-mcb-bg-clear-pseudo', side: 'data-mcb-bg-side', card: 'data-mcb-bg-card', header: 'data-mcb-bg-header', dock: 'data-mcb-composer-dock' };
 const bgSets = () => ({ clear: new Set<Element>(), pseudo: new Set<Element>(), side: new Set<Element>(), card: new Set<Element>(), header: new Set<Element>(), dock: new Set<Element>() });
@@ -10,7 +12,6 @@ const csOfEl = (el: Element, p?: string | null) => getComputedStyle(el, p);
 const noPtr = (el: Element) => el.classList.contains('pointer-events-none') || csOfEl(el).pointerEvents === 'none';
 const qsa = <T extends Element = HTMLElement>(s: string, r: ParentNode = document) => r.querySelectorAll<T>(s);
 const MODAL = '[role="dialog"],[role="alertdialog"],[aria-modal="true"]';
-const DIALOG_OWN = `${OWN},[role="dialog"]`;
 const FORM = `button,input,select,[role="button"],${EDITOR}`;
 const INTERACTIVE = `${FORM},a,img,video,canvas,iframe,[role="img"]`;
 const MEDIA_FORM = `p,img,video,canvas,pre,table,blockquote,${FORM}`;
@@ -24,6 +25,7 @@ const MEDIA_WRAP = '[data-hatch-thread-media],[data-hatch-video-wrapper]';
 const ACTION_CONTENT = 'video,canvas,pre,table,blockquote,[data-message-role],[data-mcb-msg-surface],[data-mcb-native-bubble],.hatch-chat-groupable-bubble';
 const SURF_ATTRS = ['data-mcb-msg-surface', 'data-mcb-msg-pad', 'data-mcb-msg-inner-clear', 'data-mcb-native-bubble'] as const;
 const markers = (attrs: readonly string[]) => attrs.map(a => `[${a}]`).join(',');
+const textCache = () => { const c = new Map<Element, string>(); return (e: Element) => c.get(e) ?? c.set(e, cleanText(e)).get(e)!; };
 const SURF_MARKERS = markers(SURF_ATTRS);
 const ACT_ATTRS = ['data-mcb-actions', 'data-mcb-actions-mode', 'data-mcb-actions-parent', 'data-mcb-action-done'] as const;
 const USER_SELS = [
@@ -32,97 +34,8 @@ const USER_SELS = [
   '[data-testid*="user_message" i]', '[class*="user-message" i]', '[class*="userMessage" i]', '[aria-label*="You said" i]', '[aria-label*="你的消息"]',
 ];
 
-export interface PaneRect { left: number; top: number; width: number; height: number; right: number; bottom: number }
-export const cleanText = (el: Element | null | undefined): string => (el?.textContent || '').replace(/\s+/g, ' ').trim();
-export const px = (v: string): number => { const n = parseFloat(v); return Number.isFinite(n) ? n : NaN; };
-const hasRadius = (cs: CSSStyleDeclaration, min = 8) => px(cs.borderTopLeftRadius) >= min || px(cs.borderTopRightRadius) >= min || px(cs.borderBottomLeftRadius) >= min || px(cs.borderBottomRightRadius) >= min;
 const rmAttrs = (el: Element, attrs: readonly string[]) => { for (const a of attrs) el.removeAttribute(a); };
 const clearMarkers = (attrs: readonly string[]) => { for (const el of document.querySelectorAll(markers(attrs))) rmAttrs(el, attrs); };
-export function isVisible(el: Element | null | undefined): el is HTMLElement {
-  if (!el || !(el instanceof Element)) return false;
-  const r = bounds(el), cs = getComputedStyle(el), op = parseFloat(cs.opacity || '1');
-  return r.width >= 2 && r.height >= 2 && cs.display !== 'none' && cs.visibility !== 'hidden' && (!Number.isFinite(op) || op !== 0);
-}
-
-export function hasPaintedBgFromStyle(cs: CSSStyleDeclaration | null): boolean {
-  if (!cs) return false;
-  if (cs.backgroundImage && cs.backgroundImage !== 'none') return true;
-  const bg = (cs.backgroundColor || '').trim();
-  if (!bg || bg === 'transparent') return false;
-  const rgba = bg.match(/^rgba\(([^)]+)\)$/);
-  if (rgba) { const p = rgba[1].split(',').map(parseFloat); return (p.length === 4 ? p[3] : 1) >= 0.04; }
-  const slash = bg.match(/\/\s*([\d.]+)(%?)\s*\)$/);
-  return slash ? parseFloat(slash[1]) / (slash[2] === '%' ? 100 : 1) >= 0.04 : true;
-}
-
-export const findMessageLog = () => document.querySelector<HTMLElement>('[role="log"]');
-export const chatScope = () => document.getElementById('hatch-chat-scroll') || findMessageLog();
-
-export function findComposer(): HTMLElement | null {
-  const cands = [...document.querySelectorAll<HTMLElement>(EDITOR)].filter((e) => !e.matches('.max-w-none') && !e.closest(`${OWN},[data-mcb-md]`) && isVisible(e));
-  if (!cands.length) return null;
-  const sc = (r: DOMRect) => (r.top > innerHeight * 0.45 ? 10000 : 0) + r.width;
-  return cands.sort((a, b) => sc(bounds(b)) - sc(bounds(a)))[0];
-}
-
-export function findScrollContainer(): HTMLElement | null {
-  const exact = document.getElementById('hatch-chat-scroll');
-  if (exact) return exact;
-  for (let c = findMessageLog(); c && c !== document.body; c = c.parentElement) if (/(auto|scroll)/.test(getComputedStyle(c).overflowY) && isVisible(c)) return c;
-  let best: HTMLElement | null = null, bestA = 0;
-  for (const el of document.querySelectorAll<HTMLElement>('main,section,div')) {
-    const r = bounds(el);
-    if (!el.closest(OWN) && /(auto|scroll)/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 40 && r.width >= 420 && r.height >= 300 && r.width * r.height > bestA) { bestA = r.width * r.height; best = el; }
-  }
-  return best;
-}
-
-export function findChatPane(scrollEl: HTMLElement | null): { el: HTMLElement | null; rect: PaneRect } {
-  let el: HTMLElement | null = scrollEl && isVisible(scrollEl) ? scrollEl : null;
-  const scrollW = el ? bounds(el).width : 0;
-  const mainEl = document.querySelector<HTMLElement>('main');
-  if (mainEl && isVisible(mainEl) && !mainEl.closest(DIALOG_OWN) && !mainEl.querySelector('aside,[data-mcb-md]')) {
-    const mr = bounds(mainEl);
-    if (mr.width >= 300 && mr.height >= 240 && (!el || (mr.width > scrollW + 8 && mr.width <= scrollW + 140))) el = mainEl;
-  }
-  if (!el) {
-    const anchor = document.querySelector<HTMLElement>('[data-hatch-chat-column]') || findMessageLog() || findComposer();
-    for (let c = anchor?.parentElement ?? null, d = 0; c && c !== document.body && d < 12; c = c.parentElement, d++) {
-      if (c.closest(DIALOG_OWN)) break;
-      const r = bounds(c);
-      if (r.width >= 360 && r.height >= 260 && !c.querySelector('aside,[data-mcb-md]')) el = c;
-    }
-  } else if (el === scrollEl) {
-    const frame = scrollEl!.closest<HTMLElement>('[data-hatch-pane-frame],[data-hatch-chat-content]');
-    if (frame && isVisible(frame) && !frame.closest(DIALOG_OWN) && !frame.querySelector('aside,[data-mcb-md]')) {
-      const fr = bounds(frame);
-      if (fr.width >= 200 && fr.height >= 160 && (!scrollW || fr.width <= scrollW + 140)) el = frame;
-    }
-  }
-  if (el) {
-    const r = bounds(el);
-    if (r.width >= 200 && r.height >= 160) return { el, rect: { left: Math.max(0, r.left), top: Math.max(0, r.top), width: r.width, height: r.height, right: r.right, bottom: r.bottom } };
-  }
-  let left = 0;
-  for (const s of document.querySelectorAll('aside,nav')) {
-    if (s.closest(DIALOG_OWN) || !isVisible(s)) continue;
-    const r = bounds(s);
-    if (r.left <= 24 && r.width >= 100 && r.width <= 460 && r.height >= innerHeight * 0.5) left = Math.max(left, Math.round(r.right));
-  }
-  return { el: null, rect: { left, top: 0, width: Math.max(200, innerWidth - left), height: innerHeight, right: innerWidth, bottom: innerHeight } };
-}
-
-function findComposerCard(composer: HTMLElement, paneW: number): HTMLElement | null {
-  const scan = (minR: number, maxH: number, inc: boolean, maxW?: number) => {
-    for (let c = composer.parentElement, d = 0; c && c !== document.body && d < 10; c = c.parentElement, d++) {
-      if (c.closest(DIALOG_OWN)) break;
-      const r = bounds(c), cs = getComputedStyle(c);
-      if (hasRadius(cs, minR) && (hasPaintedBgFromStyle(cs) || px(cs.borderTopWidth) > 0) && r.height > 0 && (inc ? r.height <= maxH : r.height < maxH) && (!maxW || r.width <= maxW)) return c;
-    }
-    return null;
-  };
-  return scan(12, 220, true) || scan(8, 420, false, paneW + 4);
-}
 
 export class DomEngine {
   private readonly bg = bgSets();
@@ -167,9 +80,9 @@ export class DomEngine {
     const cols = document.querySelectorAll<HTMLElement>('[data-hatch-chat-column]');
     if (cols.length) {
       for (const el of cols) if (!el.dataset.mcbWide && !el.closest(OWN)) el.dataset.mcbWide = 'max';
-      return findComposer();
+      return findComposer(true);
     }
-    const composer = findComposer();
+    const composer = findComposer(true);
     if (composer) {
       const mid = (r: DOMRect) => r.width >= 520 && r.width <= 1040 && Math.abs(r.left + r.width / 2 - innerWidth / 2) < innerWidth * 0.2;
       for (let d = 0, el: HTMLElement | null = composer; el && el !== document.body && d < 14; d++, el = el.parentElement) {
@@ -188,7 +101,10 @@ export class DomEngine {
   clearBgMarkers(): void { this.syncBg(bgSets()); }
 
   private syncChatScrims(scrollEl: HTMLElement | null, paneEl: HTMLElement | null, pr: PaneRect): void {
-    const scrim = new Set<Element>(), unveil = new Set<Element>();
+    const scrim = new Set<Element>(), unveil = new Set<Element>(), cfg = this.getCfg();
+    // No background, no synced-composer glass and no split file preview: nothing to unveil.
+    const glass = cfg.msgSyncComposer && (cfg.msgPreset !== 'auto' || cfg.msgAiMode !== 'auto' || cfg.msgUserMode === 'color' || cfg.msgUserMode === 'gradient');
+    if (cfg.bgMode === 'off' && !glass && !document.querySelector('[data-mcb-md]')) { syncAttrSet(this.scrimSet, scrim, 'data-mcb-chat-scrim'); syncAttrSet(this.unveilSet, unveil, 'data-mcb-chat-unveil'); return; }
     if (scrollEl && isVisible(scrollEl) && pr.width >= 200 && pr.height >= 200) {
       const comp = findComposer(), skip = `${OWN},${MODAL},[role="menu"],[role="listbox"],[role="tooltip"],[data-radix-popper-content-wrapper],[data-radix-portal],[data-floating-ui-portal],[data-mcb-md],[data-message-item],aside,nav,header,footer`;
       let scope: HTMLElement = paneEl || scrollEl;
@@ -196,9 +112,11 @@ export class DomEngine {
       const sibs = scope.parentElement && scope.parentElement !== document.body ? [...scope.parentElement.children] : [];
       for (const el of [...qsa('div,section,button', scope), ...sibs]) {
         if (el === scrollEl || el.contains(scrollEl) || (comp && el.contains(comp)) || el.closest(skip)) continue;
+        const r = bounds(el); // geometry before text/style: most candidates die here
+        if (r.width < Math.max(200, pr.width * 0.55) || r.height < Math.max(200, pr.height * 0.45) || r.left < pr.left - 48 || r.right > pr.right + 48) continue;
         if (cleanText(el) || el.querySelector(`${ROW},[data-mcb-md],img,video,canvas,pre,code,table,blockquote,input,textarea,[contenteditable="true"]`)) continue;
-        const r = bounds(el), cs = csOfEl(el);
-        if (r.width >= Math.max(200, pr.width * 0.55) && r.height >= Math.max(200, pr.height * 0.45) && r.left >= pr.left - 48 && r.right <= pr.right + 48 && (this.scrimSet.has(el) || noPtr(el) || hasPaintedBgFromStyle(cs) || (cs.backdropFilter && cs.backdropFilter !== 'none'))) scrim.add(el);
+        const cs = csOfEl(el);
+        if (this.scrimSet.has(el) || el.classList.contains('pointer-events-none') || cs.pointerEvents === 'none' || hasPaintedBgFromStyle(cs) || (cs.backdropFilter && cs.backdropFilter !== 'none')) scrim.add(el);
       }
       if (sibs.some((p) => p !== scope && !p.contains(scrollEl) && isVisible(p) && bounds(p).width >= 220 && bounds(p).height >= 240 && !p.closest(DIALOG_OWN)) || [...document.querySelectorAll('[data-mcb-md],[class*="bg-fill-primary"] > [class*="overflow-y-auto"]')].some((p) => !p.contains(scrollEl) && isVisible(p) && bounds(p).width >= 220)) {
         for (let c: HTMLElement | null = scrollEl; c && c !== document.body && bounds(c).width <= pr.width + 64 && !c.querySelector('[data-mcb-md]'); c = c.parentElement) { const op = parseFloat(csOfEl(c).opacity || '1'); if (this.unveilSet.has(c) || (Number.isFinite(op) && op > 0 && op < 0.92)) unveil.add(c); }
@@ -208,8 +126,13 @@ export class DomEngine {
     syncAttrSet(this.unveilSet, unveil, 'data-mcb-chat-unveil');
   }
 
-  markBgContainers(includeRaycast = true): void {
+  private bgGen = 0; private bgRay = false;
+  markBgContainers(includeRaycast = true, gen = 0): void {
     const cfg = this.getCfg(), scrollEl = findScrollContainer(), pane = findChatPane(scrollEl), pr = pane.rect;
+    // Same DOM generation as the preceding fast pass: scrims/marking already ran, add only raycast.
+    const augment = gen > 0 && gen === this.bgGen && includeRaycast && !this.bgRay && cfg.bgMode !== 'off';
+    if (gen) { if (gen !== this.bgGen) { this.bgGen = gen; this.bgRay = false; } if (includeRaycast) this.bgRay = true; }
+    if (augment) { const n = bgSets(); for (const k of Object.keys(BG_ATTRS) as (keyof typeof BG_ATTRS)[]) n[k] = new Set(this.bg[k]); this.raycastBg(n, cfg, pr); this.syncBg(n); return; }
     this.syncChatScrims(scrollEl, pane.el, pr);
     if (cfg.bgMode === 'off') { this.clearBgMarkers(); return; }
     this.updateBgBounds(scrollEl, pr);
@@ -270,8 +193,14 @@ export class DomEngine {
         }
       }
     }
+    if (includeRaycast) this.raycastBg(n, cfg, pr);
+    this.syncBg(n);
+  }
+
+    private raycastBg(n: ReturnType<typeof bgSets>, cfg: MuseConfig, pr: PaneRect): void {
+    const addClear = (el: Element | null) => { if (el && el !== document.body && el !== document.documentElement && el.id !== 'mcb-bg-layer' && !n.card.has(el) && !n.side.has(el) && !n.header.has(el) && !el.closest(`${OWN},${MODAL}`)) n.clear.add(el); };
     const sr = cfg.bgScope === 'global' ? { left: 0, top: 0, width: innerWidth, height: innerHeight } : pr;
-    if (includeRaycast && typeof document.elementsFromPoint === 'function' && sr.width >= 120 && sr.height >= 120) {
+    if (typeof document.elementsFromPoint === 'function' && sr.width >= 120 && sr.height >= 120) {
       const seen = new Set<Element>();
       for (const xr of [0.1, 0.5, 0.9]) for (const yr of [0.08, 0.5, 0.94]) {
         for (const el of document.elementsFromPoint(clamp(Math.round(sr.left + sr.width * xr), 4, Math.max(4, innerWidth - 5)), clamp(Math.round(sr.top + sr.height * yr), 4, Math.max(4, innerHeight - 5)))) if (el instanceof Element) seen.add(el);
@@ -288,16 +217,15 @@ export class DomEngine {
         try { if (['::before', '::after'].some((p) => { const pcs = getComputedStyle(el, p); return pcs.content !== 'none' && pcs.display !== 'none' && hasPaintedBgFromStyle(pcs); })) n.pseudo.add(el); } catch {}
       }
     }
-    this.syncBg(n);
   }
 
-  private hasMsgContent(el: Element): boolean {
+  private hasMsgContent(el: Element, textOf: (e: Element) => string = cleanText): boolean {
     if (el.matches(ACTION_CONTENT) || el.querySelector(ACTION_CONTENT)) return true;
     for (const node of el.querySelectorAll('img,p,div,section,article')) {
       if (node.closest('button,[role="button"]')) continue;
       if (node.tagName === 'IMG') { const r = bounds(node); if (r.width >= 64 && r.height >= 64) return true; }
       else if (node.tagName === 'P') {
-        if (cleanText(node).length >= 12) return true;
+        if (textOf(node).length >= 12) return true;
         const b = node.parentElement?.closest('div,section,article');
         if (b) { const cs = getComputedStyle(b); if (hasRadius(cs) && hasPaintedBgFromStyle(cs)) return true; }
       } else if (!node.querySelector('button,[role="button"],a')) {
@@ -317,14 +245,14 @@ export class DomEngine {
     }
     for (const row of targetRows ?? document.querySelectorAll<HTMLElement>('#hatch-chat-scroll [data-message-item]')) {
       if (!row.isConnected || row.closest(OWN) || (!targetRows && row.dataset.mcbActionDone === '1')) continue;
-      const rr = bounds(row), box = new Set<HTMLElement>();
+      const rr = bounds(row), box = new Set<HTMLElement>(), textOf = textCache();
       for (const btn of row.querySelectorAll<HTMLElement>('button')) {
         if (btn.closest('[data-mcb-actions],[data-mcb-gen],[data-mcb-code-toolbar]')) continue;
-        const ok = ACTION_RE.test(`${btn.getAttribute('aria-label') || ''} ${btn.title || ''}`) || (!!btn.querySelector('svg') && !cleanText(btn) && bounds(btn).width > 0 && rr.right - bounds(btn).right < 96);
+        const br = bounds(btn), ok = ACTION_RE.test(`${btn.getAttribute('aria-label') || ''} ${btn.title || ''}`) || (!!btn.querySelector('svg') && !textOf(btn) && br.width > 0 && rr.right - br.right < 96);
         if (!ok) continue;
         let cur = btn.parentElement, top: HTMLElement | null = null;
         while (cur && cur !== row) {
-          if (this.hasMsgContent(cur) || cleanText(cur).length >= 30) break;
+          if (this.hasMsgContent(cur, textOf) || textOf(cur).length >= 30) break;
           const r = bounds(cur);
           if (r.width > 0 && (r.width > 480 || r.height > 96)) break;
           top = cur; cur = cur.parentElement;
@@ -358,20 +286,22 @@ export class DomEngine {
       const rcs = csOf(row);
       if (rcs.display === 'none' || rcs.visibility === 'hidden') return;
 
-      const rowLen = cleanText(row).length;
+      const textOf = textCache(), rowLen = textOf(row).length;
       const cands = [...row.querySelectorAll<HTMLElement>('div,section,article,button')].filter((el) => {
         if (el.closest(`${OWN},[data-mcb-gen],${TOOLBAR},pre,code,table,blockquote,.katex,.MathJax,mjx-container`) || el.querySelector(TOOLBAR)) return false;
         const r = bounds(el);
-        if (role === 'assistant' && el.matches(MEDIA_WRAP) && rowLen > cleanText(el).length + 16) return false;
+        if (role === 'assistant' && el.matches(MEDIA_WRAP) && rowLen > textOf(el).length + 16) return false;
         const rem = el.dataset.mcbNativeBubble === role || el.classList.contains('hatch-chat-groupable-bubble');
         if (rem ? (r.width < 16 || r.height < 16) : (r.width < 40 || r.height < 24)) return false;
-        if ((el.tagName === 'BUTTON' && (r.width < 140 || r.height < 36 || el.matches('.rounded-10.w-full') || !!el.parentElement?.closest('.hatch-chat-groupable-bubble'))) || (!cleanText(el) && el.querySelector('button') && r.height <= 46 && r.width <= 220)) return false;
+        if ((el.tagName === 'BUTTON' && (r.width < 140 || r.height < 36 || el.matches('.rounded-10.w-full') || !!el.parentElement?.closest('.hatch-chat-groupable-bubble'))) || (!textOf(el) && el.querySelector('button') && r.height <= 46 && r.width <= 220)) return false;
         const cs = csOf(el), rad = rem || hasRadius(cs);
         const media = !!el.querySelector('img,video,canvas') && r.width < rr.width * 0.9 && rad;
         if (!(rem || hasPaintedBgFromStyle(cs) || media) || (!rad && r.width > rr.width * 0.96)) return false;
-        return !(!rem && role === 'assistant' && rowLen > 24 && cleanText(el).length < 4 && !el.querySelector('img,svg,canvas,video'));
+        return !(!rem && role === 'assistant' && rowLen > 24 && textOf(el).length < 4 && !el.querySelector('img,svg,canvas,video'));
       });
-      const inner = cands.filter((el) => !cands.some((o) => o !== el && o.contains(el)));
+      const candSet = new Set<Element>(cands), hasInner = new Set<Element>();
+      for (const el of cands) for (let a = el.parentElement; a && a !== row; a = a.parentElement) if (candSet.has(a)) hasInner.add(a);
+      const inner = cands.filter((el) => !hasInner.has(el));
       const targets = inner.length ? inner : (row.querySelector('[data-mcb-actions]') ? [] : [row]);
       const tSet = new Set<Element>(targets);
       for (const el of [row, ...row.querySelectorAll(SURF_MARKERS)]) if (!tSet.has(el)) rmAttrs(el, SURF_ATTRS);
@@ -447,12 +377,20 @@ export class DomEngine {
     syncAttrSet(this.loadingSet, next, 'data-mcb-loading-bubble');
   }
 
-  private floating?: Element[];
+  private floating?: Element[]; private knownFloating = new Set<Element>(); private labelFloating = new Set<Element>();
   markFloatingChatControls(rescan = true): void {
     if (rescan) this.floating = undefined;
     const next = new Set<Element>();
     for (const b of document.querySelectorAll('[data-pel-click="chat_scroll_to_bottom"],[data-hatch-chat-scroll-affordance="true"] button')) {
       if (!b.closest(`${DIALOG_OWN},[data-message-item]`) && isVisible(b)) next.add(b);
+    }
+    if (!rescan) { // scroll frame: visibility of known/label-matched candidates only, no composer/pane/label scans
+      for (const el of [...this.knownFloating, ...this.labelFloating]) {
+        const r = bounds(el);
+        if (el.isConnected && r.width >= 18 && r.height >= 18 && r.width <= 220 && r.height <= 72 && isVisible(el)) next.add(el);
+      }
+      syncAttrSet(this.scrollBtnSet, next, 'data-mcb-scroll-bottom');
+      return;
     }
     const scope = chatScope(), comp = findComposer();
     if (scope && comp) {
@@ -462,33 +400,42 @@ export class DomEngine {
         while (root.parentElement && !root.contains(comp)) root = root.parentElement;
         this.floating ??= [...root.querySelectorAll(`:is(button,[role="button"],a):not(:is(${ROW},${OWN},[data-mcb-gen]) *)`)];
         const labelRe = /查看更多|[跳回]到底部|新消息|\d+\s*(?:条消息|(?:new\s*)?messages?)|(?:scroll|jump)\s*to\s*bottom/i;
+        this.labelFloating.clear();
         for (const el of this.floating) {
-          const r = bounds(el);
-          if (!el.isConnected || next.has(el) || el.closest(`${MODAL},aside,nav,header,[data-mcb-bg-card],[data-mcb-code-toolbar],[data-mcb-actions],pre,code`) || !isVisible(el) || r.width < 18 || r.height < 18 || r.width > 220 || r.height > 72) continue;
+          if (!el.isConnected || next.has(el) || el.closest(`${MODAL},aside,nav,header,[data-mcb-bg-card],[data-mcb-code-toolbar],[data-mcb-actions],pre,code`)) continue;
           const lbl = `${cleanText(el)} ${el.getAttribute('aria-label') || ''} ${(el as HTMLElement).title || ''} ${el.querySelector('[aria-label]')?.getAttribute('aria-label') || ''}`;
+          if (labelRe.test(lbl)) this.labelFloating.add(el); // may appear on scroll even if hidden now
+          const r = bounds(el);
+          if (!isVisible(el) || r.width < 18 || r.height < 18 || r.width > 220 || r.height > 72) continue;
           const gap = ar.top - r.bottom, cx = (r.left + r.right) / 2, svg = el.querySelector('svg');
           const posOk = Math.abs(cx - (pane.rect.left + pane.rect.width / 2)) <= pane.rect.width * 0.22 || (pane.rect.right - r.right <= 140 && r.left >= pane.rect.left + pane.rect.width * 0.45);
           if (labelRe.test(lbl) || (gap >= -8 && gap <= 180 && posOk && hasRadius(getComputedStyle(el)) && !!svg && /down|arrow|chevron|bottom|向下|底部/i.test(`${lbl} ${svg.getAttribute('class') || ''} ${svg.getAttribute('aria-label') || ''}`))) next.add(el);
         }
       }
     }
+    this.knownFloating = new Set(next);
     syncAttrSet(this.scrollBtnSet, next, 'data-mcb-scroll-bottom');
   }
 
   getChat(): ChatSnapshot & { via: string } {
     const scroll = findScrollContainer(), chat = scroll || findMessageLog() || document;
+    // Preview only ever displays/searches the head: collect at most ~1k chars, never clean full text.
     const preview = (el: Element): string => {
-      let raw = cleanText(el.querySelector('[data-message-accessibility-surrogate]'));
-      if (!raw && el.querySelector('.mcb-code-bar')) { const c = el.cloneNode(true) as Element; c.querySelectorAll('.mcb-code-bar').forEach((b) => b.remove()); raw = cleanText(c); }
-      else if (!raw) raw = cleanText(el);
-      return raw.replace(/^(用户消息|助手消息|你|You)\s*[:：]\s*/i, '').trim();
+      const sur = el.querySelector('[data-message-accessibility-surrogate]');
+      let raw = sur ? (sur.textContent || '').slice(0, 1024) : '';
+      if (!raw) {
+        const skipBar = !!el.querySelector('.mcb-code-bar'), walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let n = walker.nextNode(); n && raw.length < 1024; n = walker.nextNode())
+          if (!skipBar || !n.parentElement?.closest('.mcb-code-bar')) raw += `${n.nodeValue} `;
+      }
+      return raw.replace(/\s+/g, ' ').trim().replace(/^(用户消息|助手消息|你|You)\s*[:：]\s*/i, '').slice(0, 512);
     };
     for (const sel of USER_SELS) {
       const questions: ChatSnapshot['questions'] = [];
       for (const element of chat.querySelectorAll<HTMLElement>(sel)) {
         const parent = element.parentElement?.closest(sel);
-        if (element.closest(`${OWN},[data-hatch-status-panel-surface]`) || (parent && chat.contains(parent) && cleanText(parent) === cleanText(element))) continue;
         const text = preview(element);
+        if (element.closest(`${OWN},[data-hatch-status-panel-surface]`) || (parent && chat.contains(parent) && preview(parent) === text && (text.length < 512 || (parent.textContent || '').length === (element.textContent || '').length))) continue;
         if (text || element.dataset.messageId) questions.push({ element, text: text || '图片或附件' });
       }
       if (questions.length) return { scroll, via: sel, questions };

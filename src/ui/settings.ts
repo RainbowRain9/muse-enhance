@@ -8,7 +8,7 @@ import { SURFACE_MATERIALS, THEME_GROUPS, adoptThemeOrigin, applyMaterialOverlay
 import { exportConfigToJson, exportWarnings } from '../core/config-io';
 import { encodeThemeShareCode, parseConfigInput, SHARE_KEYS } from '../core/share-code';
 import { deleteLocalBgRecord, loadConfig, onSaveError, saveConfig, watchConfigSync } from '../core/storage';
-import { debounce, normalizeHex } from '../core/utils';
+import { debounce } from '../core/utils';
 import { createCodeBlockControls } from '../features/code-block/settings';
 import { createMdPreviewControls } from '../features/md-preview/settings';
 import { createTimelineControls } from '../features/timeline/settings';
@@ -18,7 +18,7 @@ import { resolveBgView, resolveScrimColor } from '../runtime/tokens';
 import { settingsCss } from '../styles';
 import type { MuseConfig, SettingsTabId } from '../types/config';
 import { EntryTriggerController, INPUTS } from './entry-trigger';
-import { fields, el, group, note, pendingExternalRow, trapTab, button, selectButton } from './controls';
+import { colorFields, fields, el, group, note, pendingExternalRow, trapTab, button, selectButton, TOKEN_KEYS } from './controls';
 import { NativeSettingsHost } from './native-settings-host';
 import { createPhycatControls } from './phycat-controls';
 import { createThemeBundleControls } from './theme-bundles';
@@ -83,10 +83,23 @@ export function mountSettings(
   const focus = (el?: HTMLElement | null) => el?.focus({ preventScroll: true });
   const tabs = settingsEl.querySelectorAll<HTMLButtonElement>('.mcb-v2-tab-btn'), panels = settingsEl.querySelectorAll<HTMLElement>('.mcb-v2-panel');
   const panelOf = (id: SettingsTabId) => q(`[data-v2-panel="${id}"]`);
-  const commit = () => { clearStaleActiveTheme(cfg, resolveEffectiveTone(cfg.themeMode, isDark())); saveConfig(cfg); (applyAppearance ?? onAppearance)?.(); syncAll(); };
+  let syncFrame = 0;
+  // Token scrubbing (slider / picker input) previews via root tokens only and coalesces panel sync
+  // to one per frame; the release `change` (and every structural edit) settles with a full commit,
+  // so the resting state is identical to a full applyAppearance.
+  const commit = (key?: string) => {
+    clearStaleActiveTheme(cfg, resolveEffectiveTone(cfg.themeMode, isDark())); saveConfig(cfg);
+    if (key && TOKEN_KEYS.has(key) && runtime) {
+      runtime.applyTokens();
+      if (!syncFrame) syncFrame = requestAnimationFrame(() => { syncFrame = 0; syncAll(); });
+      return;
+    }
+    cancelAnimationFrame(syncFrame); syncFrame = 0;
+    (applyAppearance ?? onAppearance)?.(); syncAll();
+  };
   const saveMsg = q('#mcb-v2-save-msg');
   onSaveError(label => { const text = label ? `⚠ ${label}保存失败（存储空间不足或隐私模式），改动可能未保存` : ''; if (saveMsg.textContent !== text) saveMsg.textContent = text; });
-  const markCustom = () => { cfg.msgPreset = 'custom'; commit(); };
+  const markCustom = (key?: string) => { cfg.msgPreset = 'custom'; commit(key); };
   const { check: mkChk, range: mkRng, seg: mkSeg, reset: mkReset, choices, syncers, sync } = fields(cfg, commit);
   const clearImage = runtime?.clearLocalBg ?? deleteLocalBgRecord;
   const scope = (id: string, key: 'fontScope' | 'bgScope', attr: string) =>
@@ -96,26 +109,8 @@ export function mountSettings(
   const themes = createThemeBundleControls(cfg, commit, isDark);
   const shareRow = el(`<div class="mcb-v2-share-row">${button('v2-share-btn', '复制分享码')}${status('share')}</div>`);
   const bgPresetWrap = el(`<div id="mcb-bg-preset-wrap" class="mcb-col" hidden><label>渐变预设</label><div class="mcb-bg-grid" id="mcb-bg-grid">${BG_PRESETS.map((p) => `<button class="mcb-bg-tile" type="button" data-bg-preset="${p.id}" style="background:${p.css}"><span>${p.label}</span></button>`).join('')}</div></div>`);
-  // Native picker, typed hex and preset swatches share one commit/sync path.
-  const colorPair = (id: string, key: 'bgColor' | `msg${'Ai' | 'User'}Color${'' | '2'}`, save: () => void, suffix = '') => {
-    const row = el(`<div class="mcb-color-${key === 'bgColor' ? 'row' : 'mini'}"><input id="${id}-picker${suffix}" type="color"><input id="${id}-hex${suffix}" type="text" maxlength="9"></div>`);
-    const [picker, hex] = row.querySelectorAll('input');
-    picker.oninput = () => { cfg[key] = hex.value = picker.value; save(); };
-    hex.oninput = debounce(() => { const color = normalizeHex(hex.value, ''); if (color) { cfg[key] = color; save(); } }, 150);
-    syncers.push(() => { picker.value = normalizeHex(cfg[key], DEFAULTS[key]); if (document.activeElement !== hex) hex.value = picker.value; });
-    return row;
-  };
-  const swatches = (id: string, attr: string, list: typeof BG_COLOR_SWATCHES, key: 'bgColor' | 'msgAiColor' | 'msgUserColor', save: () => void) => {
-    const row = el(`<div class="mcb-swatches" id="${id}"></div>`);
-    for (const { hex, label } of list) {
-      const item = el(`<button class="mcb-swatch" type="button" data-${attr}="${hex}" title="${label}" style="background:${hex}"></button>`);
-      item.onclick = () => { cfg[key] = hex; save(); };
-      if (key === 'bgColor') syncers.push(() => item.classList.toggle('mcb-swatch-on', cfg[key] === hex));
-      row.append(item);
-    }
-    return row;
-  };
-  const saveColor = () => { cfg.bgMode = 'color'; commit(); };
+  const { colorPair, swatches } = colorFields(cfg, syncers);
+  const saveColor = (key?: string) => { const was = cfg.bgMode; cfg.bgMode = 'color'; commit(was === 'color' ? key : undefined); };
   const bgColorWrap = el(`<div id="mcb-bg-color-wrap" class="mcb-col" hidden><label for="mcb-bg-color-hex">背景颜色</label></div>`);
   bgColorWrap.append(colorPair('mcb-bg-color', 'bgColor', saveColor), swatches('mcb-bg-swatches', 'swatch', BG_COLOR_SWATCHES, 'bgColor', saveColor));
   const bgImageWrap = el(`<div id="mcb-bg-image-wrap" class="mcb-col" hidden><label for="mcb-bg-url">图片链接（HTTPS URL）</label><input id="mcb-bg-url" type="text" placeholder="https://… 或上传本地图"><div class="mcb-file-row">${button('bg-upload-btn', '上传本地图片')}<button class="mcb-btn" id="mcb-bg-clear-local" type="button" hidden>清除本地图</button><input id="mcb-bg-file" type="file" accept="image/*" hidden></div><div class="mcb-bg-status" id="mcb-bg-status"></div></div>`);
@@ -151,8 +146,8 @@ export function mountSettings(
     const sec = el('<div class="mcb-msg-sec"></div>');
     const seg = mkSeg(`${id}-mode`, mode, `${p}-mode`, [['auto', ai ? '随背景' : '随主题'], ['color', '纯色'], ['gradient', '渐变'], [hide, ai ? '无框' : '原生']], undefined, markCustom);
     const colors = el(`<div class="mcb-col" id="${id}-color-wrap"><div class="mcb-color-pair"></div></div>`);
-    const save = () => { if (cfg[mode] !== 'gradient') cfg[mode] = 'color'; markCustom(); };
-    const second = colorPair(id, `${key}2`, () => { cfg[mode] = 'gradient'; markCustom(); }, '2');
+    const save = (key?: string) => { if (cfg[mode] !== 'gradient') cfg[mode] = 'color'; markCustom(key); };
+    const second = colorPair(id, `${key}2`, (k) => { cfg[mode] = 'gradient'; markCustom(k); }, '2');
     second.id = `${id}-color2-wrap`;
     colors.firstElementChild!.append(colorPair(id, key, save), second);
     colors.append(swatches(`${id}-swatches`, `${p}-swatch`, ai ? MSG_AI_SWATCHES : MSG_USER_SWATCHES, key, save));

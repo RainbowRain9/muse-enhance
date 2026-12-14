@@ -148,4 +148,66 @@ describe('Performance Benchmarks (100x+ Speedup & Zero-Latency Switch)', () => {
     expect(speedup).toBeGreaterThan(50);
     engine.dispose();
   });
+
+  it('streams 100 plain batches into a long row with per-batch cost independent of row length', async () => {
+    const cfg: MuseConfig = { ...DEFAULTS, bubbles: true, phycat: true };
+    const pane = document.createElement('div');
+    pane.setAttribute('data-hatch-chat-content', 'true');
+    const scroll = document.createElement('div');
+    scroll.id = 'hatch-chat-scroll';
+    scroll.setAttribute('role', 'log');
+    const row = makeMessageRow(1);
+    const bubble = row.firstElementChild as HTMLElement;
+    // Long reply already on screen: 300 paragraphs before streaming continues.
+    for (let i = 0; i < 300; i++) {
+      const p = document.createElement('p');
+      p.textContent = `已有长回复段落 ${i}，包含足够多的正文内容用于拉长行。`;
+      bubble.append(p);
+    }
+    scroll.append(row);
+    pane.append(scroll);
+    document.body.append(pane);
+    mockRect(pane, rect(260, 0, 1020, 800));
+    mockRect(scroll, rect(260, 0, 1020, 800));
+    rt = bootRuntime({ config: cfg });
+    rt.refreshNow();
+    expect(bubble.dataset.mcbMsgSurface).toBe('assistant');
+    await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+
+    // Operation-count gate (wall clock only logged): plain batches must not rescan the long row.
+    let qsa = 0, cs = 0;
+    const elQsa = Element.prototype.querySelectorAll, docQsa = document.querySelectorAll, origCs = window.getComputedStyle;
+    const elQs = Element.prototype.querySelector, docQs = document.querySelector;
+    Element.prototype.querySelectorAll = function (this: Element, sel: string) { qsa++; return elQsa.call(this, sel); } as typeof elQsa;
+    Element.prototype.querySelector = function (this: Element, sel: string) { qsa++; return elQs.call(this, sel); } as typeof elQs;
+    document.querySelectorAll = ((sel: string) => { qsa++; return docQsa.call(document, sel); }) as typeof docQsa;
+    document.querySelector = ((sel: string) => { qsa++; return docQs.call(document, sel); }) as typeof docQs;
+    window.getComputedStyle = ((el: Element, pseudo?: string | null) => { cs++; return origCs.call(window, el, pseudo); }) as typeof origCs;
+    const t0 = performance.now();
+    try {
+      for (let i = 0; i < 100; i++) {
+        const p = document.createElement('p');
+        p.textContent = `流式批次 ${i} 的普通文本增量。`;
+        bubble.append(p);
+        await Promise.resolve(); await Promise.resolve();
+      }
+    } finally {
+      Element.prototype.querySelectorAll = elQsa;
+      Element.prototype.querySelector = elQs;
+      document.querySelectorAll = docQsa;
+      document.querySelector = docQs;
+      window.getComputedStyle = origCs;
+    }
+    const elapsed = performance.now() - t0;
+    console.info(`[Bench] long-row streaming 100 batches: qsa=${qsa} getComputedStyle=${cs} wall=${elapsed.toFixed(1)}ms (auxiliary)`);
+    expect(cs).toBe(0);
+    expect(qsa).toBeLessThanOrEqual(200); // <=2 added-node checks per batch regardless of the 300-paragraph row
+
+    // Marking still lands when a candidate finally streams in (no missed marks).
+    const bq = document.createElement('blockquote');
+    bq.innerHTML = '<p>[!warning] 长行末尾的提示框</p>';
+    bubble.append(bq);
+    await Promise.resolve(); await Promise.resolve();
+    expect(bq.classList.contains('mcb-callout')).toBe(true);
+  });
 });

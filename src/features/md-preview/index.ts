@@ -39,8 +39,26 @@ export function syncMarkdownPreviews(cfg: MuseConfig, root: ParentNode = documen
   return list;
 }
 
-const apply = (ctx: FeatureContext) => { syncMarkdownPreviews(ctx.getConfig()); };
+let lastSig = '';
+const apply = (ctx: FeatureContext) => {
+  const cfg = ctx.getConfig();
+  if (!cfg.mdPreview) { lastSig = ''; if (marked.size) syncMarkdownPreviews(cfg); return; }
+  // Cheap signature before the candidate scan: route, flags, candidate count and their direct
+  // child counts. Unchanged means the same previews; only their Phycat content may need enhancing.
+  const signature = () => {
+    const cands = document.querySelectorAll(CAND);
+    let kids = 0; for (const c of cands) kids += c.childElementCount;
+    return [location.href, cfg.mdPreviewPhycat, cfg.phycat, cfg.phycatCallout, cfg.phycatMark, cands.length, kids, marked.size].join('|');
+  };
+  if (signature() === lastSig && [...marked].every((el) => el.isConnected)) {
+    if (cfg.mdPreviewPhycat && marked.size) enhancePhycat(cfg, marked);
+    return;
+  }
+  syncMarkdownPreviews(cfg);
+  lastSig = signature(); // after marking, so marked.size in the signature is the resting value
+};
 const dispose = () => {
+  lastSig = '';
   for (const el of marked) revert(el);
   syncAttrSet(marked, new Set(), ATTR);
   syncAttrSet(phyMarked, new Set(), PHY_ATTR);

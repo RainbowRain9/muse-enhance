@@ -6,7 +6,7 @@ import { CODE_THEMES, resolveCodeTheme } from './theme';
 export function createCodeBlockControls(cfg: CodeBlockConfig, onChange: () => void) {
   const controls = document.createElement('div');
   controls.className = 'mcb-code-settings';
-  const commit = () => { sync(); onChange(); };
+  const commit = (key?: string) => { sync(); if (!key) onChange(); }; // fold slider previews the badge only; release settles
   const { check, range, reset, sync, syncers } = fields(cfg, commit);
   const tile = (id: CodeThemeId, label: string) => {
     const btn = el(`<button type="button" class="mcb-code-theme-tile" data-code-theme="${id}"><span class="mcb-code-theme-name">${label}</span><span class="mcb-code-theme-preview"><span>const</span> <span>fn</span><span>()</span> <span>"str"</span> <span>42</span> <span>// c</span></span></button>`);

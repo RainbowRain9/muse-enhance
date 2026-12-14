@@ -1,4 +1,5 @@
 import { DEFAULTS, RANGES, sanitizeConfigNumber } from '../config/defaults';
+import { debounce, normalizeHex } from '../core/utils';
 import type { MuseConfig } from '../types/config';
 
 type Keys<T, V> = Extract<{ [K in keyof T]: T[K] extends V ? K : never }[keyof T], keyof MuseConfig>;
@@ -23,25 +24,31 @@ export function selectButton(btn: HTMLElement, on: boolean, active = 'is-active'
   btn.setAttribute(attr, String(on));
 }
 
-/** Each host owns its commit policy. Values are bound to typed keys, not DOM attributes. */
-export function fields<T extends Partial<MuseConfig>>(cfg: T, commit: () => void) {
+/** Continuous controls (sliders / color pickers) whose live preview is pure root tokens: hosts may
+ * apply them without the full appearance pass and settle with a full commit on `change` (release). */
+export const TOKEN_KEYS = new Set('width bgOverlay bgToneOverlay bgBlur msgAiOpacity msgUserOpacity msgBlur msgSaturate msgRadius fontSize lineHeight letterSpacing mdPreviewWidth bgColor msgAiColor msgAiColor2 msgUserColor msgUserColor2'.split(' '));
+
+/** Each host owns its commit policy. Values are bound to typed keys, not DOM attributes. A commit
+ * argument names the continuous key being scrubbed; no argument means a full (structural) commit. */
+export function fields<T extends Partial<MuseConfig>>(cfg: T, commit: (key?: string) => void) {
   const syncers: (() => void)[] = [], values = cfg as Record<string, unknown>;
   const sync = () => syncers.forEach(fn => fn());
-  const check = (id: string, key: Keys<T, boolean>, label: string, save: (v: boolean) => void = commit) => {
+  const check = (id: string, key: Keys<T, boolean>, label: string, save: (v: boolean) => void = () => commit()) => {
     const row = el(`<div class="mcb-row"><label for="${id}">${label}</label><input id="${id}" type="checkbox"></div>`);
     const input = row.querySelector('input')!;
     input.onchange = () => { values[key] = input.checked; save(input.checked); };
     syncers.push(() => { input.checked = !!cfg[key]; });
     return row;
   };
-  const range = (id: string, key: Keys<T, number> & keyof typeof RANGES, label: string, unit: string | ((n: number) => string), extra?: Element, save = commit) => {
+  const range = (id: string, key: Keys<T, number> & keyof typeof RANGES, label: string, unit: string | ((n: number) => string), extra?: Element, save: (key?: string) => void = commit) => {
     const [min, max, step] = RANGES[key], valueId = id.replace(/-range$/, '') + '-val';
     const col = el(`<div class="mcb-col"><div class="mcb-col-head"><label for="${id}">${label}</label><span class="mcb-badge" id="${valueId}"></span></div><input id="${id}" type="range" min="${min}" max="${max}" step="${step}"></div>`);
     const input = col.querySelector('input')!, badge = col.querySelector('.mcb-badge')!;
     if (extra) col.append(extra);
     if (extra?.classList.contains('mcb-v2-subnote')) input.setAttribute('aria-describedby', extra.id);
     const field = () => key === 'bgOverlay' && cfg.bgMode !== 'image' ? 'bgToneOverlay' : key;
-    input.oninput = () => { values[field()] = sanitizeConfigNumber(key, input.valueAsNumber); save(); };
+    input.oninput = () => { values[field()] = sanitizeConfigNumber(key, input.valueAsNumber); save(field()); };
+    input.onchange = () => commit(); // release/blur settles token scrubbing with one full commit
     syncers.push(() => {
       const n = Number(values[field()]); input.value = String(Math.max(min, n));
       badge.textContent = typeof unit === 'string' ? n + unit : unit(n);
@@ -93,4 +100,30 @@ export function pendingExternalRow(label: string, hosts: string[], onEnable: () 
   enable.onclick = () => { onEnable(); row.remove(); };
   ignore.onclick = () => row.remove();
   return row;
+}
+
+type ColorKey = 'bgColor' | `msg${'Ai' | 'User'}Color${'' | '2'}`;
+/** Native picker, typed hex and preset swatches share one commit/sync path. Picker input is a
+ * token scrub (save(key)); release (`change`) and swatch clicks settle with a full save(). */
+export function colorFields(cfg: MuseConfig, syncers: (() => void)[]) {
+  const colorPair = (id: string, key: ColorKey, save: (key?: string) => void, suffix = '') => {
+    const row = el(`<div class="mcb-color-${key === 'bgColor' ? 'row' : 'mini'}"><input id="${id}-picker${suffix}" type="color"><input id="${id}-hex${suffix}" type="text" maxlength="9"></div>`);
+    const [picker, hex] = row.querySelectorAll('input');
+    picker.oninput = () => { cfg[key] = hex.value = picker.value; save(key); };
+    picker.onchange = () => save();
+    hex.oninput = debounce(() => { const color = normalizeHex(hex.value, ''); if (color) { cfg[key] = color; save(key); } }, 150);
+    syncers.push(() => { picker.value = normalizeHex(cfg[key], DEFAULTS[key]); if (document.activeElement !== hex) hex.value = picker.value; });
+    return row;
+  };
+  const swatches = (id: string, attr: string, list: readonly { hex: string; label: string }[], key: 'bgColor' | 'msgAiColor' | 'msgUserColor', save: (key?: string) => void) => {
+    const row = el(`<div class="mcb-swatches" id="${id}"></div>`);
+    for (const { hex, label } of list) {
+      const item = el(`<button class="mcb-swatch" type="button" data-${attr}="${hex}" title="${label}" style="background:${hex}"></button>`);
+      item.onclick = () => { cfg[key] = hex; save(); };
+      if (key === 'bgColor') syncers.push(() => item.classList.toggle('mcb-swatch-on', cfg[key] === hex));
+      row.append(item);
+    }
+    return row;
+  };
+  return { colorPair, swatches };
 }

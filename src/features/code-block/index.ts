@@ -13,7 +13,7 @@ const eligible = (pre: HTMLPreElement) => pre.isConnected && pre.matches(MESSAGE
 const blocks = new Map<HTMLPreElement, CodeBlock>(), dirty = new Set<HTMLPreElement>();
 const watchKeys = [...Object.keys(CODE_BLOCK_DEFAULTS), 'phycat', 'phycatTheme', 'phycatCustomId'] as (keyof MuseConfig)[];
 let config: MuseConfig = DEFAULTS, theme = codeThemeState(DEFAULTS), dark = false;
-let style: HTMLStyleElement | undefined, obs: MutationObserver | undefined, ro: ResizeObserver | undefined, frame = 0, rescan = false;
+let style: HTMLStyleElement | undefined, obs: MutationObserver | undefined, ro: ResizeObserver | undefined, frame = 0, rescan = false, lastHref = '';
 
 function syncTone(next: boolean) {
   if (!theme.linked || next === dark) return;
@@ -70,18 +70,25 @@ function apply(ctx: FeatureContext): void {
     obs.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'data-language', 'data-lang', 'language', 'aria-label', 'title', 'download', 'data-mcb-md'] });
     if (typeof ResizeObserver !== 'undefined') ro = new ResizeObserver((es) => { for (const { target } of es) if (target instanceof HTMLPreElement && target.dataset.mcbWrap === 'true') blocks.get(target)?.updateGutter(); });
   }
-  rescan = true;
+  rescan = true; lastHref = location.href;
   if (document.body) flush(); else schedule();
 }
 
 function dispose(): void {
   obs?.disconnect(); obs = undefined; ro?.disconnect(); ro = undefined;
-  cancelAnimationFrame(frame); frame = 0; rescan = false; dirty.clear();
+  cancelAnimationFrame(frame); frame = 0; rescan = false; lastHref = ''; dirty.clear();
   for (const b of blocks.values()) b.dispose(); blocks.clear(); style?.remove(); style = undefined;
 }
 
 export const codeBlockPlugin: FeaturePlugin = {
-  id: 'code-block', name: '代码块美化', init: apply, onRefresh: apply,
+  id: 'code-block', name: '代码块美化', init: apply,
+  // Own observer already tracks code blocks incrementally; a full rescan is only for route/config.
+  onRefresh(ctx) {
+    const next = ctx.getConfig();
+    if (!obs || !style?.isConnected || location.href !== lastHref || watchKeys.some(k => next[k] !== config[k])) return apply(ctx);
+    syncTone(ctx.isDark());
+    if (dirty.size || rescan) schedule();
+  },
   onAppearance(ctx) {
     const next = ctx.getConfig();
     if ((next.phycatCustomId && next.codeTheme === 'auto') || watchKeys.some(k => next[k] !== config[k])) apply(ctx);
