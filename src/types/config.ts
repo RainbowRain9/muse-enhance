@@ -19,7 +19,7 @@ export type MsgShadowStyle = 'none' | 'soft' | 'float';
 export type EntryMode = 'native' | 'topbar' | 'floating';
 export type ThemeMode = 'auto' | 'light' | 'dark';
 export type ChatSuggestionStyle = 'rail' | 'pill' | 'soft';
-export type SettingsTabId = 'appearance' | 'bubbles' | 'typography' | 'layout' | 'general';
+export type SettingsTabId = 'appearance' | 'bubbles' | 'typography' | 'markdown' | 'layout' | 'general';
 export type CodeThemeId =
   | 'auto'
   | 'one-dark'

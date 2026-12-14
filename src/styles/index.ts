@@ -2,4 +2,4 @@
 export { default as runtimeCss } from '../runtime/style.css?inline';
 export { default as codeCss } from '../features/code-block/style.css?inline';
 export { default as timelineCss } from '../features/timeline/style.css?inline';
-export { default as settingsV2Css } from './settings-v2.css?inline';
+export { default as settingsCss } from './settings.css?inline';

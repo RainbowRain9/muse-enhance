@@ -90,8 +90,7 @@ export function releaseCodeThemeStyle(owner: object): void {
   themeStyle?.remove(); themeStyle = lastLight = lastDark = undefined;
 }
 export function classifyTokenColor(color: string): CodeToken | null {
-  const raw = color.trim();
-  const rgb = parseRgb(/^#[0-9a-f]{8}$/i.test(raw) ? raw.slice(0, 7) : raw);
+  const rgb = parseRgb(color);
   if (!rgb) return null;
   // Normalize before subtracting: the rounding at hue boundaries affects token selection.
   const r = rgb[0] / 255, g = rgb[1] / 255, b = rgb[2] / 255;

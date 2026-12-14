@@ -10,6 +10,12 @@ export const el = <T extends HTMLElement = HTMLElement>(html: string): T => {
 
 export const option = (textContent: string, value = '', title = '') => Object.assign(document.createElement('option'), { textContent, value, title });
 export const button = (id: string, text: string, extra = '') => `<button type="button" class="mcb-btn${extra}" id="mcb-${id}">${text}</button>`;
+export const note = (text: string) => el(`<div class="mcb-v2-subnote">${text}</div>`);
+export const group = (title: string | null, nodes: Element[], extra = ''): HTMLElement => {
+  const g = el(`<section class="mcb-v2-group">${title ? `<div class="mcb-v2-group-title">${title}</div>` : ''}<div class="mcb-v2-card ${extra}"></div></section>`);
+  g.lastElementChild!.append(...nodes);
+  return g;
+};
 export function selectButton(btn: HTMLElement, on: boolean, active = 'is-active', attr = 'aria-pressed') {
   btn.classList.toggle(active, on);
   btn.setAttribute(attr, String(on));

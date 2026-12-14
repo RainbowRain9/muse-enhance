@@ -96,12 +96,19 @@ export function colorLuminance(colorStr: string | null | undefined): number {
   return rgb ? rgbLuminance(rgb) : NaN;
 }
 
-/** CSS functional colors and hex share the same transparent-color threshold. */
+/** One parser for 3/4/6/8-digit hex, rgb()/rgba() and hsl()/hsla(); an rgb()/rgba() alpha at or below .01 counts as transparent. */
 export function parseRgb(raw: string): RgbTuple | null {
-  const hex = normalizeHex(raw, '');
+  const s = raw.trim(), hex = normalizeHex(s.length === 9 ? s.slice(0, 7) : s.length === 5 ? s.slice(0, 4) : s, '');
   if (hex) return hexToRgb(hex);
-  const m = raw.match(/^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:[\s,/]+([\d.]+%?))?/i);
-  if (!m) return null;
-  const alpha = parseFloat(m[4] || '1') / (m[4]?.endsWith('%') ? 100 : 1);
-  return alpha <= 0.01 ? null : [parseFloat(m[1]), parseFloat(m[2]), parseFloat(m[3])];
+  const m = s.match(/^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:[\s,/]+([\d.]+%?))?/i);
+  if (m) {
+    const alpha = parseFloat(m[4] || '1') / (m[4]?.endsWith('%') ? 100 : 1);
+    return alpha <= 0.01 ? null : [parseFloat(m[1]), parseFloat(m[2]), parseFloat(m[3])];
+  }
+  const hsl = /^hsla?\(\s*([+-]?[\d.]+)\s*(deg|grad|rad|turn)?[\s,]+([\d.]+)%[\s,]+([\d.]+)%/i.exec(s);
+  if (!hsl) return null;
+  const h = parseFloat(hsl[1]) * (hsl[2] ? { deg: 1, grad: 0.9, rad: 180 / Math.PI, turn: 360 }[hsl[2].toLowerCase() as 'deg'] : 1);
+  const l = parseFloat(hsl[4]) / 100, a = parseFloat(hsl[3]) / 100 * Math.min(l, 1 - l);
+  // CSS spec hue → channel; k is wrapped into [0, 12) so negative hues stay correct.
+  return [0, 8, 4].map((n) => { const k = ((n + h / 30) % 12 + 12) % 12; return 255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))); }) as unknown as RgbTuple;
 }

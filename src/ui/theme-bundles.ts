@@ -25,10 +25,7 @@ const slotDesc = (slots: SlotKind, theme: CustomTheme): string => slots === 'dua
 
 function formatTime(iso: string): string {
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toDateString() === new Date().toDateString()
-    ? d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
-    : d.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' });
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 function paintThumb(thumb: HTMLElement, patch: ThemePatch, fallbackTone: ThemeTone): void {

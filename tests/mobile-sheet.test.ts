@@ -8,8 +8,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULTS } from '../src/config/defaults';
-import { mountSettingsV2, type SettingsV2Handle } from '../src/ui/settings-v2';
-import settingsCss from '../src/styles/settings-v2.css?inline';
+import { mountSettings, type SettingsHandle } from '../src/ui/settings';
+import settingsCss from '../src/styles/settings.css?inline';
 
 type EntryMode = 'native' | 'topbar' | 'floating';
 
@@ -36,12 +36,12 @@ const COARSE = /@media\s*\(\s*hover\s*:\s*none\s*\)\s*,\s*\(\s*pointer\s*:\s*coa
 const TABS_520 = /@container\s*\(\s*(?:max-width\s*:\s*520px|width\s*<=\s*520px)\s*\)/;
 const NARROW_410 = /@container\s*\(\s*(?:max-width\s*:\s*410px|width\s*<=\s*410px)\s*\)/;
 
-let handle: SettingsV2Handle | null = null;
+let handle: SettingsHandle | null = null;
 
 const injectedCss = (): string => document.getElementById('mcb-v2-style')?.textContent ?? '';
 
-function mount(entryMode: EntryMode = 'floating'): SettingsV2Handle {
-  handle = mountSettingsV2('0.16.0', { ...DEFAULTS, entryMode });
+function mount(entryMode: EntryMode = 'floating'): SettingsHandle {
+  handle = mountSettings('0.16.0', { ...DEFAULTS, entryMode });
   expect(handle).not.toBeNull();
   return handle!;
 }
@@ -74,7 +74,8 @@ describe('phone bottom-sheet styles', () => {
 
     const phone = cssBlock(injectedCss(), PHONE_640);
     expect(phone).not.toBe('');
-    expect(phone).toContain('#mcb-root.mcb-v2 #mcb-settings:not(.mcb-v2-embedded)');
+    // The drawer rule targets the standalone surface only; the embedded host keeps its 100% flow layout.
+    expect(phone).toMatch(/#mcb-settings:not\(\.mcb-v2-embedded\)\s*\{[^}]*width:\s*100vw/);
     expect(phone).not.toContain('#mcb-settings.mcb-v2-embedded');
     expect(phone).toMatch(/inset:\s*auto\s+0\s+0/);
     expect(phone).toMatch(/width:\s*100vw/);
@@ -203,10 +204,10 @@ describe('narrow entry triggers', () => {
 });
 
 describe('phone tab strip and touch controls', () => {
-  it('keeps five tabs in one no-wrap capsule with a hidden scrollbar at <=520', () => {
+  it('keeps six tabs in one no-wrap capsule with a hidden scrollbar at <=520', () => {
     mount();
-    expect(document.querySelectorAll('.mcb-v2-tab-btn')).toHaveLength(5);
-    expect(document.querySelectorAll('.mcb-v2-panel')).toHaveLength(5);
+    expect(document.querySelectorAll('.mcb-v2-tab-btn')).toHaveLength(6);
+    expect(document.querySelectorAll('.mcb-v2-panel')).toHaveLength(6);
 
     const tabs = cssBlock(injectedCss(), TABS_520);
     expect(tabs).not.toBe('');
@@ -218,7 +219,8 @@ describe('phone tab strip and touch controls', () => {
     expect(tabs).toMatch(/::-webkit-scrollbar\s*\{[^}]*display:\s*none/);
     expect(tabs).toMatch(/\.mcb-v2-tab-btn\s*\{[^}]*flex:\s*(?:0 0 auto|none)/);
     expect(tabs).toMatch(/\.mcb-v2-tab-btn\s*\{[^}]*min-width:\s*64px/);
-    expect(tabs).toMatch(/\.mcb-v2-tab-btn svg\s*\{[^}]*display:\s*none/);
+    // Icons drop out one step earlier (<=640) so six equal cells keep their labels.
+    expect(cssBlock(injectedCss(), /@container\s*\(\s*(?:max-width\s*:\s*640px|width\s*<=\s*640px)\s*\)/)).toMatch(/\.mcb-v2-tab-btn svg\s*\{[^}]*display:\s*none/);
   });
 
   it('enlarges range thumbs, button targets and text fields for coarse pointers', () => {

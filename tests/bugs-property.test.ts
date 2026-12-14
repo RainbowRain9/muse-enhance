@@ -44,7 +44,7 @@ import { computeReadableFg, resolveMessageStyleTokens } from '../src/runtime/tok
 import runtimeCss from '../src/runtime/style.css?inline';
 import type { MuseConfig } from '../src/types/config';
 import { EntryTriggerController } from '../src/ui/entry-trigger';
-import { mountSettingsV2 } from '../src/ui/settings-v2';
+import { mountSettings } from '../src/ui/settings';
 import { createThemeBundleControls } from '../src/ui/theme-bundles';
 import { NativeSettingsHost } from '../src/ui/native-settings-host';
 import { arb, forAll } from './pbt';
@@ -1257,7 +1257,7 @@ describe('Historical Bugs -> Property-Based Tests', () => {
 
   it('[mobile-sheet] modal focus and scroll lock follow visibility, not the Peek preference', () => {
     document.body.innerHTML = '<button id="under">page</button>';
-    const opener = document.getElementById('under')!, handle = mountSettingsV2('test', { ...DEFAULTS })!;
+    const opener = document.getElementById('under')!, handle = mountSettings('test', { ...DEFAULTS })!;
     const panel = document.getElementById('mcb-settings')!, lock = () => document.documentElement.classList.contains('mcb-sheet-lock');
     const probe = (peek: boolean, tab: string, backwards: boolean) => {
       opener.focus(); handle.open(tab); expect(panel.contains(document.activeElement)).toBe(true);
@@ -1268,7 +1268,7 @@ describe('Historical Bugs -> Property-Based Tests', () => {
       handle.close(); expect(lock()).toBe(false); expect(document.activeElement === opener).toBe(true);
     };
     probe(false, 'appearance', false);
-    forAll(arb.tuple(arb.bool(), arb.constantFrom('appearance', 'general', 'layout', 'typography', 'bubbles'), arb.bool()),
+    forAll(arb.tuple(arb.bool(), arb.constantFrom('appearance', 'bubbles', 'typography', 'markdown', 'layout', 'general'), arb.bool()),
       ([peek, tab, backwards]) => probe(peek, tab, backwards), { runs: 10 });
   });
 
@@ -1301,7 +1301,7 @@ describe('Historical Bugs -> Property-Based Tests', () => {
     mockRect(editor, rect(0, 680, 360, 60));
     const button = main.querySelector('button')!, engine = new DomEngine(() => cfg);
     activeRuntime = bootRuntime({ config: cfg });
-    const ui = mountSettingsV2('test', cfg, undefined, activeRuntime.applyAppearance, activeRuntime)!;
+    const ui = mountSettings('test', cfg, undefined, activeRuntime.applyAppearance, activeRuntime)!;
     const query = main.querySelectorAll, log = console.log;
     let scans = 0, diagnosis = '';
     engine.markFloatingChatControls();
@@ -1351,7 +1351,7 @@ describe('Historical Bugs -> Property-Based Tests', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
     const field = document.createElement('textarea'); document.body.append(field);
     mockRect(field, rect(0, 24, 170, 32));
-    const ui = mountSettingsV2('test', { ...DEFAULTS })!, btn = document.getElementById('mcb-trigger-fallback')!;
+    const ui = mountSettings('test', { ...DEFAULTS })!, btn = document.getElementById('mcb-trigger-fallback')!;
     expect(btn.hidden).toBe(false);
     const probe = (top: number) => {
       mockRect(field, rect(0, top, 390, 32)); ui.refreshHost();
@@ -1364,7 +1364,7 @@ describe('Historical Bugs -> Property-Based Tests', () => {
 
   it('[review] only a visible modal contains external focus', () => {
     const opener = document.createElement('button'); document.body.append(opener);
-    const ui = mountSettingsV2('test', { ...DEFAULTS })!, panel = document.getElementById('mcb-settings')!;
+    const ui = mountSettings('test', { ...DEFAULTS })!, panel = document.getElementById('mcb-settings')!;
     const probe = (peek: boolean) => {
       ui.open(); ui.setPeek(peek); opener.focus();
       expect(panel.contains(document.activeElement)).toBe(!peek); ui.close();
@@ -1373,8 +1373,8 @@ describe('Historical Bugs -> Property-Based Tests', () => {
   });
 
   it('[mobile-controls] every slider retains an accessible name and a synchronized formatted value', () => {
-    const cfg = { ...DEFAULTS }, handle = mountSettingsV2('test', cfg)!;
-    handle.open('typography');
+    const cfg = { ...DEFAULTS }, handle = mountSettings('test', cfg)!;
+    handle.open('markdown');
     const range = document.querySelector<HTMLInputElement>('#mcb-code-fold-after')!;
     expect(range.getAttribute('aria-describedby')).toBe('mcb-code-hint');
     expect(document.getElementById('mcb-code-hint')?.textContent).toContain('关闭自动折叠');
@@ -1407,7 +1407,7 @@ describe('Historical Bugs -> Property-Based Tests', () => {
   it('[fields] selecting the current tone must not reapply a theme over local typography', () => {
     const cfg = { ...DEFAULTS };
     let commits = 0;
-    const handle = mountSettingsV2('test', cfg, () => { commits++; })!;
+    const handle = mountSettings('test', cfg, () => { commits++; })!;
     const probe = (mode: MuseConfig['themeMode'], fontSize: number) => {
       cfg.themeMode = mode;
       applyBuiltInTheme(cfg, BUILT_IN_THEMES[1], mode === 'dark' ? 'dark' : 'light');
@@ -1426,7 +1426,7 @@ describe('Historical Bugs -> Property-Based Tests', () => {
   });
 
   it('[fields] sliders and color pickers isolate both overlay channels and both gradient endpoints', () => {
-    const cfg = { ...DEFAULTS }, handle = mountSettingsV2('test', cfg)!;
+    const cfg = { ...DEFAULTS }, handle = mountSettings('test', cfg)!;
     const input = (id: string, value: string) => {
       const control = document.querySelector<HTMLInputElement>(`#mcb-${id}`)!;
       control.value = value;

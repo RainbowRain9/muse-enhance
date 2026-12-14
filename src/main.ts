@@ -7,7 +7,7 @@ import { FEATURE_PLUGINS } from './features';
 import { bootRuntime, type RuntimeHandle } from './runtime';
 import { applyCustomCss } from './runtime/custom-css';
 import type { FeatureContext } from './types/config';
-import { mountSettingsV2, type SettingsV2Handle } from './ui/settings-v2';
+import { mountSettings, type SettingsHandle } from './ui/settings';
 
 const registry = new FeatureRegistry();
 for (const plugin of FEATURE_PLUGINS) registry.register(plugin);
@@ -19,7 +19,7 @@ if (window.top === window.self) {
     isDark: () => document.documentElement.classList.contains('mcb-dark'),
   };
 
-  let settingsV2: SettingsV2Handle | null = null;
+  let settings: SettingsHandle | null = null;
   let runtime: RuntimeHandle | undefined;
   // 首次回调是启动同步，没有“旧明暗”；之后的回调才能按旧有效明暗严格判定自定义主题绑定。
   let lastDark: boolean | undefined;
@@ -27,8 +27,8 @@ if (window.top === window.self) {
   const applyPlugins = () => registry.runAppearance(ctx);
   const refresh = () => {
     if (!runtime || !document.body) return;
-    if (settingsV2) settingsV2.refreshHost();
-    else settingsV2 = mountSettingsV2(APP_VERSION, config, applyPlugins, runtime.applyAppearance, runtime);
+    if (settings) settings.refreshHost();
+    else settings = mountSettings(APP_VERSION, config, applyPlugins, runtime.applyAppearance, runtime);
     registry.runRefresh(ctx);
   };
   const handleToneChange = (dark: boolean) => {
@@ -43,7 +43,7 @@ if (window.top === window.self) {
       // 绑定失效被清空时也落盘，避免 localStorage 残留脏 ID。
       saveConfig(config);
     }
-    settingsV2?.sync();
+    settings?.sync();
   };
 
   // Boot runtime synchronously at document-start for zero-latency CSS & token injection.
@@ -52,7 +52,7 @@ if (window.top === window.self) {
     onRefresh: refresh,
     onAppearance: applyPlugins,
     onThemeToneChange: handleToneChange,
-    onBgStateChange: () => settingsV2?.sync(),
+    onBgStateChange: () => settings?.sync(),
   });
 
   ctx.getChat = runtime.getChat;
@@ -62,23 +62,23 @@ if (window.top === window.self) {
   refresh();
 
   if (typeof GM_registerMenuCommand === 'function') {
-    GM_registerMenuCommand('打开美化设置 (Alt+,)', () => settingsV2?.toggle());
-    for (const [title, tab, anchor] of [
+    GM_registerMenuCommand('打开美化设置 (Alt+,)', () => settings?.toggle());
+    for (const [title, tab] of [
       ['外观主题 (Alt+B)', 'appearance'], ['气泡材质 (Alt+M)', 'bubbles'],
-      ['字体与间距 (Alt+F)', 'typography', 'font'], ['Phycat 排版 (Alt+P)', 'typography', 'phycat'],
-    ] as const) GM_registerMenuCommand(title, () => settingsV2?.open(tab, anchor));
-    GM_registerMenuCommand('切换聊天宽度 (Alt+W)', () => { runtime?.cycleWidth(); settingsV2?.sync(); });
+      ['字体排版 (Alt+F)', 'typography'], ['Markdown (Alt+P)', 'markdown'],
+    ] as const) GM_registerMenuCommand(title, () => settings?.open(tab));
+    GM_registerMenuCommand('切换聊天宽度 (Alt+W)', () => { runtime?.cycleWidth(); settings?.sync(); });
     GM_registerMenuCommand('开关 Timeline 目录 (Alt+T)', () => {
       config.timeline = !config.timeline;
       saveConfig(config);
       applyPlugins();
-      settingsV2?.sync();
+      settings?.sync();
     });
     GM_registerMenuCommand('安全模式：紧急停用自定义 CSS', () => {
       config.customCssEnabled = false;
       saveConfig(config);
       applyCustomCss(config);
-      settingsV2?.sync();
+      settings?.sync();
     });
   }
 }

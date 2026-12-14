@@ -9,7 +9,7 @@ import { applyCustomCss, CUSTOM_CSS_STYLE_ID, isSafeMode, removeCustomCss } from
 import { DomEngine, chatScope, findChatPane, findComposer, findMessageLog, findScrollContainer } from './dom-engine';
 import { applyPhycatThemeVars, enhancePhycat } from './phycat';
 import { runtimeCss } from '../styles';
-import { getActiveOverlay, resolveBgView, resolveBodyFont, resolveMessageStyleTokens, resolveMonoFont, resolveScrimColor } from './tokens';
+import { getActiveOverlay, resolveAccentTokens, resolveBgView, resolveBodyFont, resolveMessageStyleTokens, resolveMonoFont, resolveScrimColor } from './tokens';
 
 export interface RuntimeHooks {
   config?: MuseConfig; onRefresh?: (getChat: () => ChatSnapshot) => void;
@@ -190,6 +190,9 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
     for (const u of urls) if (!ex.has(u)) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = u; l.dataset.mcbFontLink = u; document.head.appendChild(l); }
   };
 
+  // Accent follows the same tone signal as the Phycat variables, so light/dark and theme switches stay in step.
+  const applyAccent = () => setVars(doc, resolveAccentTokens(cfg, doc.classList.contains('mcb-dark')), '--');
+
   const applyRootTokens = () => {
     const bf = resolveBodyFont(cfg), mf = resolveMonoFont(cfg);
     const sz = Number(cfg.fontSize) >= 13, lh = Number(cfg.lineHeight) >= 1.4, ls = Number(cfg.letterSpacing) > 0;
@@ -205,7 +208,7 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
       width: `${cfg.width}px`, mdWidth: mdW ? `${cfg.mdPreviewWidth}px` : '',
       fontBody: bf, fontMono: mf, fontSize: sz ? `${cfg.fontSize}px` : '', lineHeight: lh ? String(cfg.lineHeight) : '', letterSpacing: ls ? `${cfg.letterSpacing}em` : '',
     });
-    applyPhycatThemeVars(cfg, doc); applyBackground(false);
+    applyPhycatThemeVars(cfg, doc); applyAccent(); applyBackground(false);
     safe('customCss', () => applyCustomCss(cfg));
   };
 
@@ -278,7 +281,7 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
         doc.classList.toggle('mcb-dark', dark); hooks.onThemeToneChange?.(dark);
         if (wiped) return applyAppearance();
         if (initial) return; // applyRootTokens runs synchronously just after themeInit.
-        applyPhycatThemeVars(cfg, doc);
+        applyPhycatThemeVars(cfg, doc); applyAccent();
         if (cfg.bgMode !== 'off') bgScrim.style.backgroundColor = resolveScrimColor(cfg, dark);
         applyMessageStyle();
       }

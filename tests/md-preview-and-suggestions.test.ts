@@ -7,7 +7,7 @@ import { bootRuntime, type RuntimeHandle } from '../src/runtime';
 import { DomEngine, findComposer } from '../src/runtime/dom-engine';
 import runtimeCss from '../src/runtime/style.css?inline';
 import type { MuseConfig } from '../src/types/config';
-import { mountSettingsV2 } from '../src/ui/settings-v2';
+import { mountSettings } from '../src/ui/settings';
 import { arb, forAll } from './pbt';
 
 const rect = (x: number, y: number, w: number, h: number): DOMRect => new DOMRect(x, y, w, h);
@@ -204,7 +204,7 @@ describe('File preview Markdown & Phycat beautification', () => {
     const { body } = mountFilePreview('<div class="mx-auto max-w-[720px]"><div class="text-text-primary max-w-none outline-none" role="textbox"><h1>收口单</h1><p>正文包含 ==重点== 内容。</p></div></div>');
     syncMarkdownPreviews(cfg);
 
-    const ui = mountSettingsV2('0.14.0', cfg, undefined, () => activeRuntime?.applyAppearance(), activeRuntime);
+    const ui = mountSettings('0.14.0', cfg, undefined, () => activeRuntime?.applyAppearance(), activeRuntime);
     expect(ui).not.toBeNull();
 
     const doc = document.documentElement;

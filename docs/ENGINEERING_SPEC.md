@@ -51,16 +51,18 @@ flowchart LR
 ### 2.3 样式表卫生规范
 - **禁止重复同义 CSS Token**：如历史上遗留的 `--mcb-fg` 与 `--v2-fg`、`--mcb-border` 与 `--v2-border` 必须统一，避免明暗切换漏改。
 - **禁止原生 CSS Nesting**：为了保持 `happy-dom` 测试环境与所有目标浏览器渲染一致，所有 `.css` 文件必须使用扁平选择器（可使用标准的 `:is()` / `:not()` / `:has()`）。
-- **新增能力必须按 `FeaturePlugin` 解耦**：不要把新功能的 DOM 扫描、事件或样式塞进 `src/runtime/dom-engine.ts` 或 `src/ui/settings-v2.ts` 主体。
+- **新增能力必须按 `FeaturePlugin` 解耦**：不要把新功能的 DOM 扫描、事件或样式塞进 `src/runtime/dom-engine.ts` 或 `src/ui/settings.ts` 主体。
 
 ### 2.4 体积与复杂度硬预算
 
 | 指标 | 当前基线 | 警戒线（超限必须先重构删减） |
 |---|---|---|
 | 单文件有效代码行数 | 大部分 $\le 260$ 行 | **450 行**（核心设置面板/引擎上限 500 行） |
-| `src/` 总行数 | 5,330 行 | **6,000 行** |
-| 未压缩产物 `dist/muse-enhance.user.js` | 317 kB（gzip 91 kB） | **350 kB**（gzip **100 kB**） |
+| `src/` 总行数 | 5,947 行 | **6,000 行** |
+| 未压缩产物 `dist/muse-enhance.user.js` | 349.6 kB（gzip 100.0 kB） | **360 kB**（gzip **103 kB**） |
 | 生产产物可读性 | `build.minify: false` | 禁止靠开启压缩混淆来伪造体积缩减 |
+
+> Stage 3（六栏设置 + 强调色对比度引擎）落地时，旧上限 350 kB / gzip 100 kB 只剩 7 字节余量，经维护者确认上调至现值，保留约 3% 余量给补丁级修复。原则不变：**不为凑体积删减用户可感知的行为**；再次逼近上限时先做去重与死代码清理，仍有缺口再评估上调。
 
 ---
 

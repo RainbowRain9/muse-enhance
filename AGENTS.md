@@ -9,7 +9,7 @@
   - `src/core/`：通用纯函数（统一 BT.709 / WCAG 2.1）、配置与 IndexedDB 存储、遮挡检测、`FeatureRegistry` 插件注册表。
   - `src/runtime/`：零延迟 `document-start` 运行时、增量 `DomEngine`、Token 计算、可逆 Phycat 渲染与核心样式。
   - `src/features/`：独立插件目录（所有新增功能必须按 `FeaturePlugin` 接口独立实现并注册）。
-  - `src/ui/`：声明式设置面板 v2、原生设置融合宿主、快捷入口触发器与主题包视图。
+  - `src/ui/`：声明式设置面板、原生设置融合宿主、快捷入口触发器与主题包视图。
 - `tests/`：Vitest + happy-dom 单元测试、属性测试（`pbt.ts` / `bugs-property.test.ts`）、不变量形式化验证（`invariants.test.ts`）与性能基准（`performance.test.ts`）。
 - `.github/workflows/release.yml`：推送 `v*` 标签时自动执行 `pnpm verify` 并发布 GitHub Release 产物。
 - `CHANGELOG.md`：面向用户的版本更新日志（按 Keep a Changelog 分点排版，每次发版或合入用户可见改动须同步更新）。

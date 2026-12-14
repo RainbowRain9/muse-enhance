@@ -1,7 +1,7 @@
 import { DEFAULTS } from '../config/defaults';
 import { getBgPreset, FONT_PRESETS, MONO_PRESETS } from '../config/presets';
 import { resolvePhycatPalette } from '../config/phycat-palettes';
-import { clamp, formatFontFamily, hexToRgb, mixRgb, normalizeHex, rgbaStr, rgbLuminance, srgbRelativeLuminance, type RgbTuple } from '../core/utils';
+import { clamp, formatFontFamily, hexToRgb, mixRgb, normalizeHex, parseRgb, rgbaStr, rgbLuminance, srgbRelativeLuminance, wcagContrast, type RgbTuple } from '../core/utils';
 import type { MsgBorderStyle, MsgShadowStyle, MuseConfig } from '../types/config';
 
 export interface BgContext { bgRgb: RgbTuple; accentRgb: RgbTuple; bgDark: boolean; pageDark: boolean }
@@ -97,6 +97,31 @@ export function computeReadableFg(fillRgb: RgbTuple, fillAlpha: number, bgRgb: R
   const L = srgbRelativeLuminance(mixRgb(bgRgb, fillRgb, clamp(fillAlpha, 0, 1)));
   if (!pageDark) return L >= 0.2425 ? '' : (L < 0.1823 ? '#ffffff' : '#030508');
   return L <= 0.15 ? '' : (L >= 0.1823 ? '#030508' : '#ffffff');
+}
+
+/** Accent CSS variables: ink and ring for plain surfaces, plus the selected-state tint and the ink read on top of it. */
+export type AccentTokens = { 'mcb-accent': string; 'v2-active-ring': string; 'v2-active-bg': string; 'v2-active-fg': string };
+/** Hardest surfaces an accent must survive: a little darker than the light tab track and lighter than the raised dark card, so an off-white or off-black native host still reads. */
+export const ACCENT_SURFACE: Record<'light' | 'dark', RgbTuple> = { light: [238, 239, 241], dark: [54, 56, 63] };
+
+/** Pulls a color toward black (light surface) or white (dark surface) just enough to reach `min` contrast on every surface; hue is kept. */
+export function fitContrast(rgb: RgbTuple, surface: RgbTuple, min: number, tint?: RgbTuple): RgbTuple {
+  // Candidates are judged with integer channels, exactly as emitted, so rounding can never dip below `min`.
+  const q = (c: RgbTuple): RgbTuple => [Math.round(c[0]), Math.round(c[1]), Math.round(c[2])];
+  const readable = (c: RgbTuple) => { const v = q(c); return wcagContrast(v, surface) >= min && (!tint || wcagContrast(v, tint) >= min); };
+  if (readable(rgb)) return rgb;
+  const pole: RgbTuple = srgbRelativeLuminance(surface) > 0.18 ? [0, 0, 0] : [255, 255, 255];
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if (readable(mixRgb(rgb, pole, mid))) hi = mid; else lo = mid; }
+  return q(mixRgb(rgb, pole, hi));
+}
+
+/** Theme accent of the current tone: the Phycat primary while Phycat is on, else the background preset or user-bubble main color. */
+export function resolveAccentTokens(cfg: MuseConfig, pageDark: boolean): AccentTokens {
+  const surface = ACCENT_SURFACE[pageDark ? 'dark' : 'light'], a = pageDark ? 0.22 : 0.13;
+  const rgb = parseRgb(cfg.phycat ? resolvePhycatPalette(cfg, pageDark).primary : cfg.bgMode === 'preset' ? getBgPreset(cfg.bgPreset).accent : cfg.msgUserColor) ?? [77, 107, 254];
+  const ring = fitContrast(rgb, surface, 3), ink = fitContrast(rgb, surface, 4.5);
+  return { 'mcb-accent': rgbaStr(ink, 1), 'v2-active-ring': rgbaStr(ring, 1), 'v2-active-bg': rgbaStr(ring, a), 'v2-active-fg': rgbaStr(fitContrast(ink, surface, 4.5, mixRgb(surface, ring, a)), 1) };
 }
 
 function deco(borderStyle: MsgBorderStyle, shadowStyle: MsgShadowStyle, dark: boolean) {

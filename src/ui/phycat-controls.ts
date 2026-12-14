@@ -3,10 +3,11 @@ import { PHYCAT_THEMES } from '../config/presets';
 import { exportPhycatJson, getCustomPhycatPalette, loadCustomPhycatPalettes, parsePhycatJson, saveCustomPhycatPalettes, upsertCustomPhycatPalette } from '../config/phycat-palettes';
 import { THEME_GROUPS } from '../config/theme-bundles';
 import type { MuseConfig } from '../types/config';
-import { button, el, fields, option, selectButton } from './controls';
+import { button, el, fields, group, option, selectButton } from './controls';
 
+/** Two stacked groups: the switch with its palette library, then the heading / highlight / Callout switches. */
 export function createPhycatControls(cfg: MuseConfig, commit: () => void) {
-  const controls = el('<div></div>'), options = el('<div id="mcb-phy-controls"></div>');
+  const controls = el('<div></div>'), palettes = el('<div id="mcb-phy-palettes"></div>');
   const { check, seg, reset, sync, syncers } = fields(cfg, commit);
   const chips = el('<div id="mcb-phy-themes"></div>');
   for (const { id, label, light, dark } of PHYCAT_THEMES) {
@@ -57,17 +58,21 @@ export function createPhycatControls(cfg: MuseConfig, commit: () => void) {
   };
   q('#mcb-phy-import-apply').onclick = () => apply(false);
   q('#mcb-phy-import-update').onclick = () => apply(true);
+  const detailGrp = group('标题、高亮与 Callout', [
+    seg('mcb-phy-h1', 'phycatH1Align', 'h1', [['left', '左对齐'], ['center', '居中']], 'H1 对齐'),
+    seg('mcb-phy-h2', 'phycatH2Style', 'h2', [['capsule', '胶囊'], ['twin', '双子塔']], 'H2 风格'),
+    check('mcb-phy-callout', 'phycatCallout', '解析 Callout'), check('mcb-phy-mark', 'phycatMark', '加粗与高亮'),
+    check('mcb-phy-heading', 'phycatHeading', '标题与分割线'), check('mcb-phy-wm', 'phycatWatermark', 'Callout 水印'),
+    reset('mcb-phy-reset', '重置 Phycat 设置', THEME_GROUPS.phy),
+  ]);
+  const enable = check('mcb-phy-toggle', 'phycat', '启用 Phycat Markdown 风格');
   syncers.push(() => {
-    options.hidden = !cfg.phycat;
+    palettes.hidden = detailGrp.hidden = !cfg.phycat;
     sel.replaceChildren(option('使用内置配色', ''), ...loadCustomPhycatPalettes().map(r => option(`${r.label} · ${r.light ? r.dark ? '双模' : '浅' : '深'}`, r.id)));
     sel.value = cfg.phycatCustomId;
     for (const b of io.querySelectorAll<HTMLButtonElement>('button:not(#mcb-phy-import-apply)')) b.disabled = !sel.value;
   });
-  options.append(chips, io,
-    seg('mcb-phy-h1', 'phycatH1Align', 'h1', [['left', '左对齐'], ['center', '居中']], 'H1 对齐'),
-    seg('mcb-phy-h2', 'phycatH2Style', 'h2', [['capsule', '胶囊'], ['twin', '双子塔']], 'H2 风格'),
-    check('mcb-phy-callout', 'phycatCallout', '解析 Callout'), check('mcb-phy-mark', 'phycatMark', '加粗与高亮'),
-    check('mcb-phy-heading', 'phycatHeading', '标题与分割线'), check('mcb-phy-wm', 'phycatWatermark', 'Callout 水印'));
-  controls.append(check('mcb-phy-toggle', 'phycat', '启用 Phycat Markdown 风格'), options, reset('mcb-phy-reset', '重置 Phycat 设置', THEME_GROUPS.phy));
+  palettes.append(chips, io);
+  controls.append(group('Phycat 风格与配色', [enable, palettes]), detailGrp);
   return { controls, sync };
 }

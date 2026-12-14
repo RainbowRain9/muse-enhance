@@ -25,7 +25,7 @@
   - 在 `changeMode`（切换「跟随系统 / 始终浅色 / 始终深色」）时同步支持自定义主题双槽位切换。
 
 ### 1.3 保存与更新交互（UI）
-- [x] **改造保存表单与卡片展示**（`src/ui/theme-bundles.ts`、`src/styles/settings-v2.css`）
+- [x] **改造保存表单与卡片展示**（`src/ui/theme-bundles.ts`、`src/styles/settings.css`）
   - 保存表单明确提示当前正在保存「浅色 / 深色」槽位（如 `保存为浅色模式`）。
   - 支持两种保存动作：**新建自定义主题**（自动记录当前 `activeThemeId` 作为 `fallbackThemeId`）或 **更新已有自定义主题的当前模式槽位**（便于用户切到暗色调好后补齐同一主题的暗色槽位）。
   - 自定义主题卡片右上/底部展示轻角标：`浅` / `深` / `双模`，并按当前有效明暗渲染对应槽位缩略图。
@@ -87,25 +87,25 @@
 > 均衡信息架构、表面贴近 Muse 原生、控件强调色动态跟随当前主题。
 
 ### 3.1 设置面板 6 栏信息架构重构
-- [ ] **拆分「排版阅读」为「字体排版」与「Markdown」**（`src/types/config.ts`、`src/ui/settings-v2.ts`）
+- [x] **拆分「排版阅读」为「字体排版」与「Markdown」**（`src/types/config.ts`、`src/ui/settings.ts`）
   - `SettingsTabId` 更新为 `'appearance' | 'bubbles' | 'typography' | 'markdown' | 'layout' | 'general'`。
   - 更新 `TABS` 配置、旧版 `mapLegacyTab` 兼容映射与快捷键跳转（`Alt+F` 跳转 `typography`，`Alt+P` 跳转 `markdown`）。
   - 调整 `Markdown` 栏结构：Phycat 实时预览卡（展示 H1/H2、加粗、普通与六色高亮、Callout）+ Phycat 总开关与配色（内置 + 导入/管理 JSON + 外链配色生成器）+ 标题/高亮/Callout/水印细项 + 代码块 + 文件预览 Markdown。
   - 调整「字体排版」栏：字体预览卡 + 正文/等宽字体与阅读间距 + WebFont + 基础视觉增强（`polish`）。
 
 ### 3.2 融入 Muse 原生表面与主题强调色动态联动
-- [ ] **表面融入原生规范**（`src/styles/settings-v2.css`）
+- [x] **表面融入原生规范**（`src/styles/settings.css`）
   - 嵌入态背景完全透明继承 Muse 原生设置弹窗底色，统一卡片圆角、分割线透明度与文字灰阶；独立居中窗与贴边抽屉复用同款原生浅白/深炭表面，不做重度毛玻璃或大面积底色染色。
   - 宽屏顶部 Tab 栏适配 6 列等分（`repeat(6, minmax(0, 1fr))`），窄屏/贴边抽屉保持横向滚动胶囊。
-- [ ] **动态主题强调色与对比度保护**（`src/runtime/tokens.ts`、`src/runtime/index.ts`、`src/ui/settings-v2.ts`、`src/styles/settings-v2.css`）
+- [x] **动态主题强调色与对比度保护**（`src/runtime/tokens.ts`、`src/runtime/index.ts`、`src/ui/settings.ts`、`src/styles/settings.css`）
   - 新增设置强调色解析逻辑：开启 Phycat 时优先取当前 Phycat `primary`，未开启时取当前主题/气泡主色，并做相对亮度对比度校正（确保高亮度/极浅强调色在浅白或深炭表面上文字与描边依然清晰可读）。
   - 通过 CSS 变量（如 `--v2-active-ring` / `--v2-active-bg` / `--v2-active-fg` / `--mcb-accent`）联动选中态 Tab 胶囊、分段控件、Switch 开关、滑块、数值徽章、焦点环与原生侧栏「美化设置」激活态。
 
 ### 3.3 Stage 3 测试与整体验收
-- [ ] **补充 UI 与集成测试**（`tests/settings-v2.test.ts`、`tests/settings-runtime.test.ts`）
+- [x] **补充 UI 与集成测试**（`tests/settings.test.ts`、`tests/settings-runtime.test.ts`、`tests/tokens.test.ts`）
   - 6 栏切换、`Alt+F` / `Alt+P` 快捷键与旧 Tab 映射测试。
-  - Phycat JSON 导入弹层（文件上传 + 粘贴 + 补齐亮/暗槽位 + 导出）交互测试。
-  - 设置强调色对比度保护与暗/亮切换同步测试。
-- [ ] **全量校验**
-  - 执行 `pnpm verify` 全绿通过。
-  - 更新 `docs/ROADMAP.md` 中 Phase 2.5 状态为已完成并更新版本号至 `v0.17.0`。
+  - Phycat JSON 导入交互测试：面板内覆盖粘贴、补齐亮/暗槽位、导出与删除，文件上传路径见 `tests/phycat-json.test.ts`。
+  - 设置强调色对比度保护（含属性测试）与暗/亮热切同步测试。
+- [x] **全量校验**
+  - 执行 `pnpm verify` 全绿通过；`pnpm check:budget` 通过（349,614 B / gzip 99,993 B / 5,947 行，上限已上调至 360 kB / gzip 103 kB，见 `docs/ENGINEERING_SPEC.md` §2.4）。
+  - 更新 `docs/ROADMAP.md` 中 Phase 2.5 状态为已完成（版本号在发版时确定）。

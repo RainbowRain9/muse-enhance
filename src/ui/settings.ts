@@ -13,11 +13,12 @@ import { createCodeBlockControls } from '../features/code-block/settings';
 import { createMdPreviewControls } from '../features/md-preview/settings';
 import { createTimelineControls } from '../features/timeline/settings';
 import type { RuntimeHandle } from '../runtime';
+import { HL_EMOJI } from '../runtime/phycat';
 import { resolveBgView, resolveScrimColor } from '../runtime/tokens';
-import { settingsV2Css } from '../styles';
+import { settingsCss } from '../styles';
 import type { MuseConfig, SettingsTabId } from '../types/config';
 import { EntryTriggerController, INPUTS } from './entry-trigger';
-import { fields, el, trapTab, button, selectButton } from './controls';
+import { fields, el, group, note, trapTab, button, selectButton } from './controls';
 import { NativeSettingsHost } from './native-settings-host';
 import { createPhycatControls } from './phycat-controls';
 import { createThemeBundleControls } from './theme-bundles';
@@ -25,35 +26,32 @@ import { createThemeBundleControls } from './theme-bundles';
 const TABS: readonly [SettingsTabId, string, string, string][] = [
   ['appearance', '外观主题', '主题、背景和遮罩', '<path d="M12 3a9 9 0 1 0 0 18c4 0-1-5 3-5h2a5 5 0 0 0 5-5c0-4-5-8-10-8ZM7 11h.1M10 7h.1M15 8h.1M18 11h.1"/>'],
   ['bubbles', '气泡材质', '配色、渐变和毛玻璃', '<path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/>'],
-  ['typography', '排版阅读', '字体、间距、Phycat 与代码块', '<path d="M4 7V4h16v3M12 4v16m-3 0h6"/>'],
+  ['typography', '字体排版', '字体、间距与阅读增强', '<path d="M4 7V4h16v3M12 4v16m-3 0h6"/>'],
+  ['markdown', 'Markdown', 'Phycat、代码块与文件预览', '<path d="M3 5v14M21 5v14M7 15V9l3 3 3-3v6M17 9v6m3-6-3 3-3-3"/>'],
   ['layout', '布局导航', '列宽与提问目录', '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18m5-12h4m-4 5h4"/>'],
   ['general', '通用与数据', '入口、快捷键、备份与诊断', '<path d="M21 4h-7m-4 0H3m18 8h-9m-4 0H3m18 8h-5m-4 0H3M14 2v4M8 10v4m8 4v4"/>'],
 ];
 
+/** `font` and `phycat` were anchors of the old single 排版阅读 tab; both legacy ids stay routable. */
 export const mapLegacyTab = (raw?: string): SettingsTabId =>
   raw === 'msg' || raw === 'bubbles' ? 'bubbles'
-  : raw === 'font' || raw === 'phycat' || raw === 'typography' ? 'typography'
+  : raw === 'font' || raw === 'typography' ? 'typography'
+  : raw === 'phycat' || raw === 'markdown' ? 'markdown'
   : raw === 'layout' || raw === 'general' ? raw : 'appearance';
 
-const note = (text: string) => el(`<div class="mcb-v2-subnote">${text}</div>`);
-const group = (title: string | null, nodes: Element[], extra = ''): HTMLElement => {
-  const g = el(`<section class="mcb-v2-group">${title ? `<div class="mcb-v2-group-title">${title}</div>` : ''}<div class="mcb-v2-card ${extra}"></div></section>`);
-  g.lastElementChild!.append(...nodes);
-  return g;
-};
 const status = (id: string) => `<div class="mcb-v2-io-msg" id="mcb-v2-${id}-msg" role="status" aria-live="polite"></div>`;
 
-export interface SettingsV2Handle {
-  open: (tab?: string, anchorSection?: 'font' | 'phycat') => void;
+export interface SettingsHandle {
+  open: (tab?: string) => void;
   close: () => void; toggle: (tab?: string) => void; switchTab: (tab: string) => void;
   setPeek: (peek: boolean) => void; sync: () => void; refreshHost: () => void;
   getActiveTab: () => SettingsTabId; getTriggerTarget: () => string; isEmbeddedInNative: () => boolean;
 }
 
-export function mountSettingsV2(
+export function mountSettings(
   version = APP_VERSION, cfg: MuseConfig = loadConfig(),
   onAppearance?: () => void, applyAppearance?: () => void, runtime?: RuntimeHandle,
-): SettingsV2Handle | null {
+): SettingsHandle | null {
   const doc = document.documentElement, isDark = () => doc.classList.contains('mcb-dark');
   let root = document.getElementById('mcb-root');
   if (!root) { if (!document.body) return null; root = document.body.appendChild(el('<div id="mcb-root"></div>')); }
@@ -62,7 +60,7 @@ export function mountSettingsV2(
   root.classList.toggle('mcb-dark', isDark());
 
   const settingsEl = document.getElementById('mcb-settings') ?? root.appendChild(el('<div id="mcb-settings" hidden></div>'));
-  if (!document.getElementById('mcb-v2-style')) mountStyle('mcb-v2-style', settingsV2Css);
+  if (!document.getElementById('mcb-v2-style')) mountStyle('mcb-v2-style', settingsCss);
   const backdrop = el('<div id="mcb-backdrop" hidden></div>');
   root.insertBefore(backdrop, settingsEl);
 
@@ -207,22 +205,22 @@ export function mountSettingsV2(
     el('<details><summary>在线字体 CSS（可选）</summary><div class="mcb-col"><textarea id="mcb-font-url" placeholder="每行一个链接"></textarea></div></details>'),
     mkReset('mcb-font-reset', '重置字体设置', THEME_GROUPS.font),
   ]);
-  fontGrp.dataset.v2Anchor = 'font';
   const phy = createPhycatControls(cfg, commit);
-  const phyGrp = group('Phycat Markdown 风格', [
-    el('<div class="mcb-preview" data-mcb-md-phy="preview"><h2>二级标题</h2><div><strong>强调色加粗</strong>、<mark>荧光高亮</mark> 与 <em>波浪斜体</em></div><div class="mcb-phy-pv-co">💡 Tip 提示框：&gt; [!type]，+/- 折叠</div></div>'),
-    phy.controls,
-  ]);
-  phyGrp.dataset.v2Anchor = 'phycat';
   const applyPlugin = () => { saveConfig(cfg); onAppearance?.(); };
   const codeBlock = createCodeBlockControls(cfg, applyPlugin);
   const mdPreview = createMdPreviewControls(cfg, commit);
   panelOf('typography').append(
     group(null, [el('<div class="mcb-preview"><div id="mcb-preview-text">Muse 12345</div><div id="mcb-preview-code">const muse = () =&gt; "0O 1lI != ===";</div></div>')], 'mcb-v2-card-preview'),
-    fontGrp, phyGrp, group('文件预览 Markdown', [mdPreview.controls]), group('代码块', [codeBlock.controls]), group('基础视觉增强', [mkChk('mcb-polish-toggle', 'polish', '阅读排版与视觉增强')]),
+    fontGrp, group('基础视觉增强', [mkChk('mcb-polish-toggle', 'polish', '阅读排版与视觉增强')]),
   );
 
-  // Tab 4 & 5: Layout & General
+  // Tab 4: Markdown. The preview card carries data-mcb-md-phy so the live Phycat rules paint it.
+  panelOf('markdown').append(
+    group(null, [el(`<div class="mcb-preview" data-mcb-md-phy="preview"><h1>一级标题</h1><h2>二级标题</h2><div><strong>强调色加粗</strong>、<mark>荧光高亮</mark> ${Object.entries(HL_EMOJI).map(([c, e]) => `<mark data-mcb-hl="${c}">${e}</mark>`).join('')} 与 <em>波浪斜体</em></div><div class="mcb-phy-pv-co">💡 Tip 提示框：&gt; [!type]，+/- 折叠</div></div>`)], 'mcb-v2-card-preview'),
+    phy.controls, group('代码块', [codeBlock.controls]), group('文件预览 Markdown', [mdPreview.controls]),
+  );
+
+  // Tab 5 & 6: Layout & General
   const timeline = createTimelineControls(cfg, applyPlugin);
   const widthChips = el(`<div class="mcb-chips" id="mcb-width-chips">${WIDTH_PRESETS.map((w) => `<button class="mcb-chip" type="button" data-w="${w}">${w}</button>`).join('')}</div>`);
   panelOf('layout').append(
@@ -254,7 +252,7 @@ export function mountSettingsV2(
       mkChk('mcb-v2-default-peek', 'settingsPeek', '默认贴边预览', (on) => { saveConfig(cfg); if (!embedded) setPeek(on); }),
     ]),
     note('窄屏点顶栏或侧边图标、单栏「美化设置」打开抽屉。'),
-    group('快捷键速查', [el(`<div class="mcb-v2-kbd-grid">${[['设置', ','], ['聊天宽度', 'W'], ['提问目录', 'T'], ['外观主题', 'B'], ['气泡材质', 'M'], ['字体 / Phycat', 'F / P']].map(([l, k]) => `<div class="mcb-v2-kbd-item"><span>${l}</span><span><kbd>Alt</kbd>+<kbd>${k}</kbd></span></div>`).join('')}</div>`)]),
+    group('快捷键速查', [el(`<div class="mcb-v2-kbd-grid">${[['设置', ','], ['聊天宽度', 'W'], ['提问目录', 'T'], ['外观主题', 'B'], ['气泡材质', 'M'], ['字体排版', 'F'], ['Markdown', 'P']].map(([l, k]) => `<div class="mcb-v2-kbd-item"><span>${l}</span><span><kbd>Alt</kbd>+<kbd>${k}</kbd></span></div>`).join('')}</div>`)]),
     group('配置备份与分享', [
       el(`<div class="mcb-v2-io-actions">${button('v2-export-btn', '复制配置 JSON')}${button('v2-share-code-btn', '复制分享码')}</div>`),
       el('<div class="mcb-row"><label for="mcb-v2-share-css">分享码附带自定义 CSS</label><input id="mcb-v2-share-css" type="checkbox"></div>'),
@@ -341,13 +339,12 @@ export function mountSettingsV2(
     root!.classList.remove('mcb-v2-scrubbing');
     if (settingsEl.parentElement !== host) host.appendChild(settingsEl);
   };
-  const switchTab = (raw: string, anchor?: 'font' | 'phycat') => {
+  const switchTab = (raw: string) => {
     activeTab = mapLegacyTab(raw);
     subtitleEl.textContent = (TABS.find((t) => t[0] === activeTab) || TABS[0])[2];
     for (const b of tabs) selectButton(b, b.dataset.v2Tab === activeTab, 'is-active', 'aria-selected');
     for (const p of panels) p.hidden = p.dataset.v2Panel !== activeTab;
     contentEl.scrollTop = 0;
-    if (anchor) panelOf(activeTab).querySelector<HTMLElement>(`[data-v2-anchor="${anchor}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     syncAll();
   };
 
@@ -358,13 +355,13 @@ export function mountSettingsV2(
     onOpenStandalone: () => openStandalone(),
   });
   const closeBtn = q('#mcb-v2-close');
-  const openStandalone = (tab?: string, anchor?: 'font' | 'phycat', forcePeek?: boolean) => {
+  const openStandalone = (tab?: string, forcePeek?: boolean) => {
     if (settingsEl.hidden) lastFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : root!.querySelector('.mcb-trigger:not([hidden])');
     dock(root!); settingsEl.hidden = backdrop.hidden = false; setPeek(forcePeek ?? !!cfg.settingsPeek);
-    if (tab) switchTab(tab, anchor); else syncAll(); triggerCtrl.setOpenState(true);
+    if (tab) switchTab(tab); else syncAll(); triggerCtrl.setOpenState(true);
     focus(closeBtn);
   };
-  const open = (tab?: string, anchor?: 'font' | 'phycat') => { if (nativeHost.sync() && nativeHost.isDialogOpen()) { nativeHost.activateBeautify(); if (tab) switchTab(tab, anchor); return; } openStandalone(tab, anchor); };
+  const open = (tab?: string) => { if (nativeHost.sync() && nativeHost.isDialogOpen()) { nativeHost.activateBeautify(); if (tab) switchTab(tab); return; } openStandalone(tab); };
   const close = () => {
     if (embedded) { nativeHost.closeNativeDialog(); return; }
     settingsEl.hidden = true; backdrop.hidden = true; updateSheet(); root!.classList.remove('mcb-v2-scrubbing');
@@ -376,7 +373,7 @@ export function mountSettingsV2(
 
   for (const b of tabs) b.onclick = () => switchTab(b.dataset.v2Tab!);
   peekBtn.onclick = () => {
-    if (embedded) { const top = contentEl.scrollTop; nativeHost.closeNativeDialog(); openStandalone(undefined, undefined, true); contentEl.scrollTop = top; focus(peekBtn); }
+    if (embedded) { const top = contentEl.scrollTop; nativeHost.closeNativeDialog(); openStandalone(undefined, true); contentEl.scrollTop = top; focus(peekBtn); }
     else setPeek(!root!.classList.contains('mcb-v2-peek'));
   };
   closeBtn.onclick = backdrop.onclick = close;
@@ -449,7 +446,7 @@ export function mountSettingsV2(
     else if (e.code === 'KeyW') { e.preventDefault(); if (runtime) runtime.cycleWidth(); else { cfg.width = WIDTH_PRESETS.find((w) => w > cfg.width + 10) ?? WIDTH_PRESETS[0]; commit(); } syncAll(); }
     else if (e.code === 'KeyT') { e.preventDefault(); cfg.timeline = !cfg.timeline; applyPlugin(); syncAll(); }
     else if (e.code === 'KeyB' || e.code === 'KeyM') { stop(); toggle(e.code === 'KeyB' ? 'appearance' : 'bubbles'); }
-    else if (e.code === 'KeyF' || e.code === 'KeyP') { stop(); if (!settingsEl.hidden && activeTab === 'typography') close(); else open('typography', e.code === 'KeyF' ? 'font' : 'phycat'); }
+    else if (e.code === 'KeyF' || e.code === 'KeyP') { stop(); toggle(e.code === 'KeyF' ? 'typography' : 'markdown'); }
   }, true);
 
   let syncRaf = 0;

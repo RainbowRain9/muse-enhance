@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULTS } from '../src/config/defaults';
 import { EntryTriggerController } from '../src/ui/entry-trigger';
 import { findNativeSettingsDialog, NativeSettingsHost } from '../src/ui/native-settings-host';
-import { mountSettingsV2 } from '../src/ui/settings-v2';
+import { mountSettings } from '../src/ui/settings';
 
 let vw = 1024;
 let vh = 768;
@@ -101,7 +101,7 @@ describe('single-column / fullscreen native settings host', () => {
     setViewport(390); const opener = button('设置'); document.body.append(opener);
     const { list, close } = singleColumnSurface('dialog');
     close!.addEventListener('click', () => requestAnimationFrame(() => opener.focus()));
-    const ui = mountSettingsV2('test', { ...DEFAULTS })!;
+    const ui = mountSettings('test', { ...DEFAULTS })!;
     list.querySelector<HTMLButtonElement>('#mcb-native-nav-btn')!.click();
     await new Promise(requestAnimationFrame);
     expect(document.activeElement?.id).toBe('mcb-v2-close');
@@ -155,7 +155,7 @@ describe('single-column / fullscreen native settings host', () => {
   it('handles a fullscreen settings page titled by a heading without dialog role and opens the same standalone drawer', async () => {
     setViewport(390, 844);
     const { surface, list } = singleColumnSurface('page');
-    const host = mountSettingsV2('0.16.0', { ...DEFAULTS });
+    const host = mountSettings('0.16.0', { ...DEFAULTS });
     expect(host).not.toBeNull();
     expect(findNativeSettingsDialog()).toMatchObject({ single: true });
     expect(list.querySelectorAll('#mcb-native-nav-btn')).toHaveLength(1);
@@ -300,7 +300,7 @@ describe('narrow entry trigger fallback', () => {
   it('[review] updates the actual search obstruction after moving or removing the field without a resize', async () => {
     setViewport(390); const field = document.createElement('div'); field.setAttribute('role', 'textbox');
     document.body.append(field); rect(field, 0, 12, 170, 32);
-    mountSettingsV2('test', { ...DEFAULTS });
+    mountSettings('test', { ...DEFAULTS });
     const btn = document.getElementById('mcb-trigger-fallback')!;
     expect(btn.hidden).toBe(false); expect(btn.style.top).toBe('10px');
     rect(field, 0, 12, 390, 32); field.style.width = '100%';

@@ -4,7 +4,7 @@
  *
  * Covers the MUSE1 (deflate-raw) / MUSE1R (raw base64url) wire format, the
  * visual-only delta contract, hostile input handling, the custom-CSS sharing
- * policy and the settings-v2 import flow. Everything is deterministic: PBT
+ * policy and the settings import flow. Everything is deterministic: PBT
  * uses fixed seeds and no network / clock is involved.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -22,7 +22,7 @@ import {
 } from '../src/core/share-code';
 import { loadConfig } from '../src/core/storage';
 import { CODE_THEMES } from '../src/features/code-block/theme';
-import { mountSettingsV2 } from '../src/ui/settings-v2';
+import { mountSettings } from '../src/ui/settings';
 import type { MuseConfig } from '../src/types/config';
 import { arb, createRng, forAll, type Arb, type Rng } from './pbt';
 
@@ -554,7 +554,7 @@ describe('sanitize idempotence with codeTheme and custom CSS', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 7. parseConfigInput auto-detection and settings-v2 import flow
+// 7. parseConfigInput auto-detection and settings import flow
 // ---------------------------------------------------------------------------
 
 describe('parseConfigInput auto-detection', () => {
@@ -610,13 +610,13 @@ describe('parseConfigInput auto-detection', () => {
   });
 });
 
-describe('settings-v2 import flow', () => {
+describe('settings import flow', () => {
   it('reports overflow after ID deduplication and leaves config, palettes and backups intact', async () => {
     localStorage.clear(); document.body.replaceChildren();
     const rows = Array.from({ length: 21 }, (_, i) => ({ id: `p${i}`, label: `配色 ${i}`, createdAt: '2026-12-14', light: { primary: '#abc' } }));
     const local = rows.slice(0, 18), target = makeConfig({ msgRadius: 23 });
     expect(saveCustomPhycatPalettes(local)).toBe(true);
-    const ui = mountSettingsV2('test', target)!;
+    const ui = mountSettings('test', target)!;
     ui.open('general');
     const apply = async (phycatPalettes: typeof rows) => {
       document.querySelector<HTMLTextAreaElement>('#mcb-v2-import-text')!.value = JSON.stringify({ schema: 'muse-chat-beautify-config', config: { msgRadius: 12 }, phycatPalettes });
@@ -650,7 +650,7 @@ describe('settings-v2 import flow', () => {
     const target = makeConfig();
     const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => {});
 
-    const handle = mountSettingsV2('0.15.0', target);
+    const handle = mountSettings('0.15.0', target);
     expect(handle).not.toBeNull();
     handle!.open('general');
 
@@ -676,7 +676,7 @@ describe('settings-v2 import flow', () => {
 
   it.each(['share', 'json'])('[review] restores the first %s import immediately through the live button', async via => {
     localStorage.clear(); document.body.replaceChildren();
-    const cfg = makeConfig({ msgRadius: 23 }), ui = mountSettingsV2('test', cfg)!;
+    const cfg = makeConfig({ msgRadius: 23 }), ui = mountSettings('test', cfg)!;
     const restore = document.querySelector<HTMLButtonElement>('#mcb-theme-restore')!;
     expect(restore.disabled).toBe(true);
     ui.open('general');
@@ -699,7 +699,7 @@ describe('settings-v2 import flow', () => {
     const code = await encodeThemeShareCode(makeConfig({ customCss: importedCss }), { includeCss: true });
     const target = makeConfig({ customCss: localCss, customCssEnabled: true, customCssLive: true });
 
-    const handle = mountSettingsV2('0.15.0', target);
+    const handle = mountSettings('0.15.0', target);
     expect(handle).not.toBeNull();
     handle!.open('general');
 
@@ -733,7 +733,7 @@ describe('settings-v2 import flow', () => {
       customCssEnabled: true,
       customCssLive: true,
     });
-    const handle = mountSettingsV2('0.15.0', target);
+    const handle = mountSettings('0.15.0', target);
     handle!.open('general');
     document.getElementById('mcb-v2-import-toggle')!.click();
 

@@ -1,5 +1,5 @@
 #mcb-timeline {
-  --tl-tint: var(--mcb-accent, #4d6bfe); --tl-ink: #202638; --tl-muted: #586076; --tl-paper: #fafbff;
+  --tl-tint: var(--mcb-accent); --tl-ink: #202638; --tl-muted: #586076; --tl-paper: #fafbff;
   --tl-edge: rgb(255 255 255 / .82); --tl-shade: rgb(34 41 73 / .14);
   --tl-glass: color-mix(in srgb, var(--tl-paper) 70%, #0000);
   --tl-wash: color-mix(in srgb, var(--tl-tint) 11%, #0000);

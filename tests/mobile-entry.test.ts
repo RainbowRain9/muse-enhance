@@ -9,7 +9,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULTS } from '../src/config/defaults';
-import { mountSettingsV2, type SettingsV2Handle } from '../src/ui/settings-v2';
+import { mountSettings, type SettingsHandle } from '../src/ui/settings';
 
 const PHONES = [
   { width: 360, height: 780 },
@@ -17,7 +17,7 @@ const PHONES = [
   { width: 430, height: 932 },
 ] as const;
 
-let handle: SettingsV2Handle | null = null;
+let handle: SettingsHandle | null = null;
 let viewport = { width: 390, height: 844 };
 
 const setViewport = (width: number, height: number): void => {
@@ -42,7 +42,7 @@ function mount(anchor: boolean): void {
   }
   // The shipped default must keep exposing an entry on phones without any config change.
   expect(DEFAULTS.entryMode).toBe('native');
-  handle = mountSettingsV2('0.16.0', { ...DEFAULTS, entryMode: 'native' });
+  handle = mountSettings('0.16.0', { ...DEFAULTS, entryMode: 'native' });
   expect(handle).not.toBeNull();
 }
 
