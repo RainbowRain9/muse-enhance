@@ -32,7 +32,7 @@ export class TimelineView {
   private active = -1; private pinned = false; private clickOpen = false; private drawer = false;
   private hoverTimer?: ReturnType<typeof setTimeout>;
   private suppressClickUntil = 0;
-  private titles: string[] = []; private searches: string[] = [];
+  private titles: string[] = []; private searches: string[] = []; private matches = 0;
   private rows: { tick: HTMLButtonElement; item: HTMLButtonElement; text: HTMLElement }[] = [];
   private readonly abort = new AbortController();
 
@@ -174,39 +174,66 @@ export class TimelineView {
   }
   private resetSearch() { this.search.value = ''; this.filter(); this.search.focus({ preventScroll: true }); }
 
+  private filterRow(i: number): boolean {
+    const q = this.search.value.trim().toLowerCase(), { item, text } = this.rows[i];
+    const title = this.titles[i], hay = this.searches[i] ?? title, at = q ? hay.toLowerCase().indexOf(q) : 0;
+    item.hidden = at === -1;
+    if (!item.hidden && q) {
+      const mk = document.createElement('mark'); mk.textContent = hay.slice(at, at + q.length);
+      text.replaceChildren((at > 12 ? '…' : '') + hay.slice(Math.max(0, at - 12), at), mk, hay.slice(at + q.length, at + q.length + 120));
+    } else if (!item.hidden) text.textContent = title.slice(0, 180);
+    return !item.hidden;
+  }
+  private syncCount() {
+    this.clear.hidden = !this.search.value; this.empty.hidden = this.matches !== 0;
+    this.count.textContent = this.search.value.trim() ? `${this.matches} 条匹配` : `${this.rows.length} 条`;
+  }
   private filter() {
     const q = this.search.value.trim().toLowerCase();
     if (q && !this.drawer && !this.panel.hasAttribute('data-filtered')) this.panel.style.setProperty('--tl-start-height', `${this.panel.offsetHeight}px`);
     this.panel.toggleAttribute('data-filtered', !!q);
-    let matches = 0;
-    this.rows.forEach(({ item, text }, i) => {
-      const title = this.titles[i], hay = this.searches[i] ?? title, s = q ? hay.toLowerCase().indexOf(q) : 0;
-      item.hidden = s === -1; if (item.hidden) return;
-      matches++;
-      if (q) {
-        const mk = document.createElement('mark'); mk.textContent = hay.slice(s, s + q.length);
-        text.replaceChildren((s > 12 ? '…' : '') + hay.slice(Math.max(0, s - 12), s), mk, hay.slice(s + q.length, s + q.length + 120));
-      } else text.textContent = title.slice(0, 180);
-    });
-    this.list.scrollTop = 0; this.clear.hidden = !this.search.value; this.empty.hidden = matches !== 0;
-    this.count.textContent = q ? `${matches} 条匹配` : `${this.rows.length} 条`;
+    this.matches = this.rows.reduce((n, _, i) => n + (this.filterRow(i) ? 1 : 0), 0);
+    this.list.scrollTop = 0; this.syncCount();
   }
 
   configure(cfg: TimelineConfig) { this.nav.dataset.position = cfg.timelinePosition; this.nav.dataset.trigger = cfg.timelineTrigger; this.nav.dataset.compact = String(cfg.timelineCompact); }
 
+  private makeRow(i: number, title: string) {
+    const tick = document.createElement('button'), item = document.createElement('button');
+    tick.type = item.type = 'button'; tick.tabIndex = -1; tick.className = 'mcb-tick'; item.className = 'mcb-item';
+    tick.setAttribute('aria-hidden', 'true'); item.innerHTML = `<span class="mcb-no"></span><span class="mcb-txt"></span>`;
+    const row = { tick, item, text: item.lastElementChild as HTMLElement }; this.setRow(row, i, title); return row;
+  }
+  private setRow(row: { tick: HTMLButtonElement; item: HTMLButtonElement }, i: number, title: string) {
+    row.tick.dataset.index = row.item.dataset.index = String(i); row.item.title = title;
+    row.item.firstElementChild!.textContent = String(i + 1).padStart(2, '0');
+  }
+  /** Incremental diff: prefix/suffix rows keep their DOM (focus/active/search survive an
+   * append); only the changed middle is created/updated/removed and re-filtered. */
   setQuestions(questions: ChatSnapshot['questions']) {
-    if (questions.length === this.titles.length && questions.every((q, i) => q.text === this.titles[i] && (q.searchText ?? q.text) === this.searches[i])) return;
-    this.titles = questions.map((q) => q.text); this.searches = questions.map((q) => q.searchText ?? q.text);
-    const tf = document.createDocumentFragment(), lf = document.createDocumentFragment();
-    this.rows = questions.map(({ text: title }, i) => {
-      const tick = document.createElement('button'), item = document.createElement('button');
-      tick.type = item.type = 'button'; tick.tabIndex = -1; tick.className = 'mcb-tick'; item.className = 'mcb-item';
-      tick.dataset.index = item.dataset.index = String(i); tick.setAttribute('aria-hidden', 'true');
-      item.title = title; item.innerHTML = `<span class="mcb-no">${String(i + 1).padStart(2, '0')}</span><span class="mcb-txt"></span>`;
-      tf.appendChild(tick); lf.appendChild(item);
-      return { tick, item, text: item.lastElementChild as HTMLElement };
+    const texts = questions.map((q) => q.text), searches = questions.map((q) => q.searchText ?? q.text);
+    const eq = (i: number, j: number) => texts[i] === this.titles[j] && searches[i] === this.searches[j];
+    if (texts.length === this.titles.length && texts.every((_, i) => eq(i, i))) return;
+    const oldLen = this.rows.length, min = Math.min(oldLen, texts.length);
+    let p = 0; while (p < min && eq(p, p)) p++;
+    let s = 0; while (s < min - p && eq(texts.length - 1 - s, oldLen - 1 - s)) s++;
+    const oldMid = this.rows.slice(p, oldLen - s), newCount = texts.length - p - s, reuse = Math.min(oldMid.length, newCount);
+    this.matches -= oldMid.filter(({ item }) => !item.hidden).length;
+    if (this.active >= p && this.active < oldLen - s) {
+      const cur = this.rows[this.active]; cur.tick.classList.remove('mcb-active'); cur.item.removeAttribute('aria-current'); this.active = -1;
+    } else if (this.active >= 0 && this.active >= oldLen - s) this.active += texts.length - oldLen;
+    const aT = this.rows[oldLen - s]?.tick ?? null, aI = this.rows[oldLen - s]?.item ?? null;
+    const mid = Array.from({ length: newCount }, (_, k) => {
+      const row = k < reuse ? oldMid[k] : this.makeRow(p + k, texts[p + k]);
+      if (k < reuse) this.setRow(row, p + k, texts[p + k]);
+      else { this.ticks.insertBefore(row.tick, aT); this.list.insertBefore(row.item, aI); }
+      return row;
     });
-    this.ticks.replaceChildren(tf); this.list.replaceChildren(lf); this.active = -1; this.filter();
+    for (const row of oldMid.slice(reuse)) { row.tick.remove(); row.item.remove(); }
+    const suffix = this.rows.slice(oldLen - s);
+    if (texts.length !== oldLen) suffix.forEach((row, k) => this.setRow(row, texts.length - s + k, texts[texts.length - s + k]));
+    this.titles = texts; this.searches = searches; this.rows = [...this.rows.slice(0, p), ...mid, ...suffix];
+    this.matches += mid.reduce((n, _, k) => n + (this.filterRow(p + k) ? 1 : 0), 0); this.syncCount();
   }
 
   highlight(index: number) {
