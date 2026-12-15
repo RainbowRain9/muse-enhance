@@ -6,12 +6,12 @@ const html = readFileSync(resolve(process.cwd(), 'ext/popup.html'), 'utf8');
 const body = html.match(/<body>([\s\S]*)<\/body>/)![1].replace(/<script[\s\S]*?<\/script>/, '');
 const state = { enabled: true, safeMode: false, themeMode: 'auto', activeThemeId: 'claude', timeline: true, dark: false, accent: '#c15f3c', themes: [{ id: 'claude', label: 'Claude' }] };
 
-async function boot(reply: unknown) {
+async function boot(reply: unknown, stateReply: unknown = state) {
   vi.resetModules();
   document.body.innerHTML = body;
   const close = vi.fn();
   vi.stubGlobal('close', close);
-  const sendMessage = vi.fn(async (_id: number, msg: { type: string }) => msg.type === 'getState' ? state : reply);
+  const sendMessage = vi.fn(async (_id: number, msg: { type: string }) => msg.type === 'getState' ? stateReply : reply);
   vi.stubGlobal('chrome', { tabs: {
     query: async () => [{ id: 7, url: 'https://muse.ai/chat' }],
     sendMessage, create: vi.fn(),
@@ -40,8 +40,19 @@ describe('extension popup open-settings contract', () => {
     expect(document.querySelector('#mode [aria-pressed="true"]')?.textContent).toBe('跟随');
     expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#c15f3c');
   });
+  it('shows not-connected (refresh page) when a Muse tab has no content-script reply', async () => {
+    await boot(null, null);
+    await vi.waitFor(() => expect(document.getElementById('empty-text')!.textContent).toContain('未连接到页面'));
+    expect(document.getElementById('main')!.style.display).toBe('none');
+  });
+  it('warns about co-install up front when panel is owned by the userscript', async () => {
+    await boot({ ok: false, reason: 'co-install' }, { ...state, coInstall: true, mounted: false });
+    await vi.waitFor(() => expect(document.getElementById('error')!.textContent).toContain('油猴'));
+  });
   it('content handler mounts settings before opening and never fakes success', () => {
     const main = readFileSync(resolve(process.cwd(), 'src/main.ts'), 'utf8');
-    expect(main).toMatch(/openSettings'\) \{ refresh\(\); if \(settings\) \{ settings\.open\(\); reply\(\{ ok: true \}\); \} else reply\(\{ ok: false/);
+    expect(main).toContain("settings.open(); const el = document.getElementById('mcb-settings')");
+    expect(main).toContain("reason: 'not-visible'");
+    expect(main).toContain('settings && !settings.isMounted()'); // host-wiped root remounts
   });
 });

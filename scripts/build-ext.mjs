@@ -28,7 +28,10 @@ const manifest = {
   ],
 };
 writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
-cpSync(join(root, 'src/runtime/style.css'), join(out, 'core.css'));
+// Settings CSS must ride the manifest stylesheet (CSP-exempt): a DOM-inserted <style> can be
+// blocked by the host page CSP, leaving the panel/nav button unstyled and effectively invisible.
+writeFileSync(join(out, 'core.css'),
+  readFileSync(join(root, 'src/runtime/style.css'), 'utf8') + '\n' + readFileSync(join(root, 'src/styles/settings.css'), 'utf8'));
 if (existsSync(join(root, 'ext/icons'))) cpSync(join(root, 'ext/icons'), join(out, 'icons'), { recursive: true });
 if (existsSync(join(root, 'ext/store/locales'))) cpSync(join(root, 'ext/store/locales'), join(out, '_locales'), { recursive: true });
 mkdirSync(join(root, 'dist-ext-zip'), { recursive: true });

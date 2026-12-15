@@ -9,7 +9,10 @@ export interface NativeSettingsHostElements {
 
 export const SPARKLES_SVG = svgIcon('<path d="m11 2 2.5 7.5L21 12l-7.5 2.5L11 22l-2.5-7.5L1 12l7.5-2.5zM20 2v5m-2.5-2.5h5"/>');
 
-const TAB_RE = /^(通用|浏览器|连接器|钱包|安全存储|权限|消息渠道|设备|数据控制|声音和虚拟形象|帮助与支持|法律信息|general|browser|connectors?|wallet|secure storage|permissions?|channels?|devices?|data controls?|voice.*avatar|help.*support|legal(?: information)?)$/i;
+// Real host labels may carry suffixes/badges (e.g.「连接器 3」「通用设置」): match a known tab
+// keyword inside a short label instead of demanding exact equality, which silently found no host.
+const TAB_RE = /(通用|浏览器|连接器|钱包|安全存储|权限|消息渠道|设备|数据控制|声音和虚拟形象|帮助与支持|法律信息|外观|模型|通知|账户|个人资料|订阅|用量|general|browser|connectors?|wallet|secure storage|permissions?|channels?|devices?|data controls?|voice.*avatar|help.*support|legal|appearance|models?|notifications?|account|profile|subscription|usage)/i;
+export const isSettingsTabLabel = (label: string): boolean => label.length > 0 && label.length <= 20 && TAB_RE.test(label);
 const LOGOUT_RE = /^(退出|退出登录|登出|log\s*out|sign\s*out)$/i;
 const CLOSE_RE = /^(?:关闭(?:设置|弹窗|对话框|窗口)?|(?:close|dismiss)(?: settings| dialog| modal)?|[×✕✖])$/i;
 const SETTINGS_TITLE_RE = /^(?:设置|设定|settings|preferences|偏好设置)$/i;
@@ -22,7 +25,7 @@ const navItems = (root: HTMLElement): HTMLElement[] =>
   [...root.querySelectorAll<HTMLElement>(NAV_ITEM)].filter((el) => !el.closest(`${EXCL},[hidden],[aria-hidden="true"]`));
 
 function matchedNav(root: HTMLElement, items: HTMLElement[]): Pick<NativeSettingsHostElements, 'navList' | 'nativeItems'> | null {
-  const matched = items.filter((el) => TAB_RE.test(cleanLabel(el)));
+  const matched = items.filter((el) => isSettingsTabLabel(cleanLabel(el)));
   if (matched.length < 3) return null;
   for (const item of matched) {
     let navList: HTMLElement | null = item.parentElement;

@@ -33,6 +33,8 @@ if (window.top === window.self && (!__MCB_EXT__ || extEnabled())) {
   const applyPlugins = () => registry.runAppearance(ctx);
   const refresh = () => {
     if (!runtime || !document.body) return;
+    // Host SPA/hydration can wipe #mcb-root: a stale handle would open a detached panel forever.
+    if (settings && !settings.isMounted()) { try { settings.dispose(); } catch {} settings = null; }
     if (settings) settings.refreshHost();
     else settings = mountSettings(APP_VERSION, config, applyPlugins, runtime.applyAppearance, runtime);
     registry.runRefresh(ctx);
@@ -65,7 +67,7 @@ if (window.top === window.self && (!__MCB_EXT__ || extEnabled())) {
   registry.runInit(ctx);
   handleToneChange(ctx.isDark());
 
-  refresh();
+  try { refresh(); } catch (e) { console.warn('[muse-enhance] settings mount failed', e); }
 
   if (typeof GM_registerMenuCommand === 'function') {
     GM_registerMenuCommand('打开美化设置 (Alt+,)', () => settings?.toggle());
@@ -89,7 +91,7 @@ if (window.top === window.self && (!__MCB_EXT__ || extEnabled())) {
   }
   if (__MCB_EXT__) {
     const chromeApi = (globalThis as { chrome?: any }).chrome;
-    const state = () => ({ enabled: true, safeMode: !config.customCssEnabled, themeMode: config.themeMode,
+    const state = () => ({ enabled: true, mounted: !!settings?.isMounted(), coInstall: !!document.documentElement.dataset.museEnhanceUserscript, safeMode: !config.customCssEnabled, themeMode: config.themeMode,
       activeThemeId: config.activeThemeId, timeline: config.timeline, dark: ctx.isDark(), accent: document.documentElement.style.getPropertyValue('--mcb-accent') || '#4d6bfe',
       themes: BUILT_IN_THEMES.map((t) => ({ id: t.id, label: t.label })) });
     const badge = () => { try { void chromeApi?.runtime?.sendMessage({ type: 'badge',
@@ -98,7 +100,10 @@ if (window.top === window.self && (!__MCB_EXT__ || extEnabled())) {
     chromeApi?.runtime?.onMessage?.addListener((msg: any, _sender: unknown, reply: (v: unknown) => void) => {
       if (!msg || typeof msg.type !== 'string') return;
       if (msg.type === 'getState') reply(state());
-      else if (msg.type === 'openSettings') { refresh(); if (settings) { settings.open(); reply({ ok: true }); } else reply({ ok: false, reason: document.documentElement.dataset.museEnhanceUserscript ? 'co-install' : 'not-ready' }); }
+      else if (msg.type === 'openSettings') { try { refresh(); if (!settings) reply({ ok: false, reason: document.documentElement.dataset.museEnhanceUserscript ? 'co-install' : 'not-ready' });
+        else { settings.open(); const el = document.getElementById('mcb-settings');
+          reply(el?.isConnected && !el.hidden ? { ok: true } : { ok: false, reason: 'not-visible' }); } }
+        catch (e) { console.warn('[muse-enhance] openSettings failed', e); reply({ ok: false, reason: 'error' }); } }
       else if (msg.type === 'setTheme') { const t = getBuiltInTheme(String(msg.id)); if (t) { applyThemeEntry(config, t, ctx.isDark() ? 'dark' : 'light'); saveConfig(config); runtime?.applyAppearance(); applyPlugins(); settings?.sync(); } reply(state()); }
       else if (msg.type === 'setThemeMode') { config.themeMode = msg.mode; saveConfig(config); runtime?.applyAppearance(); settings?.sync(); reply(state()); }
       else if (msg.type === 'setTimeline') { config.timeline = !!msg.on; saveConfig(config); applyPlugins(); settings?.sync(); reply(state()); }
@@ -107,6 +112,7 @@ if (window.top === window.self && (!__MCB_EXT__ || extEnabled())) {
       badge();
     });
     badge();
+    console.info('[muse-enhance] ext', APP_VERSION, 'mounted:', !!(settings as SettingsHandle | null)?.isMounted(), 'coInstall:', !!document.documentElement.dataset.museEnhanceUserscript, 'entry:', config.entryMode);
   }
 }
 else if (__MCB_EXT__ && window.top === window.self) {

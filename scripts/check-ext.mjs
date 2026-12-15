@@ -19,6 +19,8 @@ for (const [dir, subset] of [['dist-ext', false], ['dist-ext-store', true]]) {
   for (const f of ['content.js', 'bridge.js', 'sw.js', 'popup.html', 'options.html', 'welcome.html', 'core.css',
     'icons/icon128.png', '_locales/zh_CN/messages.json', '_locales/en/messages.json'])
     if (!existsSync(join(out, f))) fail(`${dir} missing ${f}`);
+  const coreCss = existsSync(join(out, 'core.css')) ? readFileSync(join(out, 'core.css'), 'utf8') : '';
+  if (!coreCss.includes('#mcb-settings') || !coreCss.includes('.mcb-native-nav-btn')) fail(`${dir} core.css missing settings CSS (CSP-exempt panel styles)`);
   const all = readAll(out);
   // Approval boundary: approval sources must contain no programmatic clicking at all.
   for (const f of ['ext/approval.ts', 'ext/approval-content.ts'])

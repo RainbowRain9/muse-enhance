@@ -45,7 +45,7 @@ export interface SettingsHandle {
   open: (tab?: string) => void;
   close: () => void; toggle: (tab?: string) => void; switchTab: (tab: string) => void;
   setPeek: (peek: boolean) => void; sync: () => void; refreshHost: () => void;
-  getActiveTab: () => SettingsTabId; getTriggerTarget: () => string; isEmbeddedInNative: () => boolean; dispose: () => void;
+  getActiveTab: () => SettingsTabId; getTriggerTarget: () => string; isEmbeddedInNative: () => boolean; isMounted: () => boolean; dispose: () => void;
 }
 
 export function mountSettings(
@@ -489,7 +489,7 @@ export function mountSettings(
     open, close, toggle, switchTab, setPeek, sync: syncAll,
     refreshHost: () => { syncHost(); syncAll(); },
     getActiveTab: () => activeTab, getTriggerTarget: () => triggerCtrl.getActiveTarget(),
-    isEmbeddedInNative: () => embedded && nativeHost.isBeautifyActive(),
+    isEmbeddedInNative: () => embedded && nativeHost.isBeautifyActive(), isMounted: () => root!.isConnected && settingsEl.isConnected,
     dispose: () => { // zero residue: global listeners, host observer, triggers, nodes, classes, sheet
       abort.abort(); offSaveError(); hostObs.disconnect(); cancelAnimationFrame(syncFrame); cancelAnimationFrame(syncRaf);
       nativeHost.cleanup(); triggerCtrl.dispose(); backdrop.remove(); settingsEl.remove();
