@@ -68,9 +68,11 @@ html.mcb-glass-ui :is([data-mcb-scroll-bottom="1"], [data-pel-click="chat_scroll
   color: var(--mcb-comp-fg, var(--mcb-accent)) !important;
 }
 html.mcb-glass-ui.mcb-comp-fg [data-mcb-bg-card="1"] { color: var(--mcb-comp-fg) !important; }
-html.mcb-glass-ui.mcb-comp-fg [data-mcb-bg-card="1"] :is(textarea, input, [contenteditable="true"]) { color: var(--mcb-comp-fg) !important; caret-color: var(--mcb-comp-fg) !important; }
-html.mcb-glass-ui.mcb-comp-fg [data-mcb-bg-card="1"] :is(textarea, input)::placeholder,
-html.mcb-glass-ui.mcb-comp-fg [data-mcb-bg-card="1"] [contenteditable="true"] [data-placeholder]::before { color: var(--mcb-comp-fg) !important; opacity: .58; }
+/* Never force color/opacity on editor or placeholder layers: the host may render text on a
+   mirror/overlay layer and keep the editor text / placeholder pseudo transparent — forcing
+   colour resurrects a second offset copy (doubled 消息). Visible layers inherit the card
+   colour above; only the caret is themed directly. */
+html.mcb-glass-ui.mcb-comp-fg [data-mcb-bg-card="1"] :is(textarea, input, [contenteditable="true"]) { caret-color: var(--mcb-comp-fg) !important; }
 /* Composer send button (marked data-mcb-send by DomEngine; mic/attach untouched) */
 [data-mcb-send] { background: var(--mcb-accent) !important; color: #fff !important; border: 1px solid color-mix(in srgb, var(--mcb-accent) 72%, #0000) !important; box-shadow: 0 2px 10px color-mix(in srgb, var(--mcb-accent) 38%, #0000) !important; transition: background-color .18s ease, transform .12s ease, box-shadow .18s ease; }
 [data-mcb-send] :is(svg,span) { color: inherit !important; }
@@ -121,7 +123,7 @@ html.mcb-msg-user-fg [data-mcb-msg-surface="user"], html.mcb-msg-user-fg [data-m
 }
 
 /* Custom typography */
-html.mcb-font-body-on.mcb-font-scope-chat :is([data-message-item], [data-mcb-md], [data-hatch-chat-column] :is(textarea,[contenteditable="true"])),
+html.mcb-font-body-on.mcb-font-scope-chat :is([data-message-item], [data-mcb-md], :is([data-hatch-chat-column],[data-mcb-bg-card="1"]) :is(textarea,[contenteditable="true"])),
 html.mcb-font-body-on.mcb-font-scope-global body,
 :is(html.mcb-font-body-on.mcb-font-scope-chat :is([data-message-item],[data-mcb-md]), html.mcb-font-body-on.mcb-font-scope-global body) :not(pre,pre *,code,code *,kbd,samp,.katex,.katex *,.MathJax,.MathJax *,mjx-container,mjx-container *,svg,svg *,.material-icons,.material-symbols-outlined,#mcb-root,#mcb-root *,.mcb-code-bar,.mcb-code-bar *,#mcb-native-embed,#mcb-native-embed *) { font-family: var(--mcb-font-body) !important; }
 html.mcb-font-mono-on :is(pre,pre *,code,code *,kbd,samp) { font-family: var(--mcb-font-mono) !important; }
@@ -129,11 +131,11 @@ html.mcb-font-mono-on :is(pre,pre *,code,code *,kbd,samp) { font-family: var(--m
    with a TipTap placeholder pseudo-element; typesetting only one layer (the old asymmetry:
    font-size on contenteditable, line-height/letter-spacing on textarea only, placeholder
    untouched) misregisters placeholder against caret/text — the doubled "消息" ghost. */
-html.mcb-font-body-on.mcb-font-scope-chat [data-hatch-chat-column] [contenteditable="true"] [data-placeholder]::before { font-family: var(--mcb-font-body) !important; }
-html.mcb-font-size-on :is([data-message-item], [data-mcb-md], :is([data-message-item],[data-mcb-md]) :is(p,li,blockquote,td,th,dd,dt,.whitespace-pre-wrap), [data-hatch-chat-column] :is(textarea,[contenteditable="true"],[contenteditable="true"] > p,[contenteditable="true"] [data-placeholder]::before)) { font-size: var(--mcb-font-size) !important; }
+html.mcb-font-body-on.mcb-font-scope-chat :is([data-hatch-chat-column],[data-mcb-bg-card="1"]) [contenteditable="true"] [data-placeholder]::before { font-family: var(--mcb-font-body) !important; }
+html.mcb-font-size-on :is([data-message-item], [data-mcb-md], :is([data-message-item],[data-mcb-md]) :is(p,li,blockquote,td,th,dd,dt,.whitespace-pre-wrap), :is([data-hatch-chat-column],[data-mcb-bg-card="1"]) :is(textarea,[contenteditable="true"],[contenteditable="true"] > p,[contenteditable="true"] [data-placeholder]::before)) { font-size: var(--mcb-font-size) !important; }
 html.mcb-font-size-on :is([data-message-item],[data-mcb-md]) :is(pre,code) { font-size: calc(var(--mcb-font-size) * .9) !important; }
-html.mcb-line-height-on :is(:is([data-message-item],[data-mcb-md]) :is(p,li,blockquote,dd,dt,.whitespace-pre-wrap), [data-message-role="user"], [data-hatch-chat-column] :is(textarea,[contenteditable="true"],[contenteditable="true"] > p,[contenteditable="true"] [data-placeholder]::before)) { line-height: var(--mcb-line-height) !important; }
-html.mcb-letter-spacing-on :is(:is([data-message-item],[data-mcb-md]) :is(p,li,blockquote,h1,h2,h3,h4,td,th,.whitespace-pre-wrap), [data-message-role="user"], [data-hatch-chat-column] :is(textarea,[contenteditable="true"],[contenteditable="true"] > p,[contenteditable="true"] [data-placeholder]::before)) { letter-spacing: var(--mcb-letter-spacing) !important; }
+html.mcb-line-height-on :is(:is([data-message-item],[data-mcb-md]) :is(p,li,blockquote,dd,dt,.whitespace-pre-wrap), [data-message-role="user"], :is([data-hatch-chat-column],[data-mcb-bg-card="1"]) :is(textarea,[contenteditable="true"],[contenteditable="true"] > p,[contenteditable="true"] [data-placeholder]::before)) { line-height: var(--mcb-line-height) !important; }
+html.mcb-letter-spacing-on :is(:is([data-message-item],[data-mcb-md]) :is(p,li,blockquote,h1,h2,h3,h4,td,th,.whitespace-pre-wrap), [data-message-role="user"], :is([data-hatch-chat-column],[data-mcb-bg-card="1"]) :is(textarea,[contenteditable="true"],[contenteditable="true"] > p,[contenteditable="true"] [data-placeholder]::before)) { letter-spacing: var(--mcb-letter-spacing) !important; }
 
 /* Polish */
 html.mcb-polish :is(#hatch-chat-scroll, [data-mcb-md]) { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; font-feature-settings: "kern" 1,"liga" 1; scrollbar-width: thin; scrollbar-color: var(--mcb-scroll-thumb) #0000; }

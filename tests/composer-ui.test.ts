@@ -42,9 +42,56 @@ describe('composer placeholder layer geometry', () => {
     // Font family likewise reaches the placeholder pseudo, not just the editor box.
     const fontRule = runtimeCss.split('}').filter((r) => r.includes('font-family: var(--mcb-font-body)')).join('}');
     expect(fontRule).toMatch(/::before/);
-    // Placeholder colour follows the composer foreground for contenteditable too, not only textarea.
-    const phRule = runtimeCss.split('}').filter((r) => r.includes('::placeholder')).join('}');
-    expect(phRule).toMatch(/\[contenteditable="true"\][^{]*::before/);
+  });
+
+  it('covers the home fixed-overlay composer (marked card), not only the chat column', () => {
+    // Rain 2026-12-15 DOM Review: the home composer sits in a pointer-events-none fixed
+    // overlay (backdrop-blur card > flex-col > div.relative.flex.min-h-8), outside
+    // [data-hatch-chat-column]; column-scoped geometry never reached it.
+    for (const [prop, varName] of [
+      ['font-size', '--mcb-font-size'],
+      ['line-height', '--mcb-line-height'],
+      ['letter-spacing', '--mcb-letter-spacing'],
+    ] as const) {
+      expect(rulesFor(prop, varName), `${prop} covers marked composer card`).toContain('[data-mcb-bg-card="1"]');
+    }
+    const fontRule = runtimeCss.split('}').filter((r) => r.includes('font-family: var(--mcb-font-body)')).join('}');
+    expect(fontRule).toContain('[data-mcb-bg-card="1"]');
+  });
+
+  it('never forces colour/opacity on editor or placeholder layers (ghost-layer resurrection)', () => {
+    // Minimal counterexample (Rain feedback): host renders 消息 on an overlay/mirror layer and
+    // keeps the editor text and/or placeholder pseudo transparent; forcing color/opacity on
+    // those layers resurrects a second, offset copy. Theme via card colour inheritance +
+    // caret-color only, so host transparency semantics survive.
+    const rules = runtimeCss.split('}');
+    for (const r of rules) {
+      if (r.includes('::placeholder') || r.includes('[data-placeholder]::before')) {
+        expect(r, 'placeholder layer colour/opacity untouched').not.toMatch(/(^|[;{]\s*)(color|opacity)\s*:/);
+      }
+      if (/\[data-mcb-bg-card="1"\]\s*:is\(textarea/.test(r)) {
+        expect(r, 'editor text colour untouched').not.toMatch(/(^|[;{]\s*)color\s*:/);
+        expect(r, 'caret still themed').toContain('caret-color: var(--mcb-comp-fg)');
+      }
+    }
+    // Card-level colour remains, so visible layers inherit the composer foreground.
+    expect(rules.join('}')).toMatch(/\[data-mcb-bg-card="1"\]\s*\{\s*color: var\(--mcb-comp-fg\)/);
+  });
+
+  it('property: every editor-layer variant gets identical geometry in both scopes', () => {
+    forAll(
+      arb.record({
+        prop: arb.constantFrom('font-size', 'line-height', 'letter-spacing'),
+        layer: arb.constantFrom('textarea', '[contenteditable="true"]', '[contenteditable="true"] > p', '[data-placeholder]::before'),
+        scope: arb.constantFrom('[data-hatch-chat-column]', '[data-mcb-bg-card="1"]'),
+      }),
+      ({ prop, layer, scope }) => {
+        const varName = ({ 'font-size': '--mcb-font-size', 'line-height': '--mcb-line-height', 'letter-spacing': '--mcb-letter-spacing' } as Record<string, string>)[prop]!;
+        const rule = rulesFor(prop, varName);
+        expect(rule).toContain(scope);
+        expect(rule).toContain(layer);
+      },
+    );
   });
 });
 
