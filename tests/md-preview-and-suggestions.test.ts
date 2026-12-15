@@ -183,6 +183,9 @@ describe('File preview Markdown & Phycat beautification', () => {
     codeBlockPlugin.init!({ getConfig: () => cfg, isDark: () => false });
     raf.mockRestore();
     expect(ed.body.innerHTML).toBe(beforeHtml);
+    // No Callout overlay in editable previews (removed 2026-12-15): the [!tip] prefix renders as-is.
+    expect(document.querySelector('#mcb-callout-layer,.mcb-co-overlay')).toBeNull();
+    expect(ed.body.querySelector('blockquote')?.textContent).toContain('[!tip] 错题只记题号');
     expect(ed.body.querySelector('blockquote.mcb-callout')).toBeNull();
     expect(ed.body.querySelector('mark.mcb-phycat-mark')).toBeNull();
     expect(ed.body.querySelector('.mcb-code-bar')).toBeNull();

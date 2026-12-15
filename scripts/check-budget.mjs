@@ -29,11 +29,7 @@ console.log(JSON.stringify({ bytes, gzip, lines, tooLong }));
 // 112.4 kB / 6,721 lines after compression, so caps rose to 396 kB / 113 kB / 6,740 lines.
 // Callout line-icon set + pill title + fold/watermark motion then measured 397.6 kB / gzip
 // 113.5 kB / 6,757 lines, so caps rose to 399 kB / 114.5 kB / 6,775 lines.
-// Editable-preview Callout overlay (ProseMirror-safe clone layer) then measured 401.7 kB /
-// gzip 114.5 kB / 6,844 lines after compression, so caps rose to 403 kB / 115.5 kB / 6,860 lines.
-// Preview Callout list reconstruction (literal "- " lines -> ul>li) then measured 406.0 kB /
-// gzip 115.8 kB / 6,905 lines after compression, so caps rose to 407 kB / 116.5 kB / 6,920 lines.
-if (bytes > 407000 || gzip > 116500 || lines > 6920 || tooLong.length) {
+if (bytes > 399000 || gzip > 114500 || lines > 6775 || tooLong.length) {
   console.error('Release blocked: userscript or source exceeds the §2.4 budget.');
   process.exitCode = 1;
 }
