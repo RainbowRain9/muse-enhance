@@ -6,6 +6,12 @@
 
 ---
 
+## [未发布]
+
+### 变更
+
+- 扩展包命名改明确：`enhance-for-muse-chrome-edge-full-vX.Y.Z.zip`（完整版，Chrome/Edge 通用）与 `enhance-for-muse-chrome-edge-store-vX.Y.Z.zip`（商店子集版）；此前无后缀的完整版与 store 版不易区分。
+
 ## [0.20.11] - 2026-12-15
 
 ### 变更

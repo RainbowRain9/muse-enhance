@@ -32,6 +32,6 @@ cpSync(join(root, 'src/runtime/style.css'), join(out, 'core.css'));
 if (existsSync(join(root, 'ext/icons'))) cpSync(join(root, 'ext/icons'), join(out, 'icons'), { recursive: true });
 if (existsSync(join(root, 'ext/store/locales'))) cpSync(join(root, 'ext/store/locales'), join(out, '_locales'), { recursive: true });
 mkdirSync(join(root, 'dist-ext-zip'), { recursive: true });
-const zip = join(root, 'dist-ext-zip', `enhance-for-muse-${subset ? 'store-' : ''}v${pkg.version}.zip`);
+const zip = join(root, 'dist-ext-zip', `enhance-for-muse-chrome-edge-${subset ? 'store' : 'full'}-v${pkg.version}.zip`);
 execFileSync('zip', ['-qr', zip, '.'], { cwd: out, stdio: 'inherit' });
 console.log(JSON.stringify({ subset, out, zip }));
