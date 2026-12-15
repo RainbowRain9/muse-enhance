@@ -125,7 +125,7 @@ popup 只做「当前页 + 高频」，几秒开关，完整设置不进 popup�
 |---|---|---|
 | 自定义 CSS | `customCssEnabled` / `customCss` / `customCssLive` | 控件不渲染；清洗器在子集构建下强制 `customCssEnabled=false` 且不注入任何自定义样式文本 |
 | 任意字体 URL | `customFontUrl`（及依赖它的 `loadWebFont` 外部加载路径） | 控件不渲染；只允许内置字体预设与系统字体名（`customFont`/`customMono` 字体族名保留，不发网络请求） |
-| 背景图任意 URL | `bgImageUrl` | **待 EXT4/EXT6 评估**：背景图是图片资源非代码，风险低于 CSS/字体；默认商店版保留「预设 + 本地上传」，任意 URL 输入按审核反馈决定去留，结论落档后更新本表 |
+| 背景图任意 URL | `bgImageUrl` | **商店版删减（2026-12-15 实现批定）**：只保留渐变预设 + 本地上传；字段保留在存储中不加载、不丢数据。理由：与商店材料保守口径一致，任意外部资源面最小化；完整版保留 |
 
 - 删减只发生在商店构建；油猴版与 zip 完整版功能不变。被删功能在商店版设置页以一行说明指向 GitHub 完整版（§2.2）。
 
@@ -173,8 +173,8 @@ ISOLATED 世界注入 `<style>` 有社区实测可绕页面 style-src，但非�
 
 - **首帧不变**：启动首帧仍走同步 localStorage（document_start 同步读配置注入），`chrome.storage` 全异步不能替代首帧，零闪烁红线不破。
 - **镜像方向**：localStorage 为运行时真相；启动后异步与 `chrome.storage` 对账，配置变更后节流写入镜像；**不回环写**（镜像回流只在启动对账与跨设备变更事件时单向应用，经唯一清洗器归一后写 localStorage 并刷新 UI）。
-- **sync 只放核心子集**：`chrome.storage.sync` 配额总 100KB/单项 8KB/写 120 次每分钟。进 sync 的是核心外观子集（主题/明暗/字体预设/宽度/气泡/Timeline 开关等小字段，字段清单与分片规则 EXT5 在本文增补定稿）；大字段留 `chrome.storage.local` 或仅本机：自定义 CSS（上限 32KB）、自定义主题库/配色库、本地背景图（IndexedDB，不进 chrome.storage）。
-- **写入节流**：滑杆/取色器连续变更合并写入（尾随节流，间隔实现批定并测配额），不逐帧写 sync。
+- **sync 只放核心子集**：`chrome.storage.sync` 配额总 100KB/单项 8KB/写 120 次每分钟。进 sync 的是核心外观子集（主题/明暗/字体预设/宽度/气泡/Timeline 开关等小字段，字段清单见 `ext/storage-mirror.ts` 的 `SYNC_KEYS`（主题/明暗/背景预设/气泡/字体预设/宽度/Timeline/代码块等 45 个小字段，单项记录断言 <7.5KB，不分片））；大字段留 `chrome.storage.local` 或仅本机：自定义 CSS（上限 32KB）、自定义主题库/配色库、本地背景图（IndexedDB，不进 chrome.storage）。
+- **写入节流**：滑杆/取色器连续变更合并写入（尾随节流 800ms），不逐帧写 sync。
 - **冲突对账**：以配置信封的更新时间戳为准（沿用现有信封机制），新者胜；双域名（muse.ai/museai.com）经同一镜像天然互通，顺带解决油猴版双域名各存一份的暂缓项（扩展版范围内）。
 - **UI 明示**：仅本机项在设置控件旁标注「仅本机」；sync 不可用（未登录浏览器账号等）时静默降级为纯 local，不报错打扰。
 
@@ -207,11 +207,24 @@ ISOLATED 世界注入 `<style>` 有社区实测可绕页面 style-src，但非�
 - **EXT7 整体**：未打包加载、首帧与切对话零闪烁、六栏全功能、主题/背景/字体/Timeline/代码块与油猴版按 §3 对等表逐项核对；同装互斥提示与双装回归；分享码/JSON 迁移实测。
 - **EXT8 审批助手**：§9.2 四项逐项验收 + §9.1 边界回归（无自动点击/自动放行代码路径，产物断言）；禁止写成自动审批功能。
 
-## 11. 未决项（实现批内定，结论回填本文）
+## 11. 未决项结论（2026-12-15 实现批定，保守默认）
 
-- 商店版具体名称（§6.2 原则下 EXT6 前定稿）。
-- `bgImageUrl` 商店版去留（§5.1，EXT4/EXT6 评估）。
-- sync 核心子集字段清单与分片规则（§8，EXT5 定稿）。
-- 审批助手 `notifications` 权限是否申请、子集版是否含审批助手（§9.2，EXT8/EXT6）。
-- UI 本体 i18n 本期范围（§6.3，EXT6 前定）。
-- MAIN 桥去留（§1.1，EXT2 真机结论）。
+| 项 | 结论 | 理由 |
+| --- | --- | --- |
+| 商店版名称 | **Enhance for Muse — 对话美化**（en: Enhance for Muse — Chat Beautifier） | 自有词在前、for Muse 兼容表述、非官方声明，避 Voyager 商标教训 |
+| `bgImageUrl` 商店版 | 删减（预设+本地上传），字段保留不加载 | 外部资源面最小化，与隐私材料口径一致 |
+| sync 字段清单 | `ext/storage-mirror.ts` `SYNC_KEYS` 45 字段，单项 <7.5KB 不分片，800ms 尾随节流 | 配额内、核心外观跨设备 |
+| `notifications` 权限 | **不申请**，badge 计数 + 页面内汇总 | 避免权限膨胀；商店子集版含审批助手（本地规则、无额外权限），Edge 审核反馈后再评估 |
+| UI i18n | 本期只 manifest `_locales` zh_CN/en，UI 本体中文 | 油猴版中文单语，UI i18n 成本与首发风险不成比例 |
+| MAIN 桥 | **保留** | 几十行、只发路由提示；无真机证据证明仅 MutationObserver 切对话零闪烁等价，保留是保守默认 |
+
+## 12. 实现记录（2026-12-15，本地提交未推送）
+
+- EXT1 构建：Vite `ext` 模式逐入口单文件构建（content/bridge/sw 为经典脚本无 chunk import），`scripts/build-ext.mjs` 生成 manifest/core.css/图标/_locales 并打包 zip；`scripts/check-ext.mjs` 精确断言 manifest 字段、权限集、子集标记缺席、审批源码无 `.click()`；已并入 `pnpm verify`。
+- EXT2 桥：`ext/bridge.ts` hook pushState/replaceState 发 `mcb:route-change`，ISOLATED 侧既有路由处理复核。**待真机**：切对话零闪烁对照。
+- EXT3 popup/badge/menus/options/welcome 已实现，状态以 content 为真相源。**待真机**：popup 同步与 badge 三态。
+- EXT4 CSP：静态 `core.css` 首帧 + ISOLATED 注入；字体 link 失败标记 `mcb-font-load-error`、背景图失败既有明示降级。**待真机三验**（注入 style computed 断言、jsDelivr 字体、远程背景图），未伪造结果；`scripting` 权限未申请。
+- EXT5 storage：`ext/storage-mirror.ts` 启动对账 + onChanged 单向应用（唯一清洗器）+ 800ms 节流镜像，首帧 localStorage 不变。**待真机**：双域名/跨设备。
+- EXT6 材料：`ext/store/PRIVACY.md`、`LISTING.md`、双语 locales、原创图标已备；截图与开发者账号/提交待 Rain（分发需另行批准）。内置字体预设仍请求 jsDelivr，已在隐私政策如实披露（可关闭）。
+- EXT7 同装互斥标记 + 提示、分享码迁移通道复用；**待真机**未打包加载与对等表逐项核对。
+- EXT8 审批助手：`ext/approval.ts` 纯逻辑 + 页面内汇总/badge/options 可信清单与审计导出；无自动点击代码路径（门禁断言）。
