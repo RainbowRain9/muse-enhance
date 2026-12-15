@@ -1,6 +1,7 @@
 import { OWN, ROW, syncAttrSet } from '../../core/dom';
 import { enhancePhycat, revertCallouts, revertHighlights } from '../../runtime/phycat';
 import type { FeatureContext, FeaturePlugin, MuseConfig } from '../../types/config';
+import { clearCalloutOverlays, syncCalloutOverlays } from './callout-overlay';
 
 const ATTR = 'data-mcb-md', PHY_ATTR = 'data-mcb-md-phy';
 const PROSE = '[class*="prose"],[class*="markdown" i],[role="textbox"].max-w-none';
@@ -36,6 +37,7 @@ export function syncMarkdownPreviews(cfg: MuseConfig, root: ParentNode = documen
   syncAttrSet(marked, next, ATTR);
   syncAttrSet(phyMarked, phyNext, PHY_ATTR);
   if (phyNext.size) enhancePhycat(cfg, phyNext);
+  syncCalloutOverlays(cfg, phyNext);
   return list;
 }
 
@@ -51,7 +53,7 @@ const apply = (ctx: FeatureContext) => {
     return [location.href, cfg.mdPreviewPhycat, cfg.phycat, cfg.phycatCallout, cfg.phycatMark, cands.length, kids, marked.size].join('|');
   };
   if (signature() === lastSig && [...marked].every((el) => el.isConnected)) {
-    if (cfg.mdPreviewPhycat && marked.size) enhancePhycat(cfg, marked);
+    if (cfg.mdPreviewPhycat && marked.size) { enhancePhycat(cfg, marked); syncCalloutOverlays(cfg, marked); }
     return;
   }
   syncMarkdownPreviews(cfg);
@@ -59,6 +61,7 @@ const apply = (ctx: FeatureContext) => {
 };
 const dispose = () => {
   lastSig = '';
+  clearCalloutOverlays();
   for (const el of marked) revert(el);
   syncAttrSet(marked, new Set(), ATTR);
   syncAttrSet(phyMarked, new Set(), PHY_ATTR);

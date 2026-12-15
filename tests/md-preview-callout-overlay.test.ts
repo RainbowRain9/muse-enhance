@@ -1,0 +1,106 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULTS } from '../src/config/defaults';
+import { mdPreviewPlugin, syncMarkdownPreviews } from '../src/features/md-preview';
+import type { MuseConfig } from '../src/types/config';
+import { arb, forAll } from './pbt';
+
+const cfg: MuseConfig = { ...DEFAULTS, phycat: true, phycatCallout: true, phycatMark: true, mdPreview: true, mdPreviewPhycat: true };
+
+function mountEditablePreview(quotes: string) {
+  const outer = document.createElement('div');
+  outer.className = 'bg-fill-primary relative';
+  const body = document.createElement('div');
+  body.className = 'min-h-0 flex-1 overflow-y-auto px-6';
+  body.innerHTML = `<div class="mx-auto max-w-[720px]"><div class="text-text-primary max-w-none outline-none" role="textbox" contenteditable="true">
+    <h1>2026-12-15 星期二</h1><p>正文段落，足够长以通过预览识别。</p>${quotes}</div></div>`;
+  outer.appendChild(body);
+  document.body.appendChild(outer);
+  vi.spyOn(body, 'getBoundingClientRect').mockReturnValue(new DOMRect(800, 0, 700, 900));
+  body.querySelectorAll('blockquote').forEach((bq, i) =>
+    vi.spyOn(bq, 'getBoundingClientRect').mockReturnValue(new DOMRect(850, 100 + i * 160, 600, 140)));
+  return body;
+}
+const overlays = () => [...document.querySelectorAll<HTMLElement>('#mcb-callout-layer .mcb-co-overlay')];
+const visibleText = (el: Element): string => [...el.childNodes].map((n) =>
+  n.nodeType === 3 ? n.nodeValue : (n as Element).matches('[data-mcb-callout-src="1"]') ? '' : visibleText(n as Element)).join('');
+
+beforeEach(() => { document.body.innerHTML = ''; document.documentElement.className = 'mcb-phycat mcb-phycat-callout'; });
+afterEach(() => { mdPreviewPlugin.dispose?.(); vi.restoreAllMocks(); });
+
+describe('editable file-preview Callout overlay', () => {
+  it('recognizes warning/question/tip-/note+ in the editable preview without mutating the editor DOM', () => {
+    const body = mountEditablePreview(`
+      <blockquote><p>[!warning] 倒计时里程碑</p><p>🔴 今天上午数学错题重做</p><p>🟠 明天复习</p></blockquote>
+      <blockquote><p>[!question] 待回（一句话就行）</p><p>三科粗估分还没报。</p></blockquote>
+      <blockquote><p>[!tip]- 折叠提示</p><p>藏起来的正文。</p></blockquote>
+      <blockquote><p>[!note]+ 展开笔记</p><p>笔记正文。</p></blockquote>
+      <blockquote><p>普通引用，没有前缀。</p></blockquote>`);
+    const editorHtml = body.innerHTML;
+    syncMarkdownPreviews(cfg);
+    expect(body.innerHTML).toBe(editorHtml); // ProseMirror document untouched
+    expect(body.querySelector('blockquote.mcb-callout')).toBeNull();
+    const kinds = overlays().map((o) => o.querySelector('blockquote.mcb-callout')?.getAttribute('data-mcb-callout'));
+    expect(kinds).toEqual(['warning', 'question', 'tip', 'note']);
+    const [warn, , tip] = overlays();
+    expect(warn.querySelector('.mcb-callout-title-text')?.textContent).toBe('倒计时里程碑');
+    expect(warn.querySelector('.mcb-callout-icon')).not.toBeNull();
+    expect(visibleText(warn)).not.toContain('[!warning]');
+    expect(visibleText(warn)).toContain('今天上午数学错题重做');
+    expect(tip.querySelector('blockquote')?.getAttribute('data-mcb-collapsed')).toBe('1');
+    expect(warn.style.left).toBe('850px');
+    expect(warn.style.width).toBe('600px');
+    // Idempotent: a second sync reuses overlays instead of stacking new ones.
+    const first = overlays();
+    syncMarkdownPreviews(cfg);
+    expect(overlays()).toEqual(first);
+    // Turning Phycat preview off removes overlays and leaves the editor verbatim (revert).
+    syncMarkdownPreviews({ ...cfg, mdPreviewPhycat: false });
+    expect(overlays()).toHaveLength(0);
+    expect(body.innerHTML).toBe(editorHtml);
+  });
+
+  it('hides the overlay while the caret/selection is inside that callout, restores after', () => {
+    const body = mountEditablePreview('<blockquote><p>[!warning] 标题</p><p>正文内容在这里。</p></blockquote>');
+    syncMarkdownPreviews(cfg);
+    const [ov] = overlays();
+    expect(ov.style.visibility).not.toBe('hidden');
+    const p = body.querySelector('blockquote p:last-child')!;
+    const sel = window.getSelection()!;
+    sel.setBaseAndExtent(p.firstChild!, 1, p.firstChild!, 1);
+    document.dispatchEvent(new Event('selectionchange'));
+    expect(ov.style.visibility).toBe('hidden');
+    sel.removeAllRanges();
+    document.dispatchEvent(new Event('selectionchange'));
+    expect(ov.style.visibility).not.toBe('hidden');
+  });
+
+  it('[PBT] any kind x fold marker x title presence: overlay kind correct, prefix hidden, editor verbatim', () => {
+    const kinds = ['note', 'abstract', 'info', 'todo', 'tip', 'success', 'question', 'warning', 'important', 'caution', 'danger', 'bug', 'example', 'quote', 'failure', 'summary', 'error', 'wat'];
+    forAll(
+      arb.record({ kind: arb.constantFrom(...kinds), fold: arb.constantFrom('', '-', '+'), titled: arb.bool(), upper: arb.bool() }),
+      ({ kind, fold, titled, upper }) => {
+        document.body.innerHTML = '';
+        mdPreviewPlugin.dispose?.();
+        const raw = upper ? kind.toUpperCase() : kind;
+        const body = mountEditablePreview(
+          `<blockquote><p>[!${raw}]${fold}${titled ? ' 自定义标题' : ''}</p><p>正文一段，含 ==高亮==。</p></blockquote>`);
+        const editorHtml = body.innerHTML;
+        syncMarkdownPreviews(cfg);
+        const [ov] = overlays();
+        expect(ov, `overlay for ${raw}`).toBeTruthy();
+        const clone = ov.querySelector('blockquote.mcb-callout')!;
+        const canonical = { summary: 'abstract', error: 'danger', wat: 'note' }[kind] ?? kind;
+        expect(clone.getAttribute('data-mcb-callout')).toBe(canonical);
+        expect(clone.getAttribute('data-mcb-collapsed')).toBe(fold === '-' ? '1' : '0');
+        expect(visibleText(ov)).not.toContain(`[!${raw}]`);
+        expect(ov.querySelector('.mcb-callout-title-text')?.textContent)
+          .toBe(titled ? '自定义标题' : raw[0].toUpperCase() + raw.slice(1));
+        expect(body.innerHTML).toBe(editorHtml);
+        syncMarkdownPreviews({ ...cfg, mdPreview: false });
+        expect(overlays()).toHaveLength(0);
+        expect(body.innerHTML).toBe(editorHtml);
+      },
+    );
+  });
+});
