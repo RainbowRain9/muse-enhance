@@ -1903,7 +1903,7 @@ describe('Historical Bugs -> Property-Based Tests', () => {
     expect(bq.dataset.mcbCollapsed).toBe('1');
     expect(bq.querySelector('.mcb-callout-title-text')?.textContent).toBe('要点（自己答完再看）');
     expect(runtimeCss).toMatch(/html\.mcb-phycat-callout blockquote\.mcb-callout\s*\{[^}]*font-style:\s*normal !important;/);
-    expect(runtimeCss).toContain('html.mcb-phycat-callout blockquote.mcb-callout :is(p::before, p::after) { content: none !important; }');
+    expect(runtimeCss).toContain('html.mcb-phycat-callout blockquote.mcb-callout :is(p::before, p::after),html.mcb-phycat-callout blockquote.mcb-callout::before');
     expect(runtimeCss).toMatch(/html\.mcb-phycat :is\(\[data-message-item\],\[data-mcb-md-phy\]\) :is\(blockquote, blockquote p\)\s*\{\s*font-style:\s*normal !important;\s*\}/);
     expect(runtimeCss).toContain('html.mcb-phycat :is([data-message-item],[data-mcb-md-phy]) blockquote :is(p::before, p::after) { content: none !important; }');
     expect(runtimeCss).toMatch(/blockquote:not\(\.mcb-callout\)::after[\s\S]*blockquote\.mcb-callout::after\s*\{[^}]*content:\s*var\(--co-wm,\s*"✨"\) !important;/);

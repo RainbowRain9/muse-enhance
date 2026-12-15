@@ -17,7 +17,7 @@ function reposition(): void {
     const h = r.height + 2; // 1px bleed covers border; height hard-capped at original rect — clone scrollHeight must never size it
     s.left = `${r.left - 1}px`; s.top = `${r.top - 1}px`; s.width = `${r.width + 2}px`; s.height = `${h}px`;
     s.clipPath = `inset(${Math.max(0, p.top - r.top + 1)}px ${Math.max(0, r.right + 1 - p.right)}px ${Math.max(0, r.top - 1 + h - p.bottom)}px ${Math.max(0, p.left - r.left + 1)}px)`;
-    const editing = !!anchor && bq.contains(anchor.nodeType === 3 ? anchor.parentNode : anchor);
+    const editing = !!anchor && bq.contains(anchor);
     s.visibility = editing || !r.width || !r.height ? 'hidden' : 'visible';
     // Collapsed: clone hugs pill row, opaque backing blanks rest. Expanded: tint fills cap, font scales (floor 88%) if natural height exceeds it.
     const c = e.overlay.firstElementChild as HTMLElement, b = +c.dataset.fs! || 16;
@@ -38,11 +38,12 @@ const ensureLayer = (): HTMLElement => {
   document.addEventListener('selectionchange', () => reposition(), { signal });
   return layer;
 };
-// Callout tints are 5-20% alpha: composite ancestor backgrounds over an opaque fallback so original text cannot show through; clone tint paints over that solid surface.
-function solidBase(bq: HTMLElement): string {
+// Callout tints are 5-20% alpha: composite backgrounds from the preview pane outward (skipping the white editor
+// card inside it, else collapsed blank area shows as a white box on the beige pane) over an opaque fallback.
+function solidBase(pane: Element): string {
   let rgb = isDark() ? [17, 19, 24] : [255, 255, 255];
   const layers: number[][] = [];
-  for (let el = bq.parentElement; el; el = el.parentElement) {
+  for (let el: Element | null = pane; el; el = el.parentElement) {
     const m = getComputedStyle(el).backgroundColor.match(/rgba?\(([^)]+)\)/);
     const v = m ? m[1].split(/[,\/]/).map((s) => parseFloat(s)) : [];
     if (v.length >= 3 && (v[3] ?? 1) > 0) layers.push(v);
@@ -51,7 +52,7 @@ function solidBase(bq: HTMLElement): string {
   for (const [r, g, b, a = 1] of layers.reverse()) rgb = [r, g, b].map((c, i) => Math.round(c * a + rgb[i] * (1 - a)));
   return `rgb(${rgb.join(',')})`;
 }
-function buildOverlay(cfg: MuseConfig, bq: HTMLElement): HTMLElement | null {
+function buildOverlay(cfg: MuseConfig, bq: HTMLElement, base: string): HTMLElement | null {
   const clone = bq.cloneNode(true) as HTMLElement; clone.removeAttribute('id');
   for (const el of clone.querySelectorAll('[id],[contenteditable]')) { el.removeAttribute('id'); el.removeAttribute('contenteditable'); }
   enhancePhycat(cfg, [clone]);
@@ -59,8 +60,8 @@ function buildOverlay(cfg: MuseConfig, bq: HTMLElement): HTMLElement | null {
   const overlay = document.createElement('div'), cs = getComputedStyle(bq);
   overlay.className = 'mcb-co-overlay';
   overlay.style.cssText = 'position:fixed;pointer-events:none;overflow:hidden;'
-    + `background:${solidBase(bq)};border-radius:${cs.borderRadius || '12px'};font-family:${cs.fontFamily};font-size:${cs.fontSize};line-height:${cs.lineHeight};letter-spacing:${cs.letterSpacing};color:${cs.color}`;
-  clone.style.cssText += ';margin:0;box-sizing:border-box;padding-top:4px;padding-bottom:4px'; // tighter spacing absorbs pill height inside the cap
+    + `background:${base};border-radius:${cs.borderRadius || '12px'};font-family:${cs.fontFamily};font-size:${cs.fontSize};line-height:${cs.lineHeight};letter-spacing:${cs.letterSpacing};color:${cs.color}`;
+  clone.style.cssText += ';margin:0;box-sizing:border-box;padding-block:4px'; // tighter spacing absorbs pill height inside the cap
   clone.dataset.fs = '' + (parseInt(cs.fontSize) || 16);
   const fold = clone.querySelector<HTMLElement>('.mcb-callout-fold[role="button"]');
   if (fold) {
@@ -78,16 +79,17 @@ export function clearCalloutOverlays(): void {
 export function syncCalloutOverlays(cfg: MuseConfig, previews: Iterable<Element>): void {
   if (!(cfg.mdPreview && cfg.mdPreviewPhycat && cfg.phycat && cfg.phycatCallout)) return clearCalloutOverlays();
   const seen = new Set<HTMLElement>();
-  for (const preview of previews) for (const bq of preview.querySelectorAll<HTMLElement>('blockquote')) {
+  for (const preview of previews) { const base = solidBase(preview);
+    for (const bq of preview.querySelectorAll<HTMLElement>('blockquote')) {
     if (!bq.closest('[contenteditable="true"]')) continue; // read-only previews enhance in place
     seen.add(bq);
-    const sig = `${cfg.phycatMark}|${isDark()}|${bq.textContent}`, prev = entries.get(bq);
+    const sig = `${cfg.phycatMark}|${base}|${bq.textContent}`, prev = entries.get(bq);
     if (prev && prev.sig === sig && prev.preview === preview) continue;
     prev?.overlay.remove(); entries.delete(bq);
-    const overlay = buildOverlay(cfg, bq);
+    const overlay = buildOverlay(cfg, bq, base);
     if (!overlay) continue;
     ensureLayer().appendChild(overlay); entries.set(bq, { overlay, preview, sig });
-  }
+  } }
   for (const [bq, e] of entries) if (!seen.has(bq)) { e.overlay.remove(); entries.delete(bq); }
   if (!entries.size) return clearCalloutOverlays();
   reposition();

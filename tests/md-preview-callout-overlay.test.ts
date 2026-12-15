@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULTS } from '../src/config/defaults';
 import { mdPreviewPlugin, syncMarkdownPreviews } from '../src/features/md-preview';
@@ -134,6 +136,23 @@ describe('editable file-preview Callout overlay', () => {
     expect(body.innerHTML).toBe(editorHtml);
   });
 
+  it('collapsed backing matches the pane colour, not the white editor card; no clipped watermark', () => {
+    const body = mountEditablePreview('<blockquote><p>[!tip]- 要点</p><p>藏起来的正文。</p></blockquote>');
+    body.parentElement!.style.backgroundColor = 'rgb(245, 240, 230)'; // beige preview pane
+    (body.firstElementChild as HTMLElement).style.backgroundColor = 'rgb(255, 255, 255)'; // white card inside pane
+    body.querySelector<HTMLElement>('[contenteditable]')!.style.backgroundColor = 'rgb(255, 255, 255)';
+    const editorHtml = body.innerHTML;
+    syncMarkdownPreviews(cfg);
+    const [ov] = overlays(), clone = ov.firstElementChild as HTMLElement;
+    expect(clone.dataset.mcbCollapsed).toBe('1');
+    expect(ov.style.backgroundColor).toBe('rgb(245, 240, 230)'); // blank area seamless with pane, no white box
+    expect(body.innerHTML).toBe(editorHtml);
+    // Watermark ::after is anchored to the clone's bottom-right; collapsed clone is pill-height,
+    // so it must be suppressed there (expanded keeps it) instead of showing a clipped half icon.
+    const css = readFileSync(resolve(process.cwd(), 'src/runtime/style.css'), 'utf8');
+    expect(css).toMatch(/\.mcb-co-overlay \.mcb-callout\.mcb-callout\[data-mcb-collapsed="1"\]::after \{ content: none !important; \}/);
+  });
+
   it('[PBT] any kind x fold x dark: collapsed clone auto-height, expanded fits cap', () => {
     const kinds = ['note', 'tip', 'warning', 'question'];
     forAll(arb.record({ kind: arb.constantFrom(...kinds), fold: arb.constantFrom('-', '+'), dark: arb.bool(), paras: arb.int(1, 8) }),
@@ -187,13 +206,16 @@ describe('editable file-preview Callout overlay', () => {
       mdPreviewPlugin.dispose?.();
       document.documentElement.className = `mcb-phycat mcb-phycat-callout${dark ? ' mcb-dark' : ''}`;
       const body = mountEditablePreview(`<blockquote><p>[!${kind}] 标题</p><p>正文。</p></blockquote>`);
-      if (tinted) body.parentElement!.style.backgroundColor = 'rgba(200, 30, 40, 0.35)';
+      const pane = dark ? 'rgb(30, 32, 38)' : 'rgb(245, 240, 230)';
+      body.parentElement!.style.backgroundColor = tinted ? 'rgba(200, 30, 40, 0.35)' : pane;
+      (body.firstElementChild as HTMLElement).style.backgroundColor = dark ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)';
       syncMarkdownPreviews(cfg);
       const [ov] = overlays();
       const m = ov.style.backgroundColor.match(/rgba?\(([^)]+)\)/);
       expect(m, `backing for ${kind}`).toBeTruthy();
       const alpha = m![1].split(',').map((s) => s.trim())[3];
       expect(alpha === undefined ? 1 : Number(alpha)).toBe(1);
+      if (!tinted) expect(ov.style.backgroundColor).toBe(pane); // pane colour wins over inner card, both modes
     });
   });
 

@@ -213,9 +213,8 @@ html.mcb-phycat-callout blockquote.mcb-callout { --co-ease: cubic-bezier(0.34, 1
 }
 html.mcb-dark.mcb-phycat-callout blockquote.mcb-callout { border: 1px solid var(--co-border) !important; }
 html.mcb-dark.mcb-phycat-callout blockquote.mcb-callout[data-mcb-callout="danger"] { box-shadow: 0 0 18px -4px var(--co-title-color); }
-html.mcb-phycat-callout blockquote.mcb-callout :is(p::before, p::after) { content: none !important; }
+html.mcb-phycat-callout blockquote.mcb-callout :is(p::before, p::after),html.mcb-phycat-callout blockquote.mcb-callout::before,.mcb-co-overlay .mcb-callout.mcb-callout[data-mcb-collapsed="1"]::after { content: none !important; }
 html.mcb-phycat-callout blockquote.mcb-callout:hover { background: var(--co-hover-background) !important; }
-html.mcb-phycat-callout blockquote.mcb-callout::before { content: none !important; display: none !important; }
 html.mcb-phycat.mcb-phycat-wm :is([data-message-item],[data-mcb-md-phy]) blockquote:not(.mcb-callout)::after,
 html.mcb-phycat-callout.mcb-phycat-wm blockquote.mcb-callout::after { content: var(--co-wm, "✨") !important; display: block !important; position: absolute; right: -10px; bottom: -15px; font-size: 80px; line-height: 1; opacity: .12; transform: rotate(-15deg); filter: grayscale(100%); pointer-events: none; z-index: -1; transition: transform .4s var(--co-ease), opacity .4s, filter .4s, right .4s, bottom .4s; }
 html.mcb-phycat.mcb-phycat-wm :is([data-message-item],[data-mcb-md-phy]) blockquote:not(.mcb-callout):hover::after,
