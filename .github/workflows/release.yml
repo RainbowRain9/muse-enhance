@@ -78,6 +78,12 @@ jobs:
           cd dist
           sha256sum muse-enhance.user.js > muse-enhance.user.js.sha256
           cat muse-enhance.user.js.sha256
+          cd ../dist-ext-zip
+          for z in "enhance-for-muse-v${TAG_NAME#v}.zip" "enhance-for-muse-store-v${TAG_NAME#v}.zip"; do
+            test -f "$z"
+            sha256sum "$z" > "$z.sha256"
+            cat "$z.sha256"
+          done
 
       - name: Generate release notes from CHANGELOG
         run: |
@@ -97,10 +103,10 @@ jobs:
               echo "::error::release $TAG_NAME already exists; re-run manually with overwrite_existing=true to replace its assets"
               exit 1
             fi
-            gh release upload "$TAG_NAME" dist/muse-enhance.user.js dist/muse-enhance.user.js.sha256 --clobber
+            gh release upload "$TAG_NAME" dist/muse-enhance.user.js dist/muse-enhance.user.js.sha256 dist-ext-zip/enhance-for-muse-v${TAG_NAME#v}.zip dist-ext-zip/enhance-for-muse-v${TAG_NAME#v}.zip.sha256 dist-ext-zip/enhance-for-muse-store-v${TAG_NAME#v}.zip dist-ext-zip/enhance-for-muse-store-v${TAG_NAME#v}.zip.sha256 --clobber
             gh release edit "$TAG_NAME" --notes-file release-notes.md
           else
-            gh release create "$TAG_NAME" dist/muse-enhance.user.js dist/muse-enhance.user.js.sha256 \
+            gh release create "$TAG_NAME" dist/muse-enhance.user.js dist/muse-enhance.user.js.sha256 dist-ext-zip/enhance-for-muse-v${TAG_NAME#v}.zip dist-ext-zip/enhance-for-muse-v${TAG_NAME#v}.zip.sha256 dist-ext-zip/enhance-for-muse-store-v${TAG_NAME#v}.zip dist-ext-zip/enhance-for-muse-store-v${TAG_NAME#v}.zip.sha256 \
               --verify-tag \
               --title "Muse Enhance $TAG_NAME" \
               --notes-file release-notes.md
