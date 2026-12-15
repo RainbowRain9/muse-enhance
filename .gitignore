@@ -5,6 +5,9 @@ node_modules/
 
 # Build & test outputs
 dist/
+dist-ext/
+dist-ext-store/
+dist-ext-zip/
 coverage/
 .vite/
 *.tsbuildinfo

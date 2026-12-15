@@ -28,7 +28,10 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "check:meta": "node scripts/check.mjs dist/muse-enhance.user.js",
-    "verify": "pnpm typecheck && pnpm test && pnpm build && pnpm check:meta && pnpm build:web && pnpm check:web"
+    "verify": "pnpm typecheck && pnpm test && pnpm build && pnpm check:meta && pnpm build:web && pnpm check:web && pnpm build:ext && pnpm build:ext:store && pnpm check:ext",
+    "build:ext": "node scripts/build-ext.mjs",
+    "build:ext:store": "VITE_EXT_STORE_SUBSET=1 node scripts/build-ext.mjs",
+    "check:ext": "node scripts/check-ext.mjs"
   },
   "devDependencies": {
     "@types/tampermonkey": "^5.5.0",

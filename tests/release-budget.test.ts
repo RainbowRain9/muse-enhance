@@ -11,7 +11,7 @@ it('checks the built asset before either release path and blocks every budget in
   // 顺序契约：tag 断言 → verify（含 web 冒烟）→ budget → sha256 → 覆盖确认守卫 → upload / create。
   expect(workflow).toMatch(/Assert tag matches package version[\s\S]+run: pnpm verify[\s\S]+run: pnpm check:budget[\s\S]+sha256sum muse-enhance\.user\.js[\s\S]+OVERWRITE_EXISTING[\s\S]+gh release upload[\s\S]+gh release create/);
   const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
-  expect(pkg.scripts.verify).toBe('pnpm typecheck && pnpm test && pnpm build && pnpm check:meta && pnpm build:web && pnpm check:web');
+  expect(pkg.scripts.verify).toBe('pnpm typecheck && pnpm test && pnpm build && pnpm check:meta && pnpm build:web && pnpm check:web && pnpm build:ext && pnpm build:ext:store && pnpm check:ext');
   const dir = mkdtempSync(join(tmpdir(), 'muse-budget-'));
   try {
     for (const sub of ['scripts', 'src', 'dist']) mkdirSync(join(dir, sub));

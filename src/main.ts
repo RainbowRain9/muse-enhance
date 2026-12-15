@@ -1,7 +1,7 @@
 import { GM_registerMenuCommand } from '$';
 import { version as APP_VERSION } from '../package.json';
 import { ALL_CONFIG_KEYS, sanitizeConfigPatch } from './config/defaults';
-import { resolveEffectiveTone, syncActiveThemeForTone } from './config/theme-bundles';
+import { applyThemeEntry, BUILT_IN_THEMES, getBuiltInTheme, resolveEffectiveTone, syncActiveThemeForTone } from './config/theme-bundles';
 import { FeatureRegistry } from './core/plugin-registry';
 import { loadConfig, saveConfig } from './core/storage';
 import { FEATURE_PLUGINS } from './features';
@@ -13,8 +13,11 @@ import { mountSettings, type SettingsHandle } from './ui/settings';
 const registry = new FeatureRegistry();
 for (const plugin of FEATURE_PLUGINS) registry.register(plugin);
 
-if (window.top === window.self) {
+const EXT_ENABLED_KEY = 'muse-enhance:ext-enabled';
+const extEnabled = (): boolean => { try { return localStorage.getItem(EXT_ENABLED_KEY) !== '0'; } catch { return true; } };
+if (window.top === window.self && (!__MCB_EXT__ || extEnabled())) {
   const config = loadConfig();
+  document.documentElement.dataset[__MCB_EXT__ ? 'museEnhanceExt' : 'museEnhanceUserscript'] = APP_VERSION; // co-install marker
   const ctx: FeatureContext = {
     getConfig: () => ({ ...config }),
     isDark: () => document.documentElement.classList.contains('mcb-dark'),
@@ -84,4 +87,32 @@ if (window.top === window.self) {
       settings?.sync();
     });
   }
+  if (__MCB_EXT__) {
+    const chromeApi = (globalThis as { chrome?: any }).chrome;
+    const state = () => ({ enabled: true, safeMode: !config.customCssEnabled, themeMode: config.themeMode,
+      activeThemeId: config.activeThemeId, timeline: config.timeline, dark: ctx.isDark(),
+      themes: BUILT_IN_THEMES.map((t) => ({ id: t.id, label: t.label })) });
+    const badge = () => { try { void chromeApi?.runtime?.sendMessage({ type: 'badge',
+      text: config.customCssEnabled ? '' : '!', color: config.customCssEnabled ? '#4d6bfe' : '#d97706',
+      title: `Enhance for Muse · ${BUILT_IN_THEMES.find((t) => t.id === config.activeThemeId)?.label ?? '自定义'} · ${ctx.isDark() ? '深色' : '浅色'}` }); } catch {} };
+    chromeApi?.runtime?.onMessage?.addListener((msg: any, _sender: unknown, reply: (v: unknown) => void) => {
+      if (!msg || typeof msg.type !== 'string') return;
+      if (msg.type === 'getState') reply(state());
+      else if (msg.type === 'openSettings') { settings?.open(); reply({ ok: true }); }
+      else if (msg.type === 'setTheme') { const t = getBuiltInTheme(String(msg.id)); if (t) { applyThemeEntry(config, t, ctx.isDark() ? 'dark' : 'light'); saveConfig(config); runtime?.applyAppearance(); applyPlugins(); settings?.sync(); } reply(state()); }
+      else if (msg.type === 'setThemeMode') { config.themeMode = msg.mode; saveConfig(config); runtime?.applyAppearance(); settings?.sync(); reply(state()); }
+      else if (msg.type === 'setTimeline') { config.timeline = !!msg.on; saveConfig(config); applyPlugins(); settings?.sync(); reply(state()); }
+      else if (msg.type === 'setSafeMode') { config.customCssEnabled = !msg.on; saveConfig(config); applyCustomCss(config); settings?.sync(); reply(state()); }
+      else if (msg.type === 'setEnabled') { try { localStorage.setItem(EXT_ENABLED_KEY, msg.on ? '1' : '0'); } catch {} reply({ ok: true }); setTimeout(() => location.reload(), 50); }
+      badge();
+    });
+    badge();
+  }
+}
+else if (__MCB_EXT__ && window.top === window.self) {
+  const chromeApi = (globalThis as { chrome?: any }).chrome;
+  chromeApi?.runtime?.onMessage?.addListener((msg: any, _s: unknown, reply: (v: unknown) => void) => {
+    if (msg?.type === 'getState') reply({ enabled: false, safeMode: true, themeMode: 'auto', activeThemeId: '', timeline: false, dark: false, themes: [] });
+    else if (msg?.type === 'setEnabled' && msg.on) { try { localStorage.setItem(EXT_ENABLED_KEY, '1'); } catch {} reply({ ok: true }); setTimeout(() => location.reload(), 50); }
+  });
 }

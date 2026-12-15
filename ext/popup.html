@@ -1,0 +1,12 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>Enhance for Muse</title>
+<style>body{width:340px;margin:0;padding:16px;font:14px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#171717;background:#f7f5f0}h1{font-size:16px;margin:0 0 4px}.sub{color:#666;font-size:12px;margin-bottom:12px}label{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;border-top:1px solid #e5e0d5}select{max-width:190px;padding:5px}button{width:100%;padding:10px;border:0;border-radius:10px;background:#4d6bfe;color:#fff;font-weight:600;cursor:pointer}button:disabled{background:#aaa}.seg{display:flex;gap:6px}.seg button{width:auto;padding:5px 10px;background:#e8e2d6;color:#333}.seg button[aria-pressed=true]{background:#4d6bfe;color:#fff}#empty{display:none;text-align:center;padding:12px 0}</style></head>
+<body><h1>Enhance for Muse</h1><div class="sub">非官方扩展 · 完整设置在页面内面板</div>
+<div id="empty"><p>在 Muse 页面使用</p><button id="open-muse">打开 Muse</button></div>
+<main id="main">
+<label>启用扩展 <input type="checkbox" id="enabled"></label>
+<label>安全模式（停用自定义 CSS） <input type="checkbox" id="safe"></label>
+<label>主题 <select id="theme"></select></label>
+<label>明暗 <span class="seg" id="mode"><button data-mode="auto">跟随</button><button data-mode="light">浅</button><button data-mode="dark">深</button></span></label>
+<label>Timeline 目录 <input type="checkbox" id="timeline"></label>
+<button id="open-settings">打开美化设置</button>
+</main><script type="module" src="./popup.ts"></script></body></html>

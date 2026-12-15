@@ -115,7 +115,7 @@ export function mountSettings(
   const bgColorWrap = el(`<div id="mcb-bg-color-wrap" class="mcb-col" hidden><label for="mcb-bg-color-hex">背景颜色</label></div>`);
   bgColorWrap.append(colorPair('mcb-bg-color', 'bgColor', saveColor), swatches('mcb-bg-swatches', 'swatch', BG_COLOR_SWATCHES, 'bgColor', saveColor));
   const bgImageWrap = el(`<div id="mcb-bg-image-wrap" class="mcb-col" hidden><label for="mcb-bg-url">图片链接（HTTPS URL）</label><input id="mcb-bg-url" type="text" placeholder="https://… 或上传本地图"><div class="mcb-file-row">${button('bg-upload-btn', '上传本地图片')}<button class="mcb-btn" id="mcb-bg-clear-local" type="button" hidden>清除本地图</button><input id="mcb-bg-file" type="file" accept="image/*" hidden></div><div class="mcb-bg-status" id="mcb-bg-status"></div></div>`);
-  bgImageWrap.append(
+  if (__MCB_STORE_SUBSET__) { bgImageWrap.querySelector('label')!.textContent = '本地图片'; bgImageWrap.querySelector('input')!.hidden = true; } bgImageWrap.append(
     mkSeg('mcb-bg-fit-seg', 'bgFit', 'fit', [['cover', '铺满'], ['contain', '完整'], ['tile', '平铺']], '填充方式'),
     mkSeg('mcb-bg-pos-seg', 'bgPos', 'pos', [['top', '顶部'], ['center', '居中'], ['bottom', '底部']], '图片对齐'),
   );
@@ -192,6 +192,7 @@ export function mountSettings(
     syncers.push(() => { menu.value = cfg[preset]; custom.hidden = menu.value !== 'custom'; input.value = cfg[key]; });
     return [select, custom];
   };
+  const fontUrlWrap = __MCB_STORE_SUBSET__ ? el('<div hidden></div>') : el('<details><summary>在线字体 CSS（可选）</summary><div class="mcb-col"><textarea id="mcb-font-url" placeholder="每行一个链接"></textarea></div></details>');
   const fontGrp = group('字体与阅读间距', [
     ...fonts(false), ...fonts(true),
     scope('mcb-scope-seg', 'fontScope', 'scope'),
@@ -199,7 +200,7 @@ export function mountSettings(
     mkRng('mcb-lh-range', 'lineHeight', '正文行高', v => v ? v.toFixed(2) : '默认'),
     mkRng('mcb-ls-range', 'letterSpacing', '字间距', v => v ? `${v}em` : '默认'),
     mkChk('mcb-webfont-toggle', 'loadWebFont', '自动加载在线 WebFont'),
-    el('<details><summary>在线字体 CSS（可选）</summary><div class="mcb-col"><textarea id="mcb-font-url" placeholder="每行一个链接"></textarea></div></details>'),
+    ...(__MCB_STORE_SUBSET__ ? [] : [fontUrlWrap]),
     mkReset('mcb-font-reset', '重置字体设置', THEME_GROUPS.font),
   ]);
   const phy = createPhycatControls(cfg, commit);
@@ -226,15 +227,15 @@ export function mountSettings(
   );
   const cssSafeNote = note('安全模式：移除 mcb-safe 并刷新以恢复 CSS。');
   cssSafeNote.classList.add('mcb-v2-safe-note'); cssSafeNote.hidden = true;
-  const cssEditor = el(`<div class="mcb-col mcb-v2-css-editor"><div class="mcb-col-head"><label for="mcb-v2-custom-css">自定义 CSS</label><span class="mcb-v2-css-count" id="mcb-v2-css-count"></span></div><textarea id="mcb-v2-custom-css" maxlength="${MAX_CUSTOM_CSS}" spellcheck="false" placeholder="/* 仅作用于本机聊天页 */"></textarea><div class="mcb-v2-css-actions">${button('v2-css-apply', '应用')}${button('v2-css-clear', '清空')}</div></div>`);
-  const cssText = cssEditor.querySelector<HTMLTextAreaElement>('#mcb-v2-custom-css')!, cssCount = cssEditor.querySelector<HTMLElement>('#mcb-v2-css-count')!;
+  const cssEditor = __MCB_STORE_SUBSET__ ? el('<div hidden></div>') : el(`<div class="mcb-col mcb-v2-css-editor"><div class="mcb-col-head"><label for="mcb-v2-custom-css">自定义 CSS</label><span class="mcb-v2-css-count" id="mcb-v2-css-count"></span></div><textarea id="mcb-v2-custom-css" maxlength="${MAX_CUSTOM_CSS}" spellcheck="false" placeholder="/* 仅作用于本机聊天页 */"></textarea><div class="mcb-v2-css-actions">${button('v2-css-apply', '应用')}${button('v2-css-clear', '清空')}</div></div>`);
+  const cssText = cssEditor.querySelector<HTMLTextAreaElement>('textarea') ?? document.createElement('textarea'), cssCount = cssEditor.querySelector<HTMLElement>('span') ?? document.createElement('span');
   const cssSave = () => { cfg.customCss = cssText.value.slice(0, MAX_CUSTOM_CSS); commit(); };
   const countCss = () => { cssCount.textContent = `${cssText.value.length} / ${MAX_CUSTOM_CSS} 字符`; };
   const cssLive = debounce(cssSave, 180);
   cssText.oninput = () => { countCss(); if (cfg.customCssLive && cfg.customCssEnabled) cssLive(); };
   cssText.onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing) { e.preventDefault(); cssSave(); } };
-  cssEditor.querySelector<HTMLElement>('#mcb-v2-css-apply')!.onclick = cssSave;
-  cssEditor.querySelector<HTMLElement>('#mcb-v2-css-clear')!.onclick = () => { cssText.value = ''; cfg.customCss = ''; commit(); };
+  cssEditor.querySelector<HTMLElement>('#mcb-v2-css-apply')?.addEventListener('click', cssSave);
+  cssEditor.querySelector<HTMLElement>('#mcb-v2-css-clear')?.addEventListener('click', () => { cssText.value = ''; cfg.customCss = ''; commit(); });
   let cssBound: string | null = null;
   syncers.push(() => {
     if (cfg.customCss !== cssBound) { if (cssText.value !== cfg.customCss) cssText.value = cfg.customCss; cssBound = cfg.customCss; }
@@ -250,19 +251,19 @@ export function mountSettings(
     group('快捷键速查', [el(`<div class="mcb-v2-kbd-grid">${[['设置', ','], ['聊天宽度', 'W'], ['提问目录', 'T'], ['外观主题', 'B'], ['气泡材质', 'M'], ['字体排版', 'F'], ['Markdown', 'P']].map(([l, k]) => `<div class="mcb-v2-kbd-item"><span>${l}</span><span><kbd>Alt</kbd>+<kbd>${k}</kbd></span></div>`).join('')}</div>`)]),
     group('配置备份与分享', [
       el(`<div class="mcb-v2-io-actions">${button('v2-export-btn', '复制配置 JSON')}${button('v2-share-code-btn', '复制分享码')}</div>`),
-      el('<div class="mcb-row"><label for="mcb-v2-share-css">分享码附带自定义 CSS</label><input id="mcb-v2-share-css" type="checkbox"></div>'),
+      ...(__MCB_STORE_SUBSET__ ? [] : [el('<div class="mcb-row"><label for="mcb-v2-share-css">分享码附带自定义 CSS</label><input id="mcb-v2-share-css" type="checkbox"></div>')]),
       el('<div class="mcb-row"><label for="mcb-v2-share-phycat">分享码附带当前自定义 Phycat 配色</label><input id="mcb-v2-share-phycat" type="checkbox"></div>'),
       el(`<div class="mcb-v2-btn-row">${button('v2-import-toggle', '导入配置或分享码')}</div>`),
       el(`<div class="mcb-v2-io-box" id="mcb-v2-import-box" hidden><textarea id="mcb-v2-import-text" placeholder="粘贴分享码（MUSE1:...）或配置 JSON"></textarea>${button('v2-import-apply', '应用导入')}</div>`),
       el('<div id="mcb-v2-pending-ext"></div>'), el(status('io')),
     ]),
-    group('高级自定义', [
+    ...(__MCB_STORE_SUBSET__ ? [note('商店版不含自定义 CSS / 任意字体 URL，完整版见 GitHub。')] : [group('高级自定义', [
       mkChk('mcb-v2-css-enable', 'customCssEnabled', '启用自定义 CSS', cssSave),
       cssEditor,
       mkChk('mcb-v2-css-live', 'customCssLive', '实时应用', on => on ? cssSave() : commit()),
       cssSafeNote,
       note('关闭保留代码，安全模式禁用。'),
-    ]),
+    ])]),
     group('维护与诊断', [el(`<div class="mcb-v2-btn-row">${button('diag', '复制诊断信息')}${button('reset', '全部恢复默认')}</div>`)]),
   );
   choices(settingsEl, 'w', 'width', 'mcb-chip-on', v => { cfg.width = Number(v); });
@@ -279,8 +280,8 @@ export function mountSettings(
     syncAll();
   };
   q('#mcb-bg-clear-local').onclick = async () => { await clearImage(); syncAll(); };
-  const fontUrl = q<HTMLTextAreaElement>('#mcb-font-url');
-  fontUrl.oninput = debounce(() => { cfg.customFontUrl = fontUrl.value; commit(); }, 300);
+  const fontUrl = fontUrlWrap.querySelector<HTMLTextAreaElement>('textarea');
+  if (fontUrl) fontUrl.oninput = debounce(() => { cfg.customFontUrl = fontUrl.value; commit(); }, 300);
   q('#mcb-v2-bubble-theme-reset').onclick = () => { const b = cfg.activeThemeId ? getThemeBundleOrCustom(cfg.activeThemeId) : undefined; if (b) { applyThemeEntry(cfg, b, resolveEffectiveTone(cfg.themeMode, isDark()), false); commit(); } };
   const syncAll = () => {
     sync();
@@ -309,7 +310,7 @@ export function mountSettings(
       q(id + '-scrim').style.backgroundColor = scrim;
     }
     q('#mcb-bg-preview-card').textContent = cfg.bgMode === 'off' ? '原生背景' : cfg.bgMode === 'preset' ? getBgPreset(cfg.bgPreset).label : cfg.bgMode === 'color' ? previewCss : src ? '壁纸预览' : '请添加图片';
-    fontUrl.value = cfg.customFontUrl || '';
+    if (fontUrl) fontUrl.value = cfg.customFontUrl || '';
   };
 
   // Navigation, Dual-host, IO & Shortcuts
@@ -384,7 +385,7 @@ export function mountSettings(
   const setMsg = (el: HTMLElement, msg: string, st: 'ok' | 'err' | '' = '') => { el.textContent = msg; el.classList.toggle('is-ok', st === 'ok'); el.classList.toggle('is-err', st === 'err'); };
   const showIo = (msg: string, st: 'ok' | 'err' | '' = '') => setMsg(ioMsgEl, msg, st);
   const copy = async (target: HTMLElement, share = true) => {
-    const includeCss = q<HTMLInputElement>('#mcb-v2-share-css').checked && !!cfg.customCss.trim();
+    const includeCss = !__MCB_STORE_SUBSET__ && !!settingsEl.querySelector<HTMLInputElement>('#mcb-v2-share-css')?.checked && !!cfg.customCss.trim();
     const includePhycat = q<HTMLInputElement>('#mcb-v2-share-phycat').checked && !!cfg.phycatCustomId;
     let text: string;
     try { text = share ? await encodeThemeShareCode(cfg, { includeCss, includePhycat }) : exportConfigToJson(cfg); }
@@ -427,7 +428,7 @@ export function mountSettings(
     for (const p of res.pendingExternal ?? [])
       pendingBox.append(pendingExternalRow(p.label, p.hosts, () => { cfg[p.key] = p.urls.join('\n'); refreshConfig(); showIo(`已启用导入的${p.label}（${p.hosts.join('、')}）`, 'ok'); }));
     const summary = count ? `已从${src}导入 ${count} 项配置` : '已从分享码还原默认外观';
-    showIo(`${summary}${res.includesCss ? '；自定义 CSS 默认关闭，请检查后在高级自定义开启' : ''}${res.pendingExternal?.length ? '；外部链接待逐项确认，未确认前不会加载' : ''}${res.droppedExternal?.length ? `；已丢弃非 https 链接：${res.droppedExternal.join('、')}` : ''}`, 'ok');
+    showIo(`${summary}${res.includesCss ? (__MCB_STORE_SUBSET__ ? '；含完整版功能字段，已保留但本版本不生效' : '；自定义 CSS 默认关闭，请检查后在高级自定义开启') : ''}${res.pendingExternal?.length ? '；外部链接待逐项确认，未确认前不会加载' : ''}${res.droppedExternal?.length ? `；已丢弃非 https 链接：${res.droppedExternal.join('、')}` : ''}`, 'ok');
   };
   q('#mcb-diag').onclick = async (e) => {
     const btn = e.currentTarget as HTMLButtonElement, txt = JSON.stringify(runtime?.getDiagnostics() ?? { version }, null, 2);

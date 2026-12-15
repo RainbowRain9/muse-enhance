@@ -58,7 +58,7 @@ export interface BgView {
 
 export function resolveBgView(cfg: MuseConfig, pageDark: boolean, sampled: RgbTuple | null, localUrl = ''): BgView {
   const active = cfg.bgMode !== 'off';
-  const raw = String(cfg.bgImageUrl || '').trim();
+  const raw = __MCB_STORE_SUBSET__ ? '' : String(cfg.bgImageUrl || '').trim(); // store subset: preset/local only, URL retained not loaded
   const src = active && cfg.bgMode === 'image' ? ((cfg.bgHasLocal && localUrl) || (IMAGE_URL_RE.test(raw) ? raw : '')) : '';
   const pos = `center ${cfg.bgPos}`;
   const paint = resolveBgPaintCss(cfg, sampled, pageDark);

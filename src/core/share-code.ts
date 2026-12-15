@@ -61,7 +61,7 @@ export const isThemeShareCode = (text: string): boolean => {
 export async function encodeThemeShareCode(cfg: MuseConfig, opts: ShareCodeOptions = {}): Promise<string> {
   const delta: Partial<Record<keyof MuseConfig, unknown>> = {};
   for (const key of SHARE_KEYS) if (cfg[key] !== DEFAULTS[key]) delta[key] = cfg[key];
-  if (opts.includeCss && cfg.customCss) delta.customCss = cfg.customCss;
+  if (!__MCB_STORE_SUBSET__ && opts.includeCss && cfg.customCss) delta.customCss = cfg.customCss;
   if (delta.bgMode === 'image' && cfg.bgHasLocal && !String(cfg.bgImageUrl || '').trim()) delta.bgMode = 'off';
   if (opts.includePhycat && cfg.phycatCustomId) {
     const rec = getCustomPhycatPalette(cfg.phycatCustomId);

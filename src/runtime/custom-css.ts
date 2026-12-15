@@ -21,6 +21,7 @@ function ensureSlot(): HTMLStyleElement | null {
 }
 
 export function applyCustomCss(cfg: MuseConfig): void {
+  if (__MCB_STORE_SUBSET__) { document.getElementById(CUSTOM_CSS_STYLE_ID)?.remove(); return; }
   const safeMode = isSafeMode();
   if (safeMode) document.documentElement.setAttribute(SAFE_MODE_ATTR, '1'); else document.documentElement.removeAttribute(SAFE_MODE_ATTR);
   const slot = ensureSlot();

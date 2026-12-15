@@ -73,7 +73,7 @@ describe('release gate (batch 2 T1 / supply chain)', () => {
 describe('verify chain and dependabot (batch 2 T2 / L)', () => {
   it('verify covers typecheck, tests, both builds, exact meta and the web smoke in order', () => {
     expect(pkg.scripts.verify).toBe(
-      'pnpm typecheck && pnpm test && pnpm build && pnpm check:meta && pnpm build:web && pnpm check:web',
+      'pnpm typecheck && pnpm test && pnpm build && pnpm check:meta && pnpm build:web && pnpm check:web && pnpm build:ext && pnpm build:ext:store && pnpm check:ext',
     );
     // check:meta 走仓库自有脚本，不再硬依赖 vendored skill 内部路径；skill 原文件保留。
     expect(pkg.scripts['check:meta']).toBe('node scripts/check.mjs dist/muse-enhance.user.js');

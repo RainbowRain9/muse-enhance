@@ -63,7 +63,9 @@ const readStored = (): MuseConfig | null => { try { return parseStoredConfig(loc
 export const loadConfig = (): MuseConfig => readStored() ?? { ...DEFAULTS };
 export function saveConfig(cfg: MuseConfig): boolean {
   readStored(); // refresh unknown keys so a newer version's fields survive this write
-  return notifySave('配置', writeJson(STORE_KEY, { v: 2, cfg: { ...extraKeys, ...cfg } }));
+  const ok = notifySave('配置', writeJson(STORE_KEY, { v: 2, cfg: { ...extraKeys, ...cfg } }));
+  if (__MCB_EXT__ && ok) dispatchEvent(new CustomEvent('mcb:config-saved', { detail: cfg }));
+  return ok;
 }
 
 // Multi-tab hot sync: another tab's write arrives via `storage` (never fires in the writing tab).

@@ -26,6 +26,7 @@ export function guardImportedPatch(patch: Partial<MuseConfig>): { pendingExterna
   for (const [key, label] of EXT_KEYS) {
     const raw = patch[key];
     if (typeof raw !== 'string') continue;
+    if (__MCB_STORE_SUBSET__ && key === 'customFontUrl') continue; // retained in storage, never loaded in store subset
     delete patch[key]; // whitespace-only values are removed too, never left in the patch
     if (!raw.trim()) continue;
     const urls: string[] = [], hosts: string[] = [];

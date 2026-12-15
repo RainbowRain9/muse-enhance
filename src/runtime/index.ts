@@ -196,13 +196,13 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
     if (cfg.loadWebFont) {
       for (const p of [FONT_PRESETS.find((p) => p.id === cfg.fontPreset), MONO_PRESETS.find((p) => p.id === cfg.monoPreset)])
         for (const u of (p?.url ?? '').split(/\s+/)) if (u) urls.add(u);
-      if (!isSafeMode()) {
+      if (!__MCB_STORE_SUBSET__ && !isSafeMode()) {
         for (const raw of String(cfg.customFontUrl || '').split(/[\n,]+/)) { const u = raw.trim(); if (/^https:\/\/\S+$/i.test(u)) urls.add(u); }
       }
     }
     const ex = new Map([...document.head.querySelectorAll<HTMLLinkElement>('link[data-mcb-font-link]')].map((el) => [el.dataset.mcbFontLink!, el]));
     for (const [u, el] of ex) if (!urls.has(u)) el.remove();
-    for (const u of urls) { const l = ex.get(u) ?? document.createElement('link'); l.rel = 'stylesheet'; l.referrerPolicy = 'no-referrer'; if (!ex.has(u)) { l.href = u; l.dataset.mcbFontLink = u; document.head.appendChild(l); } }
+    for (const u of urls) { const l = ex.get(u) ?? document.createElement('link'); l.rel = 'stylesheet'; l.referrerPolicy = 'no-referrer'; l.onerror = () => doc.classList.add('mcb-font-load-error'); if (!ex.has(u)) { l.href = u; l.dataset.mcbFontLink = u; document.head.appendChild(l); } }
   };
 
   // Accent follows the same tone signal as the Phycat variables, so light/dark and theme switches stay in step.
