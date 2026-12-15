@@ -224,6 +224,8 @@ html.mcb-dark.mcb-phycat.mcb-phycat-wm :is([data-message-item],[data-mcb-md-phy]
 html.mcb-dark.mcb-phycat-callout .mcb-callout-title { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.1); }
 .mcb-callout[data-mcb-collapsed="1"] .mcb-callout-title { margin-bottom: 0; }
 .mcb-co-overlay>*>*{margin-bottom:2px!important}
+.mcb-co-overlay ul { margin: 0; padding-left: 1.25em; list-style: disc; }
+.mcb-co-overlay li::marker { color: var(--phycat-primary); font-weight: 600; }
 .mcb-callout-icon { flex: 0 0 auto; width: 16px; height: 16px; color: currentColor; }
 .mcb-callout-title-text { min-width: 0; word-break: break-word; }
 .mcb-callout-fold { flex: 0 0 auto; font-size: 11px; opacity: .55; transition: transform .3s var(--co-ease); }

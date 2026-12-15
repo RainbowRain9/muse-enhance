@@ -52,11 +52,58 @@ function solidBase(pane: Element): string {
   for (const [r, g, b, a = 1] of layers.reverse()) rgb = [r, g, b].map((c, i) => Math.round(c * a + rgb[i] * (1 - a)));
   return `rgb(${rgb.join(',')})`;
 }
+// Host TipTap keeps literal "- " lines as paragraphs / <br> / text newlines, so Phycat ul/li marker styling
+// never applies and body line 1 sits inline beside the pill. Rebuild clone body only into ul>li + paragraphs.
+const RICH = /^(?:UL|OL|TABLE|PRE|BLOCKQUOTE|HR|H\d|FIGURE)$/, LIST_RE = /^\s*[-*+]\s+\S/;
+type Line = { nodes: ChildNode[]; text: string; para: boolean };
+function splitLines(nodes: ChildNode[]): ChildNode[][] {
+  const lines: ChildNode[][] = [[]], push = (n: ChildNode) => lines[lines.length - 1].push(n);
+  for (const n of nodes) {
+    if (n.nodeType === 3) (n.nodeValue || '').split('\n').forEach((t, i) => { if (i) lines.push([]); if (t) push(document.createTextNode(t)); });
+    else if ((n as Element).tagName === 'BR') lines.push([]);
+    else if ((n as Element).getAttribute?.('data-mcb-callout-src') === '1') continue; // hidden [!kind] head
+    else { const sub = splitLines([...n.childNodes]);
+      if (sub.length === 1) push(n);
+      else sub.forEach((seg, i) => { if (i) lines.push([]); if (seg.length) { const w = n.cloneNode(false) as Element; w.append(...seg); push(w as ChildNode); } }); }
+  }
+  return lines;
+}
+function listifyBody(clone: HTMLElement): void {
+  const title = clone.querySelector(':scope > .mcb-callout-title'), items: (Line | HTMLElement)[] = [];
+  let inline: ChildNode[] = [];
+  const add = (nodes: ChildNode[], para: boolean) => items.push({ nodes, text: nodes.map((n) => n.textContent || '').join(''), para });
+  const flush = () => { if (inline.length) { splitLines(inline).forEach((n) => add(n, false)); inline = []; } };
+  for (const child of [...clone.childNodes]) {
+    if (child === title || (child as Element).getAttribute?.('data-mcb-callout-src') === '1') continue;
+    if (child.nodeType === 1 && RICH.test((child as Element).tagName)) { flush(); items.push(child as HTMLElement); }
+    else if (child.nodeType === 1 && /^(P|DIV)$/.test((child as Element).tagName)) { flush(); splitLines([...child.childNodes]).forEach((n, i) => add(n, i === 0)); }
+    else inline.push(child);
+  }
+  flush();
+  const isList = (it: Line | HTMLElement) => !(it instanceof HTMLElement) && LIST_RE.test(it.text);
+  const first = items.find((it) => it instanceof HTMLElement || it.text.trim());
+  // Rebuild only for list lines or a bare inline body that would sit beside the pill.
+  if (!items.some(isList) && !(first && !(first instanceof HTMLElement) && !first.para)) return;
+  for (const child of [...clone.childNodes]) if (child !== title) child.remove();
+  let ul: HTMLElement | null = null, p: HTMLElement | null = null;
+  const strip = (nodes: ChildNode[]): boolean => nodes.some((n) => n.nodeType === 3
+    ? /\S/.test(n.nodeValue || '') && ((n.nodeValue = (n.nodeValue || '').replace(/^\s*[-*+]\s+/, '')), true)
+    : n.nodeType === 1 && /\S/.test(n.textContent || '') && strip([...n.childNodes]));
+  for (const it of items) {
+    if (it instanceof HTMLElement) { clone.appendChild(it); ul = p = null; continue; }
+    if (!it.text.trim()) { ul = p = null; continue; } // blank line = paragraph break
+    if (isList(it)) { strip(it.nodes); if (!ul) clone.appendChild(ul = document.createElement('ul'));
+      const li = document.createElement('li'); li.append(...it.nodes); ul.appendChild(li); p = null; }
+    else { if (!p || it.para) clone.appendChild(p = document.createElement('p')); else p.appendChild(document.createElement('br'));
+      p.append(...it.nodes); ul = null; }
+  }
+}
 function buildOverlay(cfg: MuseConfig, bq: HTMLElement, base: string): HTMLElement | null {
   const clone = bq.cloneNode(true) as HTMLElement; clone.removeAttribute('id');
   for (const el of clone.querySelectorAll('[id],[contenteditable]')) { el.removeAttribute('id'); el.removeAttribute('contenteditable'); }
   enhancePhycat(cfg, [clone]);
   if (!clone.classList.contains('mcb-callout')) return null;
+  listifyBody(clone);
   const overlay = document.createElement('div'), cs = getComputedStyle(bq);
   overlay.className = 'mcb-co-overlay';
   overlay.style.cssText = 'position:fixed;pointer-events:none;overflow:hidden;'

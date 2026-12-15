@@ -247,4 +247,58 @@ describe('editable file-preview Callout overlay', () => {
       },
     );
   });
+
+  it('renders literal "- " body lines as a bulleted list below the pill (multi-p, p+br, text-newline)', () => {
+    const body = mountEditablePreview(`
+      <blockquote><p>[!tip]- 要点</p><p>- 可见：栈指针</p><p>- 判据：汇编可读写</p><p>普通段落收尾。</p></blockquote>
+      <blockquote><p>[!note] 标题<br>- 甲项<br>* 乙项<br>+ 丙项<br>段落一行<br>段落二行</p></blockquote>
+      <blockquote>[!warning] 标题\n- 第一项\n- 第二项\n收尾段落</blockquote>`);
+    const editorHtml = body.innerHTML;
+    syncMarkdownPreviews(cfg);
+    const ovs = overlays();
+    expect(ovs).toHaveLength(3);
+    for (const ov of ovs) {
+      const clone = ov.querySelector('blockquote.mcb-callout')!;
+      // Body starts on its own block line under the pill, never inline beside it.
+      const firstBody = [...clone.children].find((c) => !c.classList.contains('mcb-callout-title')
+        && c.getAttribute('data-mcb-callout-src') !== '1')!;
+      expect(['UL', 'P']).toContain(firstBody.tagName);
+      expect(visibleText(ov)).not.toMatch(/(^|\n)\s*[-*+]\s/);
+      expect(visibleText(ov)).not.toContain('- ');
+      expect(parseFloat(ov.style.height)).toBeLessThanOrEqual(142);
+    }
+    expect(ovs[0].querySelectorAll('ul > li')).toHaveLength(2);
+    expect([...ovs[0].querySelectorAll('li')].map((li) => li.textContent)).toEqual(['可见：栈指针', '判据：汇编可读写']);
+    expect(ovs[0].querySelector('p')?.textContent).toBe('普通段落收尾。');
+    expect([...ovs[1].querySelectorAll('li')].map((li) => li.textContent)).toEqual(['甲项', '乙项', '丙项']);
+    expect(ovs[1].querySelectorAll('ul')).toHaveLength(1); // consecutive items merge into one list
+    const tail = ovs[1].querySelector('p')!;
+    expect(tail.innerHTML).toContain('段落一行<br>段落二行'); // paragraph line breaks preserved
+    expect([...ovs[2].querySelectorAll('li')].map((li) => li.textContent)).toEqual(['第一项', '第二项']);
+    expect(body.innerHTML).toBe(editorHtml); // editor untouched
+    // Marker styling contract: overlay lists get the Phycat marker colour + hanging indent.
+    const css = readFileSync(resolve(process.cwd(), 'src/runtime/style.css'), 'utf8');
+    expect(css).toMatch(/\.mcb-co-overlay ul \{[^}]*padding-left/);
+    expect(css).toMatch(/\.mcb-co-overlay li::marker \{ color: var\(--phycat-primary\)/);
+  });
+
+  it('[PBT] any mix of list/paragraph lines: markers become li, text preserved, editor verbatim', () => {
+    forAll(arb.array(arb.record({ list: arb.bool(), mark: arb.constantFrom('-', '*', '+') }), { minLength: 1, maxLength: 8 }), (lines) => {
+      document.body.innerHTML = '';
+      mdPreviewPlugin.dispose?.();
+      document.documentElement.className = 'mcb-phycat mcb-phycat-callout';
+      const inner = lines.map((l, i) => `<p>${l.list ? `${l.mark} ` : ''}第${i}行内容</p>`).join('');
+      const body = mountEditablePreview(`<blockquote><p>[!note]+ 标题</p>${inner}</blockquote>`);
+      const editorHtml = body.innerHTML;
+      syncMarkdownPreviews(cfg);
+      const [ov] = overlays();
+      const items = [...ov.querySelectorAll('li')];
+      expect(items.map((li) => li.textContent))
+        .toEqual(lines.flatMap((l, i) => (l.list ? [`第${i}行内容`] : [])));
+      for (let i = 0; i < lines.length; i++) expect(visibleText(ov)).toContain(`第${i}行内容`);
+      expect(visibleText(ov)).not.toMatch(/[-*+] 第/);
+      expect(parseFloat(ov.style.height)).toBeLessThanOrEqual(142);
+      expect(body.innerHTML).toBe(editorHtml);
+    });
+  });
 });
