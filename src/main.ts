@@ -90,7 +90,7 @@ if (window.top === window.self && (!__MCB_EXT__ || extEnabled())) {
   if (__MCB_EXT__) {
     const chromeApi = (globalThis as { chrome?: any }).chrome;
     const state = () => ({ enabled: true, safeMode: !config.customCssEnabled, themeMode: config.themeMode,
-      activeThemeId: config.activeThemeId, timeline: config.timeline, dark: ctx.isDark(),
+      activeThemeId: config.activeThemeId, timeline: config.timeline, dark: ctx.isDark(), accent: document.documentElement.style.getPropertyValue('--mcb-accent') || '#4d6bfe',
       themes: BUILT_IN_THEMES.map((t) => ({ id: t.id, label: t.label })) });
     const badge = () => { try { void chromeApi?.runtime?.sendMessage({ type: 'badge',
       text: config.customCssEnabled ? '' : '!', color: config.customCssEnabled ? '#4d6bfe' : '#d97706',
@@ -98,7 +98,7 @@ if (window.top === window.self && (!__MCB_EXT__ || extEnabled())) {
     chromeApi?.runtime?.onMessage?.addListener((msg: any, _sender: unknown, reply: (v: unknown) => void) => {
       if (!msg || typeof msg.type !== 'string') return;
       if (msg.type === 'getState') reply(state());
-      else if (msg.type === 'openSettings') { settings?.open(); reply({ ok: true }); }
+      else if (msg.type === 'openSettings') { refresh(); if (settings) { settings.open(); reply({ ok: true }); } else reply({ ok: false, reason: document.documentElement.dataset.museEnhanceUserscript ? 'co-install' : 'not-ready' }); }
       else if (msg.type === 'setTheme') { const t = getBuiltInTheme(String(msg.id)); if (t) { applyThemeEntry(config, t, ctx.isDark() ? 'dark' : 'light'); saveConfig(config); runtime?.applyAppearance(); applyPlugins(); settings?.sync(); } reply(state()); }
       else if (msg.type === 'setThemeMode') { config.themeMode = msg.mode; saveConfig(config); runtime?.applyAppearance(); settings?.sync(); reply(state()); }
       else if (msg.type === 'setTimeline') { config.timeline = !!msg.on; saveConfig(config); applyPlugins(); settings?.sync(); reply(state()); }
@@ -113,6 +113,7 @@ else if (__MCB_EXT__ && window.top === window.self) {
   const chromeApi = (globalThis as { chrome?: any }).chrome;
   chromeApi?.runtime?.onMessage?.addListener((msg: any, _s: unknown, reply: (v: unknown) => void) => {
     if (msg?.type === 'getState') reply({ enabled: false, safeMode: true, themeMode: 'auto', activeThemeId: '', timeline: false, dark: false, themes: [] });
+    else if (msg?.type === 'openSettings') reply({ ok: false, reason: 'disabled' });
     else if (msg?.type === 'setEnabled' && msg.on) { try { localStorage.setItem(EXT_ENABLED_KEY, '1'); } catch {} reply({ ok: true }); setTimeout(() => location.reload(), 50); }
   });
 }
