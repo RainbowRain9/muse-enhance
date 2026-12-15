@@ -96,7 +96,7 @@ export const DEFAULTS: MuseConfig = {
   phycatTheme: 'mint',
   phycatCustomId: '',
   phycatH1Align: 'left',
-  phycatH2Style: 'capsule',
+  phycatH2Style: 'twin',
   phycatCallout: true,
   phycatMark: true,
   phycatHeading: true,

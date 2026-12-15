@@ -68,6 +68,18 @@ describe('storage & config merge', () => {
     saveConfig({ ...loaded, width: 1480 });
     expect(loadConfig().width).toBe(1480);
   });
+
+  it('defaults H2 style to twin without overriding a saved choice', () => {
+    localStorage.clear();
+    expect(DEFAULTS.phycatH2Style).toBe('twin');
+    expect(loadConfig().phycatH2Style).toBe('twin');
+
+    localStorage.setItem(STORE_KEY, JSON.stringify({ v: 2, cfg: { phycatH2Style: 'capsule' } }));
+    expect(loadConfig().phycatH2Style).toBe('capsule');
+
+    localStorage.setItem(STORE_KEY, JSON.stringify({ v: 2, cfg: { phycatH2Style: 'plain' } }));
+    expect(loadConfig().phycatH2Style).toBe('twin');
+  });
 });
 
 describe('FeatureRegistry', () => {

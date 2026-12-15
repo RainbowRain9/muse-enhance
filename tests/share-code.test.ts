@@ -168,7 +168,7 @@ function kitchenSinkConfig(): MuseConfig {
     msgAiOpacity: 0, msgUserMode: 'native', msgUserColor: '#000000', msgUserColor2: '#ffffff',
     msgUserOpacity: 100, msgBlur: 32, msgSaturate: 200, msgRadius: 26, msgBorder: 'none',
     msgShadow: 'float', msgSyncComposer: false, phycat: false, phycatTheme: 'terracotta',
-    phycatH1Align: 'center', phycatH2Style: 'twin', phycatCallout: false, phycatMark: false, phycatHeading: false, phycatWatermark: false,
+    phycatH1Align: 'center', phycatH2Style: 'capsule', phycatCallout: false, phycatMark: false, phycatHeading: false, phycatWatermark: false,
     fontPreset: 'custom', customFont: 'Test Font', monoPreset: 'custom', customMono: 'Test Mono',
     fontScope: 'global', fontSize: 20, lineHeight: 2.1, letterSpacing: 0.08, loadWebFont: false,
     customFontUrl: 'https://example.com/font.css', codeTheme: 'catppuccin-latte',
