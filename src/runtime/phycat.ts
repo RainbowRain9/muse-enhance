@@ -60,6 +60,26 @@ export function revertCallouts(root: ParentNode = document): void {
   for (const bq of root.querySelectorAll<HTMLElement>('blockquote.mcb-callout')) revertCallout(bq);
 }
 
+// Independently drawn generic line icons (16px, currentColor), one path per Callout kind.
+const CO_ICONS: Record<string, string> = {
+  note: 'M6 3h8l4 4v14H6z M14 3v4h4 M9 12h6 M9 16h6',
+  abstract: 'M8 6h13 M8 12h13 M8 18h13 M3.5 6h.01 M3.5 12h.01 M3.5 18h.01',
+  info: 'M12 11v5 M12 8h.01',
+  todo: 'M5 4h14v16H5z M8.5 12.5l2.5 2.5 5-5.5',
+  tip: 'M9 18h6 M10 21h4 M12 3a6 6 0 0 1 3.5 10.9c-.7.5-1 1-1 2.1h-5c0-1.1-.3-1.6-1-2.1A6 6 0 0 1 12 3z',
+  important: 'M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.4l6.1-.8z',
+  success: 'M8.5 12.5l2.5 2.5 4.5-5',
+  question: 'M9.5 9.5A2.5 2.5 0 1 1 12 12v1.5 M12 17h.01',
+  warning: 'M12 4L2.5 20h19z M12 10v4.5 M12 17.5h.01',
+  caution: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z',
+  failure: 'M3 7l6 6 4-4 8 8 M21 12v5h-5',
+  danger: 'M13 2L4 14h6l-1 8 9-12h-6z',
+  bug: 'M8 9a4 4 0 0 1 8 0v7a4 4 0 0 1-8 0z M12 9v11 M9 6L7 3.5 M15 6l2-2.5 M8 13H3 M8 17l-4 3 M16 13h5 M16 17l4 3',
+  example: 'M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z',
+  quote: 'M5 17c-1 0-2-1-2-2V9c0-3 2-5 5-6l.5 2C6.8 5.6 6 6.5 6 8h3v7H5z M15 17c-1 0-2-1-2-2V9c0-3 2-5 5-6l.5 2c-1.7.6-2.5 1.5-2.5 3h3v7h-4z',
+};
+const coIcon = (kind: string) => `<svg class="mcb-callout-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${['info','success','question'].includes(kind) ? '<circle cx="12" cy="12" r="9"/>' : ''}<path d="${CO_ICONS[kind] ?? CO_ICONS.note}"/></svg>`;
+
 const BLOCK_TAGS = /^(?:P|DIV|UL|OL|PRE|BLOCKQUOTE|TABLE|HR|H\d)$/;
 
 function enhanceCalloutBlock(bq: HTMLElement, keep?: string): void {
@@ -100,11 +120,21 @@ function enhanceCalloutBlock(bq: HTMLElement, keep?: string): void {
 
   const bar = document.createElement('div');
   bar.dataset.mcbGen = '1'; bar.className = 'mcb-callout-title';
-  bar.innerHTML = `<span class="mcb-callout-icon" aria-hidden="true">${meta.icon}</span><span class="mcb-callout-title-text"></span><span class="mcb-callout-fold" aria-hidden="true">▾</span>`;
+  bar.innerHTML = `${coIcon(canonical)}<span class="mcb-callout-title-text"></span><span class="mcb-callout-fold" aria-hidden="true">▾</span>`;
   bar.children[1].textContent = title;
   // Only an explicit +/- fold marker is focusable/operable; plain titles never enter the tab order.
   const fold = bar.children[2] as HTMLElement;
-  const toggle = () => { const col = bq.dataset.mcbCollapsed === '1'; bq.dataset.mcbCollapsed = col ? '0' : '1'; fold.setAttribute('aria-expanded', String(col)); };
+  const toggle = () => {
+    const col = bq.dataset.mcbCollapsed === '1';
+    bq.dataset.mcbCollapsed = col ? '0' : '1'; fold.setAttribute('aria-expanded', String(col));
+    // Height transition on body blocks (.3s elastic in CSS); reduced-motion / no-layout = instant.
+    const body = [...bq.children].filter((c) => c !== bar && c.getAttribute('data-mcb-callout-src') !== '1') as HTMLElement[];
+    if (!body.length || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    bq.dataset.mcbAnimating = '1';
+    for (const el of body) { el.style.overflow = 'hidden'; el.style.height = col ? '0px' : `${el.scrollHeight}px`; }
+    requestAnimationFrame(() => { for (const el of body) el.style.height = col ? `${el.scrollHeight}px` : '0px'; });
+    setTimeout(() => { delete bq.dataset.mcbAnimating; for (const el of body) { el.style.height = ''; el.style.overflow = ''; } }, 320);
+  };
   if (foldFlag) {
     if (!bq.id) { bq.id = `mcb-callout-${Math.random().toString(36).slice(2, 9)}`; bq.dataset.mcbCalloutId = '1'; }
     fold.removeAttribute('aria-hidden'); fold.setAttribute('role', 'button'); fold.tabIndex = 0;

@@ -135,7 +135,7 @@ export type PhycatFullPalette = PhycatPalette & Record<PhycatToken, string>;
 export type PhycatPalettePatch = Partial<Omit<PhycatFullPalette, 'grad'>>;
 export interface PhycatTheme { id: PhycatThemeId; label: string; light: PhycatFullPalette; dark: PhycatFullPalette }
 export interface CustomPhycatPalette { id: string; label: string; createdAt: string; light?: PhycatPalettePatch; dark?: PhycatPalettePatch; fallbackThemeId?: PhycatThemeId }
-export interface CalloutMeta { icon: string; wm: string; colors: string[] }
+export interface CalloutMeta { wm: string; colors: string[] }
 export interface BgPreset {
   id: string;
   label: string;

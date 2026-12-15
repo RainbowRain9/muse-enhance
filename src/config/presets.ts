@@ -1,27 +1,27 @@
 import type { BgColorSwatch, BgPreset, CalloutMeta, FontPreset, PhycatFullPalette, PhycatTheme, PhycatThemeId } from '../types/config';
 
-// Each Callout row owns its icon and the light colors in coFields order, followed by dark and Everforest accents.
+// Each Callout row owns its watermark emoji and the light colors in coFields order, followed by dark and Everforest accents.
 export const coFields = ['background','hover-background','border','title-color','watermark-color'] as const;
 const CO_ROWS = [
-  'note 📝 📝 #306bd61a #6c5ce726 #bd93f94d #6c5ce7 #6c5ce7 #bd93f9 #d699b6',
-  'abstract 📋 📋 #81ecec33 #81ecec4d #81ecec4d #00cec9 #00cec9 #81ecec #7fbbb3',
-  'info ℹ️ ℹ️ #74c0fc1a #74c0fc33 #74c0fc4d #74c0fc #6c5ce7 #74c0fc #7fbbb3',
-  'todo ☑️ ✅ #50fa7b1a #50fa7b33 #50fa7b4d #50fa7b #6c5ce7 #50fa7b #a7c080',
-  'tip 💡 💡 #00b8941a #00b89426 #8be9fd4d #00b894 #00b894 #8be9fd #7fbbb3',
-  'important 📌 📌 #ff76751f #ff76752e #ff55554d #ff7675 #ff7675 #ff5555 #e67e80',
-  'success ✅ 🎉 #55efc426 #55efc440 #55efc44d #00b894 #00b894 #55efc4 #83c092',
-  'question ❓ ❓ #fdcb6e26 #fdcb6e40 #f1fa8c4d #f39c12 #f39c12 #f1fa8c #dbbc7f',
-  'warning ⚠️ ⚠️ #fdcb6e26 #fdcb6e33 #ffb86c4d #e17055 #e17055 #ffb86c #dbbc7f',
-  'caution 🔥 🔥 #d6303114 #d630311f #d630314d #d63031 #d63031 #d63031 #e67e80',
-  'failure ❌ ❌ #2d34360d #2d34361a #b339394d #c0392b #c0392b #fab1a0 #e69875',
-  'danger ⚡ ⚡ #d6303126 #d6303133 #ff555566 #d63031 #d63031 #ff5555 #e67e80',
-  'bug 🐛 🐛 #ff55551a #ff555533 #ff555566 #ff5555 #d63031 #ff5555 #e67e80',
-  'example 🧩 🧩 #a29bfe26 #a29bfe40 #ff79c64d #6c5ce7 #6c5ce7 #ff79c6 #d699b6',
-  'quote 💬 💬 #b2bec326 #b2bec340 #dfe6e933 #636e72 #636e72 #dfe6e9 #9da9a0',
+  'note 📝 #306bd61a #6c5ce726 #bd93f94d #6c5ce7 #6c5ce7 #bd93f9 #d699b6',
+  'abstract 📑 #81ecec33 #81ecec4d #81ecec4d #00cec9 #00cec9 #81ecec #7fbbb3',
+  'info ℹ️ #74c0fc1a #74c0fc33 #74c0fc4d #74c0fc #6c5ce7 #74c0fc #7fbbb3',
+  'todo ✅ #50fa7b1a #50fa7b33 #50fa7b4d #50fa7b #6c5ce7 #50fa7b #a7c080',
+  'tip 💡 #00b8941a #00b89426 #8be9fd4d #00b894 #00b894 #8be9fd #7fbbb3',
+  'important 🔥 #ff76751f #ff76752e #ff55554d #ff7675 #ff7675 #ff5555 #e67e80',
+  'success 🎉 #55efc426 #55efc440 #55efc44d #00b894 #00b894 #55efc4 #83c092',
+  'question ❓ #fdcb6e26 #fdcb6e40 #f1fa8c4d #f39c12 #f39c12 #f1fa8c #dbbc7f',
+  'warning ⚠️ #fdcb6e26 #fdcb6e33 #ffb86c4d #e17055 #e17055 #ffb86c #dbbc7f',
+  'caution ✨ #d6303114 #d630311f #d630314d #d63031 #d63031 #d63031 #e67e80',
+  'failure 📉 #2d34360d #2d34361a #b339394d #c0392b #c0392b #fab1a0 #e69875',
+  'danger ⚡ #d6303126 #d6303133 #ff555566 #d63031 #d63031 #ff5555 #e67e80',
+  'bug 🐛 #ff55551a #ff555533 #ff555566 #ff5555 #d63031 #ff5555 #e67e80',
+  'example 🧩 #a29bfe26 #a29bfe40 #ff79c64d #6c5ce7 #6c5ce7 #ff79c6 #d699b6',
+  'quote 💬 #b2bec326 #b2bec340 #dfe6e933 #636e72 #636e72 #dfe6e9 #9da9a0',
 ];
 export const CALLOUT_META: Record<string, CalloutMeta> = Object.fromEntries(CO_ROWS.map(row => {
-  const [k, icon, wm, ...colors] = row.split(' ');
-  return [k, { icon, wm, colors }];
+  const [k, wm, ...colors] = row.split(' ');
+  return [k, { wm, colors }];
 }));
 export const CALLOUT_ALIAS: Record<string, string> = {
   summary: 'abstract', tldr: 'abstract', hint: 'tip', check: 'success', done: 'success',

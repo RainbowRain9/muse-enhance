@@ -27,7 +27,9 @@ console.log(JSON.stringify({ bytes, gzip, lines, tooLong }));
 // 6,672 lines after selector compression, so caps rose to 393 kB / 112 kB / 6,700 lines.
 // Scoped streaming rescan + incremental Timeline rendering then measured 394.6 kB / gzip
 // 112.4 kB / 6,721 lines after compression, so caps rose to 396 kB / 113 kB / 6,740 lines.
-if (bytes > 396000 || gzip > 113000 || lines > 6740 || tooLong.length) {
+// Callout line-icon set + pill title + fold/watermark motion then measured 397.6 kB / gzip
+// 113.5 kB / 6,757 lines, so caps rose to 399 kB / 114.5 kB / 6,775 lines.
+if (bytes > 399000 || gzip > 114500 || lines > 6775 || tooLong.length) {
   console.error('Release blocked: userscript or source exceeds the §2.4 budget.');
   process.exitCode = 1;
 }

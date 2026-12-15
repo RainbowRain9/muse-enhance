@@ -206,25 +206,31 @@ html.mcb-phycat :is([data-message-item],[data-mcb-md-phy]) blockquote:not(.mcb-c
 html.mcb-dark.mcb-phycat :is([data-message-item],[data-mcb-md-phy]) blockquote:not(.mcb-callout)::before { content: "💡"; filter: grayscale(.6); }
 html.mcb-phycat :is([data-message-item],[data-mcb-md-phy]) blockquote:not(.mcb-callout):hover::before { transform: rotate(0) scale(1.08); filter: grayscale(0); }
 
-html.mcb-phycat-callout blockquote.mcb-callout {
-  position: relative !important; isolation: isolate; overflow: hidden !important; margin-block: 14px !important; padding: 0 !important;
-  border: 1px solid var(--co-border) !important; border-left: 4px solid var(--co-title-color) !important;
-  border-radius: 12px !important; background: var(--co-background) !important; font-style: normal !important;
+html.mcb-phycat-callout blockquote.mcb-callout { --co-ease: cubic-bezier(0.34, 1.56, 0.64, 1);
+  position: relative !important; isolation: isolate; overflow: hidden !important; margin-block: 14px !important; padding: 12px 16px !important;
+  border: none !important; border-radius: 12px !important; background: var(--co-background) !important; font-style: normal !important;
+  transition: background-color .3s var(--co-ease), box-shadow .3s var(--co-ease);
 }
+html.mcb-dark.mcb-phycat-callout blockquote.mcb-callout { border: 1px solid var(--co-border) !important; }
+html.mcb-dark.mcb-phycat-callout blockquote.mcb-callout[data-mcb-callout="danger"] { box-shadow: 0 0 18px -4px var(--co-title-color); }
 html.mcb-phycat-callout blockquote.mcb-callout :is(p::before, p::after) { content: none !important; }
 html.mcb-phycat-callout blockquote.mcb-callout:hover { background: var(--co-hover-background) !important; }
 html.mcb-phycat-callout blockquote.mcb-callout::before { content: none !important; display: none !important; }
 html.mcb-phycat.mcb-phycat-wm :is([data-message-item],[data-mcb-md-phy]) blockquote:not(.mcb-callout)::after,
-html.mcb-phycat-callout.mcb-phycat-wm blockquote.mcb-callout::after { content: var(--co-wm, "✨") !important; display: block !important; position: absolute; right: -8px; bottom: -14px; font-size: 68px; line-height: 1; opacity: .11; transform: rotate(-15deg); color: var(--co-watermark-color, currentColor); font-variant-emoji: text; filter: none; pointer-events: none; z-index: -1; }
+html.mcb-phycat-callout.mcb-phycat-wm blockquote.mcb-callout::after { content: var(--co-wm, "✨") !important; display: block !important; position: absolute; right: -10px; bottom: -15px; font-size: 80px; line-height: 1; opacity: .12; transform: rotate(-15deg); filter: grayscale(100%); pointer-events: none; z-index: -1; transition: transform .4s var(--co-ease), opacity .4s, filter .4s, right .4s, bottom .4s; }
+html.mcb-phycat.mcb-phycat-wm :is([data-message-item],[data-mcb-md-phy]) blockquote:not(.mcb-callout):hover::after,
+html.mcb-phycat-callout.mcb-phycat-wm blockquote.mcb-callout:hover::after { right: 0; bottom: -5px; opacity: .25; transform: rotate(0) scale(1.1); filter: grayscale(0); }
 html.mcb-dark.mcb-phycat.mcb-phycat-wm :is([data-message-item],[data-mcb-md-phy]) blockquote:not(.mcb-callout)::after { content: "💡" !important; }
-.mcb-callout-title { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 9px 14px; background: #ffffff85; border-bottom: 1px solid var(--co-border); color: var(--co-title-color); font-weight: 700; font-size: .96em; cursor: pointer; user-select: none; }
-html.mcb-dark.mcb-phycat-callout .mcb-callout-title { background: #ffffff0f; }
-.mcb-callout[data-mcb-collapsed="1"] .mcb-callout-title { border-bottom-color: #0000; }
-.mcb-callout-title-text { flex: 1; min-width: 0; word-break: break-word; }
-.mcb-callout-fold { flex: 0 0 auto; font-size: 11px; opacity: .55; transition: transform .2s; }
+.mcb-callout-title { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 12px; margin-bottom: 12px; background: rgba(255,255,255,.6); border: 1px solid rgba(0,0,0,.05); border-radius: 50px; color: var(--co-title-color); font-weight: 700; font-size: .9em; cursor: pointer; user-select: none; transition: margin-bottom .3s var(--co-ease); }
+html.mcb-dark.mcb-phycat-callout .mcb-callout-title { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.1); }
+.mcb-callout[data-mcb-collapsed="1"] .mcb-callout-title { margin-bottom: 0; }
+.mcb-callout-icon { flex: 0 0 auto; width: 16px; height: 16px; color: currentColor; }
+.mcb-callout-title-text { min-width: 0; word-break: break-word; }
+.mcb-callout-fold { flex: 0 0 auto; font-size: 11px; opacity: .55; transition: transform .3s var(--co-ease); }
 blockquote.mcb-callout[data-mcb-collapsed="1"] .mcb-callout-fold { transform: rotate(-90deg); }
-blockquote.mcb-callout > :not(.mcb-callout-title):not([data-mcb-callout-src="1"]) { position: relative; z-index: 1; margin: 10px 15px !important; }
-.mcb-callout[data-mcb-collapsed="1"] > :not(.mcb-callout-title) { display: none !important; }
+blockquote.mcb-callout > :not(.mcb-callout-title):not([data-mcb-callout-src="1"]) { position: relative; z-index: 1; margin-block: 0 8px !important; transition: height .3s var(--co-ease), margin .3s var(--co-ease); }
+blockquote.mcb-callout > :not(.mcb-callout-title):not([data-mcb-callout-src="1"]):last-child { margin-bottom: 0 !important; }
+.mcb-callout[data-mcb-collapsed="1"]:not([data-mcb-animating="1"]) > :not(.mcb-callout-title) { display: none !important; }
 
 /* Task checkboxes & keyboard keys */
 html.mcb-phycat :is([data-message-item],[data-mcb-md-phy]) li [type=checkbox] { appearance: none; -webkit-appearance: none; position: relative; width: 15px; height: 15px; margin: 0 7px 0 0; vertical-align: -2px; border: 1.5px solid var(--phycat-checkbox-border-unchecked); border-radius: 4px; background: var(--phycat-checkbox-bg-unchecked); cursor: pointer; transition: background-color .18s, border-color .18s; }
@@ -295,7 +301,7 @@ html.mcb-md-width-on :is([data-mcb-md] > div[class*="max-w-"], div[class*="max-w
   html.mcb-phycat :is([data-message-item],[data-mcb-md-phy]) blockquote:not(.mcb-callout) { padding: 11px 12px 11px 36px !important; margin-block: 10px; }
   html.mcb-phycat :is([data-message-item],[data-mcb-md-phy]) blockquote:not(.mcb-callout)::before { left: 11px; top: 11px; font-size: 16px; }
   html.mcb-phycat.mcb-phycat-wm :is([data-message-item],[data-mcb-md-phy]) blockquote:not(.mcb-callout)::after,
-  html.mcb-phycat-callout.mcb-phycat-wm blockquote.mcb-callout::after { right: -4px; bottom: -8px; font-size: 46px; opacity: .09; }
+  html.mcb-phycat-callout.mcb-phycat-wm blockquote.mcb-callout::after { right: -6px; bottom: -10px; font-size: 54px; opacity: .1; }
   html.mcb-polish :is([data-message-item],[data-mcb-md]) table,
   html.mcb-phycat :is([data-message-item],[data-mcb-md-phy]) table,
   html :is([data-message-item],[data-mcb-md]) :is(.katex-display, mjx-container[display="true"], .MathJax_Display) { display: block; max-width: 100%; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }

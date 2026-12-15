@@ -311,7 +311,7 @@ describe('narrow viewport layout and touch tokens', () => {
     expect(css).toContain('html.mcb-msg-ai-on:not(.mcb-msg-ai-transparent) [data-mcb-msg-surface="assistant"][data-mcb-msg-pad="1"] { padding: 11px 13px !important; }');
     expect(css).toMatch(/html\.mcb-bubbles \[data-message-role="user"\] \{ max-width: 88%/);
     expect(css).toMatch(/padding: 11px 12px 11px 36px !important/);
-    expect(css).toContain('font-size: 46px');
+    expect(css).toContain('font-size: 54px');
     expect(css).toContain('mjx-container[display="true"]');
     expect(css).toContain('.MathJax_Display');
     expect(css).toContain('overscroll-behavior-x: contain');
