@@ -16,8 +16,8 @@ function reposition(): void {
   for (const [bq, e] of entries) {
     if (!bq.isConnected) { e.overlay.remove(); entries.delete(bq); continue; }
     const r = bq.getBoundingClientRect(), p = e.preview.getBoundingClientRect(), s = e.overlay.style;
-    // 1px bleed covers the original border; height grows to the clone's natural height so body text is never clipped.
-    const h = Math.max(r.height + 2, e.overlay.firstElementChild?.scrollHeight ?? 0);
+    // 1px bleed covers the original border; height hard-capped at the original rect (+bleed) — clone scrollHeight must never size it (height:100% feedback ratchets downward).
+    const h = r.height + 2;
     s.left = `${r.left - 1}px`; s.top = `${r.top - 1}px`; s.width = `${r.width + 2}px`; s.height = `${h}px`;
     // Clip to the preview pane so internal scrolling never leaves a floating clone behind.
     s.clipPath = `inset(${Math.max(0, p.top - r.top + 1)}px ${Math.max(0, r.right + 1 - p.right)}px ${Math.max(0, r.top - 1 + h - p.bottom)}px ${Math.max(0, p.left - r.left + 1)}px)`;
@@ -41,8 +41,7 @@ const ensureLayer = (): HTMLElement => {
   return layer;
 };
 
-// Callout tints are 5-20% alpha, so a tinted overlay lets the original text show through.
-// Composite ancestor backgrounds over an opaque fallback; the clone tint paints over that solid surface.
+// Callout tints are 5-20% alpha: composite ancestor backgrounds over an opaque fallback so original text cannot show through; clone tint paints over that solid surface.
 function solidBase(bq: HTMLElement): string {
   let rgb = document.documentElement.classList.contains('mcb-dark') ? [17, 19, 24] : [255, 255, 255];
   const layers: number[][] = [];
@@ -67,8 +66,9 @@ function buildOverlay(cfg: MuseConfig, bq: HTMLElement): HTMLElement | null {
   overlay.style.cssText = 'position:fixed;pointer-events:none;overflow:hidden;'
     + `background:${solidBase(bq)};border-radius:${cs.borderRadius || '12px'};`
     + `font-family:${cs.fontFamily};font-size:${cs.fontSize};line-height:${cs.lineHeight};letter-spacing:${cs.letterSpacing};color:${cs.color}`;
-  clone.style.cssText += ';margin:0;height:100%;box-sizing:border-box';
-  const fold = clone.querySelector<HTMLElement>('.mcb-callout-fold[role="button"]');
+  clone.style.cssText += ';margin:0;height:100%;box-sizing:border-box;padding-top:6px;padding-bottom:6px'; // tighter spacing absorbs pill height inside the cap
+  const fold = clone.querySelector<HTMLElement>('.mcb-callout-fold[role="button"]'), title = clone.querySelector<HTMLElement>('.mcb-callout-title');
+  if (title && clone.dataset.mcbCollapsed !== '1') title.style.marginBottom = '4px';
   if (fold) fold.style.cssText += ';pointer-events:auto;cursor:pointer';
   overlay.appendChild(clone);
   return overlay;

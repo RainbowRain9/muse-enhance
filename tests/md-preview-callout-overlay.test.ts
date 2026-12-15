@@ -92,6 +92,47 @@ describe('editable file-preview Callout overlay', () => {
     expect(body.innerHTML).toBe(editorHtml);
   });
 
+  it('never expands past the original height when editing below the callout', () => {
+    const body = mountEditablePreview(
+      '<blockquote><p>[!warning] 倒计时里程碑</p><p>🔴 今天上午数学错题重做</p><p>🟠 明天复习</p></blockquote><p>下方正文，点这里编辑。</p>');
+    const editorHtml = body.innerHTML;
+    syncMarkdownPreviews(cfg);
+    const [ov] = overlays();
+    expect(ov.style.height).toBe('142px'); // original 140 + 1px bleed each side, hard cap
+    // Clone natural height can exceed the original (title pill, narrow wrap, height:100% feedback);
+    // it must never ratchet the overlay downward over following content.
+    const clone = ov.firstElementChild as HTMLElement;
+    Object.defineProperty(clone, 'scrollHeight', { configurable: true, get: () => 5000 });
+    const below = [...body.querySelectorAll('p')].at(-1)!;
+    const sel = window.getSelection()!;
+    sel.setBaseAndExtent(below.firstChild!, 1, below.firstChild!, 1);
+    document.dispatchEvent(new Event('selectionchange'));
+    expect(ov.style.height).toBe('142px');
+    expect(ov.style.visibility).not.toBe('hidden'); // editing below keeps overlay, geometry unchanged
+    expect(ov.style.overflow).toBe('hidden');
+    expect(body.innerHTML).toBe(editorHtml);
+  });
+
+  it('[PBT] any kind x body length x dark: overlay height never exceeds original + 2px', () => {
+    const kinds = ['note', 'tip', 'warning', 'danger', 'question', 'failure'];
+    forAll(arb.record({ kind: arb.constantFrom(...kinds), dark: arb.bool(), paras: arb.int(1, 12) }),
+      ({ kind, dark, paras }) => {
+        document.body.innerHTML = '';
+        mdPreviewPlugin.dispose?.();
+        document.documentElement.className = `mcb-phycat mcb-phycat-callout${dark ? ' mcb-dark' : ''}`;
+        const body = mountEditablePreview(
+          `<blockquote><p>[!${kind}] 标题</p>${'<p>正文一段，足够长以触发换行与克隆自然高度增长。</p>'.repeat(paras)}</blockquote>`);
+        const editorHtml = body.innerHTML;
+        syncMarkdownPreviews(cfg);
+        const [ov] = overlays();
+        Object.defineProperty(ov.firstElementChild as HTMLElement, 'scrollHeight',
+          { configurable: true, get: () => 400 + paras * 300 });
+        document.dispatchEvent(new Event('selectionchange'));
+        expect(parseFloat(ov.style.height)).toBeLessThanOrEqual(142);
+        expect(body.innerHTML).toBe(editorHtml);
+      });
+  });
+
   it('[PBT] any kind x light/dark: overlay backing alpha is 1 even over translucent ancestors', () => {
     const kinds = ['note', 'tip', 'warning', 'danger', 'question', 'failure'];
     forAll(arb.record({ kind: arb.constantFrom(...kinds), dark: arb.bool(), tinted: arb.bool() }), ({ kind, dark, tinted }) => {
