@@ -106,10 +106,10 @@ export function prescreenRow(row: HTMLElement, t: Element, m: MutationRecord, bu
   if (m.type === 'characterData') {
     const text = m.target.nodeValue || ''; // cheapest test first, surface existence last
     if (text.includes('==') || text.includes('[!')) return { dirty: true, phy: true };
-    if (t.closest('blockquote:not(.mcb-callout)')) return { dirty: true, phy: true };
+    if (t.closest('blockquote')) return { dirty: true, phy: true };
     return { dirty: bubbles && !hasInner(row), phy: false };
   }
-  let phy = !!t.closest('blockquote:not(.mcb-callout)');
+  let phy = !!t.closest('blockquote');
   for (const n of m.removedNodes) {
     if (n instanceof Element && !n.matches(OWN_GEN)) return { dirty: true, phy: phy || n.matches('blockquote') || !!n.querySelector('blockquote,mark.mcb-phycat-mark') };
     if (n.nodeType === 3 && /==|\[!/.test(n.nodeValue || '')) return { dirty: true, phy: true };

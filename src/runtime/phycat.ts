@@ -43,25 +43,26 @@ const wrapText = (node: ChildNode, attr: 'mcbCalloutSrc' | 'mcbMarkDelim', wrapF
   s.appendChild(node);
 };
 
-export function revertCallouts(root: ParentNode = document): void {
-  for (const bq of root.querySelectorAll<HTMLElement>('blockquote.mcb-callout')) {
-    bq.classList.remove('mcb-callout');
-    for (const a of ['data-mcb-callout', 'data-mcb-collapsed']) bq.removeAttribute(a);
-    for (const v of ['--co-wm', ...coFields.map(k => '--co-' + k)]) bq.style.removeProperty(v);
-    bq.querySelector(':scope > .mcb-callout-title')?.remove();
-    if (bq.dataset.mcbCalloutId) { bq.removeAttribute('id'); delete bq.dataset.mcbCalloutId; }
-    for (const el of bq.querySelectorAll<HTMLElement>('[data-mcb-callout-src="1"]')) {
-      if (el.tagName === 'SPAN' && el.dataset.mcbCalloutWrap === '1') el.replaceWith(...el.childNodes);
-      else el.removeAttribute('data-mcb-callout-src');
-    }
-    for (const attr of ['class','style']) if (!bq.getAttribute(attr)) bq.removeAttribute(attr);
-    bq.normalize();
+function revertCallout(bq: HTMLElement): void {
+  bq.classList.remove('mcb-callout');
+  for (const a of ['data-mcb-callout', 'data-mcb-collapsed', 'data-mcb-callout-head']) bq.removeAttribute(a);
+  for (const v of ['--co-wm', ...coFields.map(k => '--co-' + k)]) bq.style.removeProperty(v);
+  bq.querySelector(':scope > .mcb-callout-title')?.remove();
+  if (bq.dataset.mcbCalloutId) { bq.removeAttribute('id'); delete bq.dataset.mcbCalloutId; }
+  for (const el of bq.querySelectorAll<HTMLElement>('[data-mcb-callout-src="1"]')) {
+    if (el.tagName === 'SPAN' && el.dataset.mcbCalloutWrap === '1') el.replaceWith(...el.childNodes);
+    else el.removeAttribute('data-mcb-callout-src');
   }
+  for (const attr of ['class','style']) if (!bq.getAttribute(attr)) bq.removeAttribute(attr);
+  bq.normalize();
+}
+export function revertCallouts(root: ParentNode = document): void {
+  for (const bq of root.querySelectorAll<HTMLElement>('blockquote.mcb-callout')) revertCallout(bq);
 }
 
 const BLOCK_TAGS = /^(?:P|DIV|UL|OL|PRE|BLOCKQUOTE|TABLE|HR|H\d)$/;
 
-function enhanceCalloutBlock(bq: HTMLElement): void {
+function enhanceCalloutBlock(bq: HTMLElement, keep?: string): void {
   if (bq.classList.contains('mcb-callout') || bq.closest(`${OWN},[contenteditable="true"]`)) return;
   let host: HTMLElement = bq;
   for (let d = 0; d < 4; d++) {
@@ -116,10 +117,23 @@ function enhanceCalloutBlock(bq: HTMLElement): void {
 
   bq.classList.add('mcb-callout');
   bq.dataset.mcbCallout = canonical;
-  bq.dataset.mcbCollapsed = foldFlag === '-' ? '1' : '0';
+  bq.dataset.mcbCollapsed = keep ?? (foldFlag === '-' ? '1' : '0');
+  bq.dataset.mcbCalloutHead = lineText;
   setVars(bq, { wm: JSON.stringify(meta.wm), ...Object.fromEntries(coFields.map(k => [k, `var(--phycat-callout-${canonical}-${k})`])) }, '--co-');
-  if (foldFlag) fold.setAttribute('aria-expanded', String(foldFlag !== '-'));
+  if (foldFlag) fold.setAttribute('aria-expanded', String(bq.dataset.mcbCollapsed !== '1'));
   bq.prepend(bar);
+}
+
+// Partial-header streaming can trap later text in the hidden source; rebuild on mismatch.
+function repairCallout(bq: HTMLElement): boolean {
+  if (!bq.classList.contains('mcb-callout')) return false;
+  const src = [...bq.querySelectorAll('[data-mcb-callout-src="1"]')].map(e => e.textContent).join(''), head = src.split('\n')[0];
+  if (bq.querySelector(':scope > .mcb-callout-title') && head === bq.dataset.mcbCalloutHead && !/\n\s*\S/.test(src)) return true;
+  const body = src.split('\n').slice(1).join('\n'), fold = (h?: string) => h?.match(CALLOUT_HEAD_RE)?.[2] ?? '';
+  for (const el of bq.querySelectorAll('[data-mcb-callout-wrap="1"]')) { const n = el.nextSibling; if (n?.nodeType === 3 && n.nodeValue && body.startsWith(n.nodeValue)) n.remove(); }
+  const keep = fold(head) === fold(bq.dataset.mcbCalloutHead) ? bq.dataset.mcbCollapsed : undefined;
+  revertCallout(bq); enhanceCalloutBlock(bq, keep);
+  return true;
 }
 
 export function revertHighlights(root: ParentNode = document): void {
@@ -174,7 +188,7 @@ export function enhancePhycat(cfg: MuseConfig, rows?: Iterable<Element>): void {
   const msgs = rows ?? document.querySelectorAll('#hatch-chat-scroll [data-message-item],[data-mcb-md-phy="1"]');
   const callout = cfg.phycat && cfg.phycatCallout, mark = cfg.phycat && cfg.phycatMark;
   for (const msg of msgs) {
-    if (callout) for (const bq of msg.querySelectorAll<HTMLElement>('blockquote')) enhanceCalloutBlock(bq);
+    if (callout) { for (const bq of msg.querySelectorAll<HTMLElement>('blockquote')) if (!repairCallout(bq)) enhanceCalloutBlock(bq); }
     else revertCallouts(msg);
     if (mark) enhanceHighlightsInMessage(msg); else revertHighlights(msg);
   }

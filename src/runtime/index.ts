@@ -361,7 +361,8 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
     const dirtyRows = new Set<HTMLElement>(), phyRows = new Set<HTMLElement>(); let layout = false;
     for (const m of ms) {
       const t = m.target instanceof Element ? m.target : m.target.parentElement;
-      if (!t || t.closest(`${OWN},[data-mcb-gen]`)) continue;
+      // Own nodes skipped, except streamed text in an enhanced Callout's hidden source (repair pass).
+      if (!t || (t.closest(`${OWN},[data-mcb-gen]`) && !t.closest('.mcb-callout [data-mcb-callout-src]'))) continue;
       const row = t.closest<HTMLElement>(ROW);
       if (row) {
         if (m.type === 'attributes') { dirtyRows.add(row); phyRows.add(row); pFeat = true; continue; }

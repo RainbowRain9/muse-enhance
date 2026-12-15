@@ -1909,6 +1909,59 @@ describe('Historical Bugs -> Property-Based Tests', () => {
     expect(runtimeCss).toMatch(/blockquote:not\(\.mcb-callout\)::after[\s\S]*blockquote\.mcb-callout::after\s*\{[^}]*content:\s*var\(--co-wm,\s*"✨"\) !important;/);
   });
 
+  // Bug (2026-12-15): streaming chunks enhance a Callout before its header/body is
+  // complete; later text lands inside the hidden source node, so the box can never
+  // open until refresh. Any chunk split must converge to the one-shot render.
+  it('[phycat-callout-stream] any streaming split converges to the complete render and stays openable', async () => {
+    const cfg: MuseConfig = { ...DEFAULTS, phycat: true, phycatCallout: true };
+    forAll(
+      arb.record({
+        fold: arb.constantFrom<'' | '-' | '+'>('', '-', '+'),
+        cut1: arb.int(1, 30), cut2: arb.int(1, 30),
+      }),
+      ({ fold, cut1, cut2 }) => {
+        const full = `[!question]${fold} 题目\n正文第一行\n正文第二行`;
+        const cuts = [...new Set([cut1, cut2].filter(c => c < full.length))].sort((a, b) => a - b);
+        const row = document.createElement('div'); row.dataset.messageItem = 'stream-split';
+        const bq = document.createElement('blockquote'), p = document.createElement('p');
+        const text = document.createTextNode('');
+        p.append(text); bq.append(p); row.append(bq); document.body.replaceChildren(row);
+        for (const end of [...cuts, full.length]) { text.nodeValue = full.slice(0, end); enhancePhycat(cfg, [row]); }
+        expect(bq.classList.contains('mcb-callout')).toBe(true);
+        expect(bq.querySelector('.mcb-callout-title-text')?.textContent).toBe('题目');
+        expect(bq.dataset.mcbCollapsed).toBe(fold === '-' ? '1' : '0');
+        // Body must not be trapped inside a hidden source node.
+        for (const src of bq.querySelectorAll('[data-mcb-callout-src="1"]')) expect(src.textContent).not.toContain('正文');
+        expect(bq.textContent).toContain('正文第二行');
+        if (fold) {
+          (bq.querySelector('.mcb-callout-fold') as HTMLElement).click();
+          expect(bq.dataset.mcbCollapsed).toBe(fold === '-' ? '0' : '1');
+        }
+        revertCallouts(row);
+        expect(bq.textContent).toBe(full);
+      },
+      { runs: 60, seed: 20261215 },
+    );
+
+    // Runtime path: observer + prescreen must deliver later chunks inside an
+    // already-enhanced Callout to the repair pass, not filter them as own nodes.
+    activeRuntime = bootRuntime({ config: cfg });
+    const scroll = document.createElement('div'); scroll.id = 'hatch-chat-scroll'; scroll.setAttribute('role', 'log');
+    const row = document.createElement('div'); row.dataset.messageItem = 'stream-repair'; row.dataset.messageRole = 'assistant';
+    row.innerHTML = '<div data-mcb-msg-surface="assistant"><div class="prose"><blockquote><p>[!question]</p></blockquote></div></div>';
+    scroll.appendChild(row); document.body.replaceChildren(scroll);
+    await Promise.resolve(); await Promise.resolve();
+    const bq = row.querySelector('blockquote')!;
+    expect(bq.querySelector('.mcb-callout-title-text')?.textContent).toBe('Question');
+    bq.querySelector('p')!.firstChild!.nodeValue = '[!question]- 题目\n正文';
+    await Promise.resolve(); await Promise.resolve();
+    expect(bq.querySelector('.mcb-callout-title-text')?.textContent).toBe('题目');
+    expect(bq.dataset.mcbCollapsed).toBe('1');
+    (bq.querySelector('.mcb-callout-fold') as HTMLElement).click();
+    expect(bq.dataset.mcbCollapsed).toBe('0');
+    for (const src of bq.querySelectorAll('[data-mcb-callout-src="1"]')) expect(src.textContent).not.toContain('正文');
+  });
+
   it('[split-scrim] keeps findChatPane scoped to chat pane and clears white veil/dimmed opacity when Space or File Preview opens', () => {
     forAll(
       arb.record({ bgMode: arb.constantFrom<MuseConfig['bgMode']>('off', 'color') }),
