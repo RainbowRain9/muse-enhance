@@ -6,6 +6,12 @@
 
 ---
 
+## [未发布]
+
+### 工程与维护
+
+- GitHub Release 更新日志改为自动截取 `CHANGELOG.md` 对应版本段落（`scripts/extract-changelog.mjs`），段落缺失或为空时发版失败，不再使用自动生成的简略 notes；v0.20.2 的 Release notes 已按此回填。
+
 ## [0.20.2] - 2026-12-15
 
 ### 新增

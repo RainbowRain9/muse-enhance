@@ -64,6 +64,15 @@ describe('release gate (batch 2 T1 / supply chain)', () => {
     expect(release.match(/muse-enhance\.user\.js\.sha256/g)!.length).toBeGreaterThanOrEqual(3);
   });
 
+  it('derives release notes from the CHANGELOG section for the tag, never generated/empty notes', () => {
+    expect(release).toContain('node scripts/extract-changelog.mjs "$TAG_NAME" --out release-notes.md');
+    expect(release).toContain('--notes-file release-notes.md');
+    expect(release).not.toContain('--generate-notes');
+    // 截取步骤必须在发布步骤之前，段落缺失时先失败。
+    expect(release.indexOf('extract-changelog')).toBeLessThan(release.indexOf('gh release create'));
+    expect(existsSync('scripts/extract-changelog.mjs')).toBe(true);
+  });
+
   it('scopes write permission to the release job only', () => {
     expect(release).toMatch(/^permissions: \{\}$/m);
     expect(release).toMatch(/jobs:\s*\n\s*release:[\s\S]*?permissions:\s*\n\s*contents: write/);

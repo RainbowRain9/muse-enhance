@@ -12,7 +12,7 @@
   - `src/ui/`：声明式设置面板、原生设置融合宿主、快捷入口触发器与主题包视图。
 - `tests/`：Vitest + happy-dom 单元测试、属性测试（`pbt.ts` / `bugs-property.test.ts`）、不变量形式化验证（`invariants.test.ts`）与性能基准（`performance.test.ts`）。
 - `.github/workflows/ci.yml`：push `main` 与 PR 时自动执行 `pnpm verify` + `pnpm check:budget`（只读权限）。
-- `.github/workflows/release.yml`：推送 `v*` 标签（或手动指定 tag）时断言 tag 与 `package.json` 版本一致且指向构建 HEAD，执行 `pnpm verify` + `pnpm check:budget` 后发布 GitHub Release 产物与 sha256 校验和；覆盖已有资产须手动显式确认。
+- `.github/workflows/release.yml`：推送 `v*` 标签（或手动指定 tag）时断言 tag 与 `package.json` 版本一致且指向构建 HEAD，执行 `pnpm verify` + `pnpm check:budget` 后发布 GitHub Release 产物与 sha256 校验和；覆盖已有资产须手动显式确认。**Release notes 必须来自 `CHANGELOG.md` 对应版本段落**，由 `scripts/extract-changelog.mjs` 按 tag 自动截取（段落缺失/为空/重复时发版失败），禁止空 notes、手写简略 notes 或 `--generate-notes`（Rain 2026-12-15 定）。
 - `scripts/check.mjs`：仓库自有元数据门禁（源自 scriptcat-userscript skill 的检查器，另加头部字段精确断言），`pnpm check:meta` 走此文件。
 - `CHANGELOG.md`：面向用户的版本更新日志（按 Keep a Changelog 分点排版，每次发版或合入用户可见改动须同步更新）。
 - `docs/ENGINEERING_SPEC.md`：**强制性工程架构、防屎山与零延迟性能规范（改动前必读）**。
