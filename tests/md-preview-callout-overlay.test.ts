@@ -113,6 +113,53 @@ describe('editable file-preview Callout overlay', () => {
     expect(body.innerHTML).toBe(editorHtml);
   });
 
+  it('collapsed clone hugs the title pill (no tinted empty box); expanding refits within the cap', () => {
+    const body = mountEditablePreview('<blockquote><p>[!tip]- 要点</p><p>藏起来的正文。</p><p>第二段。</p></blockquote>');
+    const editorHtml = body.innerHTML;
+    syncMarkdownPreviews(cfg);
+    const [ov] = overlays(), clone = ov.firstElementChild as HTMLElement;
+    expect(clone.dataset.mcbCollapsed).toBe('1');
+    expect(clone.style.height).toBe('auto'); // tint wraps pill row only; rest is opaque pane backing
+    expect(ov.style.height).toBe('142px'); // overlay still covers (hides) the full original
+    expect(ov.style.backgroundColor).toBe('rgb(255, 255, 255)');
+    // Expanded content taller than the cap: clone font scales down so the last line is not cropped.
+    Object.defineProperty(clone, 'scrollHeight', { configurable: true, get: () => 160 });
+    clone.querySelector<HTMLElement>('.mcb-callout-fold')!.click();
+    expect(clone.dataset.mcbCollapsed).toBe('0');
+    document.dispatchEvent(new Event('selectionchange')); // reposition refits
+    expect(clone.style.height).toBe('100%');
+    expect(parseFloat(clone.style.fontSize)).toBeLessThan(16);
+    expect(parseFloat(clone.style.fontSize)).toBeGreaterThanOrEqual(14); // imperceptible floor
+    expect(ov.style.height).toBe('142px');
+    expect(body.innerHTML).toBe(editorHtml);
+  });
+
+  it('[PBT] any kind x fold x dark: collapsed clone auto-height, expanded fits cap', () => {
+    const kinds = ['note', 'tip', 'warning', 'question'];
+    forAll(arb.record({ kind: arb.constantFrom(...kinds), fold: arb.constantFrom('-', '+'), dark: arb.bool(), paras: arb.int(1, 8) }),
+      ({ kind, fold, dark, paras }) => {
+        document.body.innerHTML = '';
+        mdPreviewPlugin.dispose?.();
+        document.documentElement.className = `mcb-phycat mcb-phycat-callout${dark ? ' mcb-dark' : ''}`;
+        const body = mountEditablePreview(
+          `<blockquote><p>[!${kind}]${fold} 标题</p>${'<p>正文一段。</p>'.repeat(paras)}</blockquote>`);
+        const editorHtml = body.innerHTML;
+        syncMarkdownPreviews(cfg);
+        const [ov] = overlays(), clone = ov.firstElementChild as HTMLElement;
+        if (fold === '-') expect(clone.style.height).toBe('auto');
+        else {
+          Object.defineProperty(clone, 'scrollHeight', { configurable: true, get: () => 142 + paras * 10 });
+          document.dispatchEvent(new Event('selectionchange'));
+          expect(clone.style.height).toBe('100%');
+          const fs = parseFloat(clone.style.fontSize || '16');
+          expect(fs).toBeLessThanOrEqual(16);
+          expect(fs).toBeGreaterThanOrEqual(14);
+        }
+        expect(parseFloat(ov.style.height)).toBeLessThanOrEqual(142);
+        expect(body.innerHTML).toBe(editorHtml);
+      });
+  });
+
   it('[PBT] any kind x body length x dark: overlay height never exceeds original + 2px', () => {
     const kinds = ['note', 'tip', 'warning', 'danger', 'question', 'failure'];
     forAll(arb.record({ kind: arb.constantFrom(...kinds), dark: arb.bool(), paras: arb.int(1, 12) }),
