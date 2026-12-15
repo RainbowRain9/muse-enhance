@@ -40,6 +40,7 @@ const clearMarkers = (attrs: readonly string[]) => { for (const el of document.q
 export class DomEngine {
   private readonly bg = bgSets();
   private readonly loadingSet = new Set<Element>(); private readonly scrollBtnSet = new Set<Element>();
+  private readonly sendBtnSet = new Set<Element>();
   private readonly scrimSet = new Set<Element>(); private readonly unveilSet = new Set<Element>();
   private observedScroll: HTMLElement | null = null; private anchorEl: HTMLElement | null = null;
   private readonly scrollRO: ResizeObserver | null;
@@ -378,6 +379,33 @@ export class DomEngine {
     syncAttrSet(this.loadingSet, next, 'data-mcb-loading-bubble');
   }
 
+  /** Mark the composer send button for accent theming. Label first (发送/send/submit, incl.
+   * type=submit); unlabelled fallback is the screenshot shape — rightmost filled circle with
+   * an svg and no text on the card's right half. Mic/attach/stop are excluded by label, so a
+   * send button that turns into 停止 while streaming loses the mark instead of staying accent. */
+  private markComposerSend(comp: HTMLElement | null, paneW: number): void {
+    const next = new Set<Element>();
+    const card = comp ? findComposerCard(comp, paneW) || comp.closest('[data-hatch-chat-composer-anchor]') || comp.parentElement : null;
+    if (comp && card) {
+      const cr = bounds(card);
+      const btns = [...card.querySelectorAll<HTMLElement>('button,[role="button"]')]
+        .filter((b) => !b.closest(OWN) && !b.contains(comp) && isVisible(b));
+      const label = (b: HTMLElement) => `${b.getAttribute('aria-label') || ''} ${b.title || ''} ${b.getAttribute('data-pel-click') || ''} ${b.getAttribute('data-testid') || ''} ${cleanText(b)}`;
+      const excluded = (b: HTMLElement) => /语音|voice|mic|录音|停止|stop|附件|attach|upload|添加|plus|模型|model/i.test(label(b));
+      const labelled = btns.filter((b) => !excluded(b) && (/发送|send|submit/i.test(label(b)) || (b as HTMLButtonElement).type === 'submit'));
+      const pick = labelled.sort((a, b) => bounds(b).right - bounds(a).right)[0] ?? btns.filter((b) => {
+        if (excluded(b) || cleanText(b) || !b.querySelector('svg')) return false;
+        const r = bounds(b), cs = getComputedStyle(b);
+        return r.width >= 24 && r.width <= 64 && r.height >= 24 && r.height <= 64
+          && Math.abs(r.width - r.height) <= Math.max(r.width, r.height) * 0.34
+          && (r.left + r.right) / 2 > cr.left + cr.width / 2
+          && hasRadius(cs, Math.min(r.width, r.height) * 0.4) && hasPaintedBgFromStyle(cs);
+      }).sort((a, b) => bounds(b).right - bounds(a).right)[0];
+      if (pick) next.add(pick);
+    }
+    syncAttrSet(this.sendBtnSet, next, 'data-mcb-send');
+  }
+
   private floating?: Element[]; private knownFloating = new Set<Element>(); private labelFloating = new Set<Element>();
   markFloatingChatControls(rescan = true): void {
     if (rescan) this.floating = undefined;
@@ -394,6 +422,7 @@ export class DomEngine {
       return;
     }
     const scope = chatScope(), comp = findComposer();
+    this.markComposerSend(comp, scope ? findChatPane(scope).rect.width : innerWidth);
     if (scope && comp) {
       const pane = findChatPane(scope), ar = (findComposerCard(comp, pane.rect.width) || comp).getBoundingClientRect();
       if (ar.width >= 40 && ar.height >= 10) {
@@ -444,5 +473,5 @@ export class DomEngine {
     }
     return { scroll, via: 'none', questions: [] };
   }
-  dispose(): void { this.scrollRO?.disconnect(); this.observedScroll = null; this.anchorEl?.removeAttribute('data-mcb-no-anchor'); this.anchorEl = null; }
+  dispose(): void { this.scrollRO?.disconnect(); this.observedScroll = null; this.anchorEl?.removeAttribute('data-mcb-no-anchor'); this.anchorEl = null; syncAttrSet(this.sendBtnSet, new Set(), 'data-mcb-send'); }
 }
