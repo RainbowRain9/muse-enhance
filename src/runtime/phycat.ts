@@ -184,12 +184,30 @@ function enhanceHighlightsInMessage(msg: Element): void {
   }
 }
 
-export function enhancePhycat(cfg: MuseConfig, rows?: Iterable<Element>): void {
+// Record affected blocks; unlocalizable changes mark the row full (block scope = row scope).
+export function phyScope(map: Map<HTMLElement, Set<HTMLElement>>, full: Set<HTMLElement>, row: HTMLElement, t: Element, m: MutationRecord): void {
+  const b = t.closest<HTMLElement>('p,li,td,th,figcaption,blockquote');
+  const sc = b && b !== row ? [b]
+    : m.type !== 'childList' ? (t !== row ? [t as HTMLElement] : [])
+    : [...m.addedNodes].filter((n): n is HTMLElement => n instanceof HTMLElement);
+  if (!sc.length) { full.add(row); return; }
+  map.set(row, new Set([...map.get(row) ?? [], ...sc]));
+}
+export function enhancePhycat(cfg: MuseConfig, rows?: Iterable<Element>, scopes?: Map<Element, Iterable<Element>>): void {
   const msgs = rows ?? document.querySelectorAll('#hatch-chat-scroll [data-message-item],[data-mcb-md-phy="1"]');
   const callout = cfg.phycat && cfg.phycatCallout, mark = cfg.phycat && cfg.phycatMark;
+  const pass = (root: Element) => {
+    if (callout) {
+      const bqs = [...root.querySelectorAll<HTMLElement>('blockquote')];
+      if (root.tagName === 'BLOCKQUOTE') bqs.push(root as HTMLElement);
+      for (const bq of bqs) if (!repairCallout(bq)) enhanceCalloutBlock(bq);
+    } else revertCallouts(root);
+    if (mark) enhanceHighlightsInMessage(root); else revertHighlights(root);
+  };
   for (const msg of msgs) {
-    if (callout) { for (const bq of msg.querySelectorAll<HTMLElement>('blockquote')) if (!repairCallout(bq)) enhanceCalloutBlock(bq); }
-    else revertCallouts(msg);
-    if (mark) enhanceHighlightsInMessage(msg); else revertHighlights(msg);
+    const scoped = (callout || mark ? [...(scopes?.get(msg) ?? [])] : [])
+      .filter((s) => s !== msg && msg.contains(s)).map((s) => s.closest<HTMLElement>('blockquote') ?? s);
+    const blocks = scoped.filter((s, i) => !scoped.some((o, j) => j !== i && o.contains(s)));
+    (blocks.length ? blocks : [msg]).forEach(pass);
   }
 }

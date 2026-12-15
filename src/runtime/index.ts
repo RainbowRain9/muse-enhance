@@ -9,7 +9,7 @@ import type { ChatSnapshot, MuseConfig } from '../types/config';
 import { applyCustomCss, CUSTOM_CSS_STYLE_ID, isSafeMode, removeCustomCss } from './custom-css';
 import { DomEngine, chatScope, findChatPane, findComposer, findMessageLog, findScrollContainer } from './dom-engine';
 import { OWN_GEN, prescreenRow } from './dom-find';
-import { applyPhycatThemeVars, enhancePhycat } from './phycat';
+import { phyScope, applyPhycatThemeVars, enhancePhycat } from './phycat';
 import { runtimeCss } from '../styles';
 import { getActiveOverlay, resolveAccentTokens, resolveBgView, resolveBodyFont, resolveMessageStyleTokens, resolveMonoFont, resolveScrimColor, type SampledBg } from './tokens';
 
@@ -255,7 +255,7 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
   // Rows known to carry an inner (non-row) surface: plain streaming appends into them cannot change
   // surface/action marking, so the childList prescreen can skip the row without rescanning it.
   const innerSurfaceRows = new WeakSet<HTMLElement>();
-  const runPass = (o: { widen?: boolean; bg?: 'full' | 'fast'; gen?: number; rows?: Iterable<HTMLElement> | 'all'; phy?: Iterable<HTMLElement>; ui?: boolean | 'scroll'; feat?: boolean }) => {
+  const runPass = (o: { widen?: boolean; bg?: 'full' | 'fast'; gen?: number; rows?: Iterable<HTMLElement> | 'all'; phy?: Iterable<HTMLElement>; sc?: Map<HTMLElement, Set<HTMLElement>>; ui?: boolean | 'scroll'; feat?: boolean }) => {
     if (!document.body) return;
     if (o.widen) safe('widen', () => engine.discoverAndWiden());
     if (o.bg) safe('bg', () => engine.markBgContainers(o.bg === 'full', o.gen));
@@ -268,7 +268,7 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
         if (r) for (const row of r) { if (row.querySelector('[data-mcb-msg-surface]')) innerSurfaceRows.add(row); else innerSurfaceRows.delete(row); }
         if (bubbles) safe('touchRows', () => observeVisibleRows(r)); else stopActions();
       }
-      safe('phycat', () => enhancePhycat(cfg, o.phy ?? r));
+      safe('phycat', () => enhancePhycat(cfg, o.phy ?? r, o.sc));
     }
     if (o.ui === true) safe('loading', () => engine.markLoadingBubbles());
     // Scroll frames only re-check already-marked floating controls; candidate rescans happen on
@@ -358,19 +358,20 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
     if (location.href !== lastHref) return onRoute();
     if (!document.body) return;
     domGen++;
-    const dirtyRows = new Set<HTMLElement>(), phyRows = new Set<HTMLElement>(); let layout = false;
+    const dirtyRows = new Set<HTMLElement>(), phyRows = new Set<HTMLElement>(), full = new Set<HTMLElement>(), sc = new Map<HTMLElement, Set<HTMLElement>>();
+    let layout = false;
     for (const m of ms) {
       const t = m.target instanceof Element ? m.target : m.target.parentElement;
       // Own nodes skipped, except streamed text in an enhanced Callout's hidden source (repair pass).
       if (!t || (t.closest(`${OWN},[data-mcb-gen]`) && !t.closest('.mcb-callout [data-mcb-callout-src]'))) continue;
       const row = t.closest<HTMLElement>(ROW);
       if (row) {
-        if (m.type === 'attributes') { dirtyRows.add(row); phyRows.add(row); pFeat = true; continue; }
+        if (m.type === 'attributes') { dirtyRows.add(row); phyRows.add(row); full.add(row); pFeat = true; continue; }
         if (onlyOwn(m.addedNodes) && !m.removedNodes.length) continue;
         if (!t.closest('[data-message-role="assistant"]')) pFeat = true;
         const hit = prescreenRow(row, t, m, cfg.bubbles, hasInnerSurface);
         if (hit.dirty) dirtyRows.add(row);
-        if (hit.phy) phyRows.add(row);
+        if (hit.phy) { phyRows.add(row); phyScope(sc, full, row, t, m); }
         continue;
       }
       if (t.closest('[data-mcb-md]')) { if (!onlyOwn(m.addedNodes)) pFeat = true; continue; }
@@ -378,14 +379,15 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
       for (const n of m.removedNodes) if (n instanceof Element && (n.matches(`${ROW},[data-mcb-md]`) || n.querySelector(`${ROW},[data-mcb-md]`))) pFeat = true;
       for (const n of m.addedNodes) {
         if (!(n instanceof HTMLElement) || n.matches(`[data-mcb-gen],script,style,${OWN}`)) continue;
-        if (n.matches(ROW)) { dirtyRows.add(n); phyRows.add(n); pFeat = true; }
-        else { layout = true; n.querySelectorAll<HTMLElement>(ROW).forEach(r => { dirtyRows.add(r); phyRows.add(r); }); }
+        if (n.matches(ROW)) { dirtyRows.add(n); phyRows.add(n); full.add(n); pFeat = true; }
+        else { layout = true; n.querySelectorAll<HTMLElement>(ROW).forEach(r => { dirtyRows.add(r); phyRows.add(r); full.add(r); }); }
       }
       if (t.closest('[role="log"]')) pUi = true;
     }
     if (layout) { safe('mount', ensureMounted); pBg = pFeat = true; }
     if (dirtyRows.size || layout) pUi = true;
-    if (dirtyRows.size || layout) runPass({ widen: layout, bg: layout ? 'fast' : undefined, gen: domGen, rows: dirtyRows.size ? dirtyRows : undefined, phy: phyRows });
+    for (const r of full) sc.delete(r);
+    if (dirtyRows.size || layout) runPass({ widen: layout, bg: layout ? 'fast' : undefined, gen: domGen, rows: dirtyRows.size ? dirtyRows : undefined, phy: phyRows, sc });
     queuePending(dirtyRows);
     if (pBg || pUi || pFeat) schedule();
   });
