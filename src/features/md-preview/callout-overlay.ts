@@ -4,8 +4,7 @@ import type { MuseConfig } from '../../types/config';
 /**
  * Editable (TipTap/ProseMirror) previews must never be mutated: foreign DOM inside the editor
  * can be parsed back as document edits. Callouts there render as a plugin-owned overlay clone,
- * enhanced by the same code path as chat Callouts and positioned over the original blockquote;
- * the editor stays byte-identical, so revert is removing the layer. The overlay hides while
+ * enhanced by the same code path as chat Callouts and positioned over the original blockquote; the editor stays byte-identical, so revert is removing the layer. The overlay hides while
  * the caret/selection is inside its blockquote and is pointer-transparent except the fold toggle.
  */
 interface Entry { overlay: HTMLElement; preview: Element; sig: string }
@@ -17,9 +16,11 @@ function reposition(): void {
   for (const [bq, e] of entries) {
     if (!bq.isConnected) { e.overlay.remove(); entries.delete(bq); continue; }
     const r = bq.getBoundingClientRect(), p = e.preview.getBoundingClientRect(), s = e.overlay.style;
-    s.left = `${r.left}px`; s.top = `${r.top}px`; s.width = `${r.width}px`; s.height = `${r.height}px`;
+    // 1px bleed covers the original border; height grows to the clone's natural height so body text is never clipped.
+    const h = Math.max(r.height + 2, e.overlay.firstElementChild?.scrollHeight ?? 0);
+    s.left = `${r.left - 1}px`; s.top = `${r.top - 1}px`; s.width = `${r.width + 2}px`; s.height = `${h}px`;
     // Clip to the preview pane so internal scrolling never leaves a floating clone behind.
-    s.clipPath = `inset(${Math.max(0, p.top - r.top)}px ${Math.max(0, r.right - p.right)}px ${Math.max(0, r.bottom - p.bottom)}px ${Math.max(0, p.left - r.left)}px)`;
+    s.clipPath = `inset(${Math.max(0, p.top - r.top + 1)}px ${Math.max(0, r.right + 1 - p.right)}px ${Math.max(0, r.top - 1 + h - p.bottom)}px ${Math.max(0, p.left - r.left + 1)}px)`;
     const editing = !!anchor && bq.contains(anchor.nodeType === 3 ? anchor.parentNode : anchor);
     s.visibility = editing || !r.width || !r.height ? 'hidden' : 'visible';
   }
@@ -40,6 +41,21 @@ const ensureLayer = (): HTMLElement => {
   return layer;
 };
 
+// Callout tints are 5-20% alpha, so a tinted overlay lets the original text show through.
+// Composite ancestor backgrounds over an opaque fallback; the clone tint paints over that solid surface.
+function solidBase(bq: HTMLElement): string {
+  let rgb = document.documentElement.classList.contains('mcb-dark') ? [17, 19, 24] : [255, 255, 255];
+  const layers: number[][] = [];
+  for (let el = bq.parentElement; el; el = el.parentElement) {
+    const m = getComputedStyle(el).backgroundColor.match(/rgba?\(([^)]+)\)/);
+    const v = m ? m[1].split(/[,\/]/).map((s) => parseFloat(s)) : [];
+    if (v.length >= 3 && (v[3] ?? 1) > 0) layers.push(v);
+    if ((v[3] ?? 0) >= 1) break;
+  }
+  for (const [r, g, b, a = 1] of layers.reverse()) rgb = [r, g, b].map((c, i) => Math.round(c * a + rgb[i] * (1 - a)));
+  return `rgb(${rgb.join(',')})`;
+}
+
 function buildOverlay(cfg: MuseConfig, bq: HTMLElement): HTMLElement | null {
   const clone = bq.cloneNode(true) as HTMLElement;
   clone.removeAttribute('id');
@@ -48,12 +64,12 @@ function buildOverlay(cfg: MuseConfig, bq: HTMLElement): HTMLElement | null {
   if (!clone.classList.contains('mcb-callout')) return null;
   const overlay = document.createElement('div'), cs = getComputedStyle(bq);
   overlay.className = 'mcb-co-overlay'; overlay.dataset.mcbGen = '1';
-  overlay.style.cssText = 'position:fixed;pointer-events:none;overflow:hidden;border-radius:12px;'
-    + `background:var(--phycat-callout-${clone.dataset.mcbCallout ?? 'note'}-background);`
-    + `font-family:${cs.fontFamily};font-size:${cs.fontSize};line-height:${cs.lineHeight};color:${cs.color}`;
+  overlay.style.cssText = 'position:fixed;pointer-events:none;overflow:hidden;'
+    + `background:${solidBase(bq)};border-radius:${cs.borderRadius || '12px'};`
+    + `font-family:${cs.fontFamily};font-size:${cs.fontSize};line-height:${cs.lineHeight};letter-spacing:${cs.letterSpacing};color:${cs.color}`;
   clone.style.cssText += ';margin:0;height:100%;box-sizing:border-box';
   const fold = clone.querySelector<HTMLElement>('.mcb-callout-fold[role="button"]');
-  if (fold) { fold.style.pointerEvents = 'auto'; fold.style.cursor = 'pointer'; }
+  if (fold) fold.style.cssText += ';pointer-events:auto;cursor:pointer';
   overlay.appendChild(clone);
   return overlay;
 }
@@ -70,7 +86,7 @@ export function syncCalloutOverlays(cfg: MuseConfig, previews: Iterable<Element>
   for (const preview of previews) for (const bq of preview.querySelectorAll<HTMLElement>('blockquote')) {
     if (!bq.closest('[contenteditable="true"]')) continue; // read-only previews enhance in place
     seen.add(bq);
-    const sig = `${cfg.phycatMark}|${bq.textContent}`, prev = entries.get(bq);
+    const sig = `${cfg.phycatMark}|${document.documentElement.classList.contains('mcb-dark')}|${bq.textContent}`, prev = entries.get(bq);
     if (prev && prev.sig === sig && prev.preview === preview) continue;
     prev?.overlay.remove(); entries.delete(bq);
     const overlay = buildOverlay(cfg, bq);

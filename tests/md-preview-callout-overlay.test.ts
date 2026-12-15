@@ -48,8 +48,8 @@ describe('editable file-preview Callout overlay', () => {
     expect(visibleText(warn)).not.toContain('[!warning]');
     expect(visibleText(warn)).toContain('今天上午数学错题重做');
     expect(tip.querySelector('blockquote')?.getAttribute('data-mcb-collapsed')).toBe('1');
-    expect(warn.style.left).toBe('850px');
-    expect(warn.style.width).toBe('600px');
+    expect(warn.style.left).toBe('849px'); // 1px bleed covers the original border
+    expect(warn.style.width).toBe('602px');
     // Idempotent: a second sync reuses overlays instead of stacking new ones.
     const first = overlays();
     syncMarkdownPreviews(cfg);
@@ -73,6 +73,40 @@ describe('editable file-preview Callout overlay', () => {
     sel.removeAllRanges();
     document.dispatchEvent(new Event('selectionchange'));
     expect(ov.style.visibility).not.toBe('hidden');
+  });
+
+  it('paints an opaque backing so the original text cannot show through, copying editor geometry', () => {
+    const body = mountEditablePreview('<blockquote><p>[!warning] 倒计时里程碑</p><p>正文一行。</p></blockquote>');
+    const outer = body.parentElement!;
+    outer.style.backgroundColor = 'rgb(255, 247, 250)'; // preview pane surface
+    const bq = body.querySelector('blockquote')!;
+    bq.style.letterSpacing = '0.02em';
+    const editorHtml = body.innerHTML;
+    syncMarkdownPreviews(cfg);
+    const [ov] = overlays();
+    // Callout tints are ~5-20% alpha hex; the overlay backing itself must be fully opaque,
+    // with the clone's tint painted over the pane surface colour.
+    expect(ov.style.backgroundColor).toBe('rgb(255, 247, 250)');
+    expect(ov.style.background).not.toContain('--phycat-callout');
+    expect(ov.style.letterSpacing).toBe('0.32px'); // computed 0.02em at 16px, copied verbatim
+    expect(body.innerHTML).toBe(editorHtml);
+  });
+
+  it('[PBT] any kind x light/dark: overlay backing alpha is 1 even over translucent ancestors', () => {
+    const kinds = ['note', 'tip', 'warning', 'danger', 'question', 'failure'];
+    forAll(arb.record({ kind: arb.constantFrom(...kinds), dark: arb.bool(), tinted: arb.bool() }), ({ kind, dark, tinted }) => {
+      document.body.innerHTML = '';
+      mdPreviewPlugin.dispose?.();
+      document.documentElement.className = `mcb-phycat mcb-phycat-callout${dark ? ' mcb-dark' : ''}`;
+      const body = mountEditablePreview(`<blockquote><p>[!${kind}] 标题</p><p>正文。</p></blockquote>`);
+      if (tinted) body.parentElement!.style.backgroundColor = 'rgba(200, 30, 40, 0.35)';
+      syncMarkdownPreviews(cfg);
+      const [ov] = overlays();
+      const m = ov.style.backgroundColor.match(/rgba?\(([^)]+)\)/);
+      expect(m, `backing for ${kind}`).toBeTruthy();
+      const alpha = m![1].split(',').map((s) => s.trim())[3];
+      expect(alpha === undefined ? 1 : Number(alpha)).toBe(1);
+    });
   });
 
   it('[PBT] any kind x fold marker x title presence: overlay kind correct, prefix hidden, editor verbatim', () => {
