@@ -1,0 +1,142 @@
+# 自动审批实施计划（AA1–AA8）
+
+> 设计稿：[APPROVAL_DESIGN.md](../design/APPROVAL_DESIGN.md)（下称「设计稿」）。本计划只排批次、任务与验收，设计理由一律引用设计稿章节，不重复。
+> 日期：2026-12-16。状态：**计划已落档，未开始实施**。
+> 验收口径与此前各阶段相同：属性测试 + 最小反例、`CHANGELOG.md` 记入 `[未发布]`、全部门禁（`pnpm verify && pnpm check:budget`）全绿、每批独立提交、只本地不推送，发版另行确认。
+> 行为基线是上游 1.6.0：各批的验收都写成「与上游同一输入下结果一致」，不另加限制。
+
+## 批次总览
+
+| 批次 | 目标 | 用户可见变化 | 风险 |
+|---|---|---|---|
+| AA0 | 设计稿与本计划 | 无（文档） | — |
+| AA1 | 纯逻辑地基 | 无 | 低：不接入引擎 |
+| AA2 | 审批数据读取 | 无 | 低：只读不点 |
+| AA3 | 识别、决策与自动点击 | 默认模式生效（清单为空时不点） | **高**：真机验收后才发版 |
+| AA4 | 待决清单与页内浮层 | 浮层、信任作用域 | 中 |
+| AA5 | 后台审批 | 其他会话 / 定时任务的审批自动展开 | 中 |
+| AA6 | 「效率增强」栏与扩展侧 | 新设置栏 | 中：设置壳瘦身、分栏断言 6 → 7 |
+| AA7 | 活动记录、从记录生成规则 | 记录与撤销 | 低 |
+| AA8 | 收口、文档与发版 | 文档更新 | 低 |
+
+AA3 之前零行为变化。AA3 起默认是「只放行可信清单」，可信清单为空，在用户通过浮层（AA4）或设置栏（AA6）表达信任之前不会点任何卡。
+
+---
+
+## AA1 纯逻辑地基（零行为变化）
+
+- [ ] **油猴沙箱探针（真机）** — 在 Rain 实际使用的脚本管理器里确认 DOM 节点上能否看到 `__reactFiber$` 前缀的属性（设计稿 §5.2 的 A 级），记录管理器名称、版本、注入模式。结论回填设计稿 §3 的 ⏳ 项，并按 §14 R3 定是否新增 `@grant GM_addElement`。验收：结论与取证方式落档；需要改脚本头时单独一个提交，同步 `scripts/check.mjs` 与 `tests/meta-header.test.ts`。
+- [ ] **标量配置** — `MuseConfig` 增 `approvalMode`（默认 `'trusted'`）、`approvalActions`（`false`）、`approvalAlways`（`true`）、`approvalBackground`（`true`），默认值进 `DEFAULTS`，枚举白名单进 `ENUM_CONFIG_SETS`。按普通配置项处理，不加特殊规则。验收：I2 清洗幂等用例覆盖四个键；默认值与上游 `SETTINGS_DEFAULTS` 逐项对照的断言。
+- [ ] **上游 `shared.js` 与 `guard.js` 移植** — 文案正则、`parseCard` / `cardKey`、`isTrusted` / `isPurchase`、`addSiteRule` / `addActionRule` / `addChatRule` / `ruleChange`、`optionRole` / `pickAllowButtons` / `takesTextRules` / `clickTarget` / `samePick`、`canAutoApprove` / `combinePurchase`、`markConflicts` 等记录合并函数、`sanitizeSettings`，落到设计稿 §5.1 的位置（文件头保留 MIT 声明）。验收：上游测试里的样例（四语按钮、购买、权限规则）逐条搬进 `tests/auto-approve.test.ts`；属性测试——购买永不放行、没有数据答案的非网站卡不放行、按钮三元组白名单、`trusted` 下未命中规则不放行、`all` 下操作卡须开「含操作」或命中规则、`sanitize² = sanitize`。
+- [ ] **存储接入** — `src/core/approval-store.ts`：`muse-enhance:approval-rules:v1` 与 `muse-enhance:approval-state:v1` 的读写（`{v:1,…}` 信封）、多标签页 `storage` 事件同步（不回环写）。旧数据迁移留到 AA3。验收：往返一致、损坏载荷隔离、保存失败经既有 `onSaveError` 提示。
+
+> **AA1 验收**：全部门禁全绿；产物中无审批卡点击代码。
+
+---
+
+## AA2 审批数据读取（只读不点）
+
+- [ ] **`bridge.js` 移植** — `src/features/auto-approve/data.ts`：`fiberOf` / `currentOf` / `approvalsOfFiber` / `marksOf` / `isPurchaseApproval` / `destinationOf` / `optionMarks` / `markItem` / `markOptions` / `findQueryClient` / `findPending` / `markPending`，外加能力探测（A → B → C，结论缓存）与 `mcb:aa-mark` 同步应答的 token 校验。两处 `decisionOptions` 都读。验收：用手工构造的 fiber 结构（节点上直接挂 `__reactFiber$`）测 `clean` / `anomalous` / 无数据三态；购买字段逐个触发否决；上游 `unreadable.test.js` 等用例搬入。
+- [ ] **扩展桥扩职责** — `ext/bridge.ts` 在路由提示之外增加标注职责，不读配置、不点击；标注只写差量。验收：桥 ↔ 读取方往返测试；稳态重标注 0 次属性变更。
+- [ ] **宿主选择器登记** — `tests/host-selector-contract.test.ts` 登记设计稿 §7.1 的选择器并补卡片 fixture。
+- [ ] **字段核对（真机）** — 对照设计稿 §3，核对两处 `decisionOptions` 的一致性。结论回填设计稿 §3。
+
+> **AA2 验收**：全部门禁全绿；数据层在任何配置下都不调用 `.click()`。
+
+---
+
+## AA3 识别、决策与自动点击
+
+- [ ] **两步卡片发现** — `card.ts`：官方标记卡（含合并卡拆项）+ 文本回退（拒绝按钮 → 向上 6 层 → 上下文正则），与上游 `approvalCards()` 同输入同输出。验收：单卡、合并卡、面板副本、无标记的文本回退卡四种 fixture。
+- [ ] **点击模块** — `click.ts`，**全仓库唯一对审批卡调用 `.click()` 的文件**：`approve`、点击前复核（`stillAllowed`、`samePick`）、`openAlwaysItem`（observer 等菜单，上限 1 秒）、`clickAllow`。验收：复核不过时撤销登记且不点；mutation 风暴下同一审批点击次数 ≤ 1；菜单里有「始终允许」时点菜单项，取不到时关菜单改点允许一次。
+- [ ] **扫描流程与调度** — `index.ts`：`FeaturePlugin`、observer 预筛 + rAF、`handledElsewhere`、等重绘、`recordChats`、`linkActionPolicy`、不可读提示、活动记录写入。`src/features/index.ts` 注册。验收：`approvalMode = 'off'` 时对任意 fixture 零点击（DOM spy）；`dispose()` 零残留；流式 100 批无卡片时零卡片扫描（操作计数）。
+- [ ] **扩展侧替换与迁移** — 删除 `ext/approval-content.ts` 与 `ext/approval.ts` 的重复逻辑；`ext/content.ts` 只保留一次性迁移（`approvalTrusted` → `sites`，`approvalAudit` → `log` 行）与消息桥；badge 计数由功能模块发出。`src/main.ts` 不改。
+- [ ] **门禁改写** — `scripts/check-ext.mjs`：自动点击只允许出现在 `click.ts`（设计稿 §10）。
+- [ ] **不变量与性能** — `tests/invariants.test.ts` 增 I11 九条；`tests/performance.test.ts` 增操作计数用例。
+- [ ] **真机验收** — 下方清单第 1、4–8、10、11 项。
+
+> **AA3 验收**：全部门禁全绿；I11 全部有属性测试与最小反例；真机清单逐项记录（未验项如实标注）。
+
+---
+
+## AA4 待决清单与页内浮层
+
+- [ ] **待决清单同步** — `syncWaiting`：新出现的卡记为待决，消失的记为已处理；与活动记录的行对应。验收：与上游 `content.test.js` 的待决用例一致。
+- [ ] **浮层** — `aside[data-mcb-approval]`：列出待决项、来源会话、解释文案（并入 EXT8 的 `explainApproval`），每项的作用范围按钮：此站点 / 操作（任何会话 / 仅此会话）、此会话的全部、仅此一次；购买类只有「仅此一次」。信任后立即点掉并写规则（`ruleChange`）。验收：每种作用域写出的规则与 `isTrusted` 的命中范围一致（属性测试）；「仅此一次」恰好点一次（`allowOnce`）；浮层在无待决项时移除。
+- [ ] **一次性说明** — 首次出现审批卡时说明当前模式与如何信任（对应上游欢迎页）。
+- [ ] **真机验收** — 清单第 2、3 项。
+
+---
+
+## AA5 后台审批
+
+- [ ] **横幅与面板预览** — `panelPreviews` / `reviewPreviews`：可信的审批收在预览行里就展开它，一轮只展开一张。
+- [ ] **打开后台审批** — `openBackgroundApproval` / `backgroundEntry`：「检阅」横幅、审批页签、头像三步；10 秒 / 10 分钟两段冷却；`hiddenPending()` 用数据里的待审列表。验收：同一批不可信审批不反复打开；`approvalBackground` 关闭时全部不动；真机清单第 9 项。
+
+---
+
+## AA6 「效率增强」栏与扩展侧
+
+- [ ] **设置壳瘦身（前置）** — 把自定义 CSS 编辑器控件抽成 `src/ui/custom-css-controls.ts`，`src/ui/settings.ts` 回到 500 行以内。验收：`custom-css`、`settings`、`security-data` 既有测试全绿；行为零变化。
+- [ ] **第 7 栏** — `SettingsTabId` 增 `productivity`，按设计稿 §9.1 排在「布局导航」之后、「通用与数据」之前；自动审批分组（状态行、四个开关、待你决定、折叠的最近活动与可信清单）；`src/styles/settings.css` 分栏网格 6 → 7。验收：分栏断言 6 → 7（`tests/settings.test.ts` 的 `TAB_ORDER`、`tests/settings-runtime.test.ts`、`tests/mobile-sheet.test.ts`、`tests/batch4.test.ts`、`scripts/check-web.mjs`）。
+- [ ] **扩展侧** — popup 增加待决计数与「打开效率增强设置」；`ext/options.html` 的审批区块移入效率增强栏，文案同步。
+- [ ] **设置懒构建复评** — 触发条件「设置增至第七栏」已满足（见 [HARDENING_TODO.md](../archive/HARDENING_TODO.md) 批次 4）：记录 `mountSettings` 预建节点数与耗时，写明是否需要拆壳。
+
+> **AA6 验收**：全部门禁全绿；手机 393px 视口下第 7 栏与浮层可达、可操作（opencli 手机 harness）；键盘可达。
+
+---
+
+## AA7 活动记录与从记录生成规则
+
+- [ ] **记录视图** — 最近活动：`allowed` / `pending` / `handled` 行与证据合并（`markConflicts`、`shareEvidence`），导出。
+- [ ] **从记录生成规则** — `trust.ts`（移植上游 `trust.js`）：可信行上的「信任」（任意会话 / 仅此会话）、`Undo`、见过购买的权限类型不再提供信任。验收：上游 `trust.test.js` 用例搬入；撤销后规则回到之前的状态（属性测试）。
+- [ ] **清单与记录的导出 / 导入** — 对应上游 options 页的设置导出 / 导入，走 `sanitizeSettings`。
+
+---
+
+## AA8 收口、文档与发版
+
+- [ ] **预算** — 实测产物与行数，先去重与清死代码，仍有缺口则三处同步上调并只留约 3% 余量（`scripts/check-budget.mjs`、`tests/release-budget.test.ts`、`docs/ENGINEERING_SPEC.md` §2.4）。
+- [ ] **规范并入** — `docs/ENGINEERING_SPEC.md` §5 正式增 I11（届时测试已存在）。
+- [ ] **用户文档** — `README.md`：功能介绍、致谢增上游；`docs/USER_GUIDE.md`：新增「自动审批」一节；写明提示注入风险与「购买永不自动放行」。
+- [ ] **商店口径** — 按设计稿 §14 R2 的结论同步 `ext/store/LISTING.md`、`PRIVACY.md` 的审批助手描述。
+- [ ] **其余文档** — `CHANGELOG.md`、`AGENTS.md`、`docs/design/EXTENSION_DESIGN.md` §12、本计划与 `docs/plans/todo.md` 逐项勾选。
+- [ ] **发版** — 版本号经 Rain 确认；`chore(release)`；Release notes 取自 CHANGELOG 对应段落。
+
+---
+
+## 后续（另行排期）
+
+- iframe / 浏览器侧栏里的 muse.ai（上游是 `all_frames`）：需要改 `@noframes` 与入口的顶层帧守卫，单独决策。
+- 油猴版的桥接数据级（AA1 探针结论为 A 级不可用时）。
+- 可信清单与活动记录的跨设备同步（上游经 `chrome.storage.sync`）。
+- 「效率增强」栏的后续分组：对话导出、快捷提示词库、会话文件夹与置顶（见 [ROADMAP.md](../ROADMAP.md) Phase 3 / 4）。
+
+---
+
+## 真机验收清单（AA3 起执行，Rain 操作）
+
+| # | 场景 | 期望（与上游一致） |
+|---|---|---|
+| 1 | 默认模式（只放行可信清单），清单为空，出现审批卡 | 不点；浮层列为待决 |
+| 2 | 在待决项点「此站点（任何会话）」 | 该卡立即被点；之后同站点的卡自动放行 |
+| 3 | 点「仅此会话」 | 只放行该会话来的卡；其他会话的同站点卡仍待决 |
+| 4 | 点「仅此一次」 | 点一次，不写规则 |
+| 5 | 一张合并卡（多项审批） | 逐项处理，无重复点击 |
+| 6 | 结账 / 购买卡（任意模式） | 不点；待决项只有「仅此一次」 |
+| 7 | 「全部放行」未开「含操作类」，发帖 / 发邮件卡 | 不点；开启后放行 |
+| 8 | 「优先点始终允许」开（默认） | 有「始终允许」就点它；选项在菜单里时打开菜单点；白名单不放行的宽范围选项改点「允许一次」 |
+| 9 | 其他会话 / 定时任务有待审批 | 自动打开审批面板并放行可信项；都不可信时 10 分钟内不反复打开 |
+| 10 | 没有官方标记、但形似审批卡的对话框（拒绝 + 允许 + 审批文字） | 网站卡被点；非网站卡不点 |
+| 11 | `approvalMode = 'off'` | 零点击 |
+| 12 | 效率增强栏在桌面与手机宽度 | 可达、可操作 |
+
+未验项如实记「待真机」，不用推断代替。
+
+---
+
+## 回滚
+
+- 总开关是 `approvalMode`：出问题置 `'off'` 即停止自动点击，无需卸载。
+- 每批独立提交，代码回滚即 revert 对应提交；AA1、AA2 没有用户可见行为，可直接回滚。
+- 清单与记录存在独立存储键，回滚代码不影响数据。

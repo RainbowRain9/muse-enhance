@@ -11,6 +11,8 @@
 ### 文档
 
 - README 与使用教程补上 Chrome / Edge 扩展版的安装与使用说明：两个 zip 包的差别、popup 控制中心、右键菜单与 `Alt+Shift+M` 打开设置、审批助手「只提示不代点」、与油猴版不要共装；工程文档同步扩展构建已纳入门禁与体积预算边界。
+- 自动审批设计落档：新增 `docs/design/APPROVAL_DESIGN.md`（参考 homieyangg/muse-auto-approve 的抄入方案）与 `docs/plans/PLAN-AUTO-APPROVE.md`，并据此修订 2026-12-15「不做自动审批器」的决策——自动审批改为做，行为与默认值按上游标准。本条只是设计与计划，功能尚未实现；现有版本的审批助手仍是只提示不代点。
+- 文档分门别类：`docs/` 新增索引 `docs/README.md`，设计稿归入 `docs/design/`、进行中的计划归入 `docs/plans/`、已完成的归入 `docs/archive/`（v0.20 硬化四批、阶段五扩展版记录、v0.21 计划与审计落档）；`docs/todo.md` 拆为进行中部分（`docs/plans/todo.md`）与两份归档。
 
 ### 工程与维护
 

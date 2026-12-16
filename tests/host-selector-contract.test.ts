@@ -6,7 +6,7 @@ import { join } from 'node:path';
  * 宿主选择器清单契约（T3 后半，离线版）：src 中依赖 Muse 宿主 DOM 的选择器 token
  * 必须逐项登记在此并能在 fixture 中命中；新增宿主选择器未登记即红，登记过期（src 已删）也红。
  * 这不是真实 DOM 快照——脱敏真实 Muse DOM 快照需登录态抓取，待 Rain 提供后在此基础上补命中率断言
- * （见 docs/todo.md 批次 2 T3 后半），此处不伪造快照。
+ * （见 docs/archive/HARDENING_TODO.md 批次 2 T3 后半），此处不伪造快照。
  *
  * token 提取口径：data-hatch-* / data-message-* / data-pel-* / data-radix-* / data-floating-ui-portal
  * 属性名，#hatch-* id，.hatch-* class，--hatch-* CSS 变量，以及引号内裸 hatch-* 字符串

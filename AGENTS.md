@@ -22,9 +22,10 @@
 - `docs/ENGINEERING_SPEC.md`：**强制性工程架构、防屎山与零延迟性能规范（改动前必读）**。
 - `docs/ROADMAP.md`：同类 AI 聊天美化产品调研与分阶段开发路线图。
 - `docs/USER_GUIDE.md`：面向用户的分步使用教程（README 操作说明与截图位的展开）。
-- `docs/EXTENSION_DESIGN.md`：Chrome 扩展阶段五（EXT0–EXT8）设计定稿与商店上架物料结论。
-- `docs/APPROVAL_DESIGN.md` / `docs/PLAN-AUTO-APPROVE.md`：阶段六自动审批设计稿（参考 homieyangg/muse-auto-approve，MIT）与实施计划（AA1–AA6，未开始实现）；涉及审批卡识别、自动点击或 `src/features/auto-approve/` 的改动前必读设计稿 §7–§8。
-- `docs/PLAN-v021-100x.md` / `docs/INVARIANTS-v021.md`：v0.21 计划（代号；内容已随 v0.20.1–v0.20.4 发版）与 Bug→属性测试映射、不变量清单。
+- `docs/README.md`：文档索引与归档规则——长期文档在顶层，`design/` 设计稿、`plans/` 进行中的计划、`archive/` 已完成。
+- `docs/design/`：设计稿——`EXTENSION_DESIGN.md`（Chrome 扩展阶段五 EXT0–EXT8 定稿与商店上架物料结论）、`APPROVAL_DESIGN.md`（阶段六自动审批，参考 homieyangg/muse-auto-approve，MIT；涉及审批卡识别、自动点击或 `src/features/auto-approve/` 的改动前必读 §7–§8）。
+- `docs/plans/`：进行中的计划——`todo.md`（滚动跟踪，只留在进行中的阶段与暂缓项）、`PLAN-AUTO-APPROVE.md`（阶段六实施计划 AA1–AA8，未开始实现）。
+- `docs/archive/`：已完成——`EXTENSION_TODO.md`（阶段五 EXT0–EXT8）、`HARDENING_TODO.md`（v0.20 硬化四批）、`PLAN-v021-100x.md` / `INVARIANTS-v021.md`（v0.21 计划，代号；内容已随 v0.20.1–v0.20.4 发版；Bug→属性测试映射与不变量清单）。
 - `.agents/skills/`：本项目已安装的专业开发与设计 Skill：
   - `tampermonkey`：油猴 API、Header 规范、沙箱模式、SPA 路由监听与常见坑位。
   - `scriptcat-userscript`：ScriptCat / Tampermonkey 兼容规范与静态元数据检查器（`scripts/check.mjs`）。

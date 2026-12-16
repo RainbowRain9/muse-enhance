@@ -3,7 +3,7 @@ import { STORE_KEY } from '../src/config/defaults';
 
 /**
  * 入口层油猴沙箱契约（T3 前半）：GM 菜单注册路径 + unsafeWindow history hook + onurlchange。
- * 三家脚本管理器（Tampermonkey / ScriptCat / Violentmonkey）的沙箱差异无法本地验证，真机待验（见 docs/todo.md）。
+ * 三家脚本管理器（Tampermonkey / ScriptCat / Violentmonkey）的沙箱差异无法本地验证，真机待验（见 docs/archive/HARDENING_TODO.md 批次 2 T3）。
  */
 const menuCommands = new Map<string, () => void>();
 vi.mock('$', () => ({

@@ -1,6 +1,6 @@
 # 商店上架材料 — Enhance for Muse — 对话美化（EXT6）
 
-> 状态：材料草案，提交前逐项勾选复核。依据 `docs/EXTENSION_DESIGN.md` §5–§6 的四项已定决策（方案 A popup 控制中心 + 页面内面板 / 商店功能子集 / Edge + GitHub zip 先行 / 审批助手进阶段五且永不自动审批）。
+> 状态：材料草案，提交前逐项勾选复核。依据 `docs/design/EXTENSION_DESIGN.md` §5–§6 的四项已定决策（方案 A popup 控制中心 + 页面内面板 / 商店功能子集 / Edge + GitHub zip 先行 / 审批助手进阶段五；自动审批 2026-12-16 修订为做、行为按上游标准，见 `docs/design/APPROVAL_DESIGN.md`；本材料描述的是当前提交的商店包，其中审批助手仍只提示不代点）。
 
 ## 1. 名称与商标口径（保守定稿）
 
@@ -39,7 +39,7 @@
 
 ## 4. 权限逐项说明（审核填写口径）
 
-manifest 权限集（与 `docs/EXTENSION_DESIGN.md` §1.3 一致）：`permissions: ["storage", "contextMenus"]` + 两域名 `host_permissions`。不申请 `scripting` / `tabs` / `cookies` / `webRequest` / `<all_urls>`。
+manifest 权限集（与 `docs/design/EXTENSION_DESIGN.md` §1.3 一致）：`permissions: ["storage", "contextMenus"]` + 两域名 `host_permissions`。不申请 `scripting` / `tabs` / `cookies` / `webRequest` / `<all_urls>`。
 
 | 权限 | 声明值 | 为什么需要（审核说明） |
 |---|---|---|
@@ -98,7 +98,7 @@ manifest 权限集（与 `docs/EXTENSION_DESIGN.md` §1.3 一致）：`permissio
 ### 6.4 文案与 i18n
 
 - manifest 名称/描述走 `_locales`（zh_CN + en），材料暂放 `ext/store/locales/{zh_CN,en}/messages.json`，构建时复制为包内 `_locales/`，`default_locale: "zh_CN"`；
-- UI 本体 i18n 本期不做（中文单语），商店长描述提供中英双语，结论与 `docs/EXTENSION_DESIGN.md` §6.3 一致。
+- UI 本体 i18n 本期不做（中文单语），商店长描述提供中英双语，结论与 `docs/design/EXTENSION_DESIGN.md` §6.3 一致。
 
 ## 7. 商店子集删减说明
 

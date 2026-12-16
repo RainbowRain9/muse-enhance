@@ -1,5 +1,5 @@
 /**
- * EXT8 审批助手纯逻辑层（docs/EXTENSION_DESIGN.md §9）。
+ * EXT8 审批助手纯逻辑层（docs/design/EXTENSION_DESIGN.md §9）。
  *
  * 硬边界：本模块只做提醒素材、逐项解释、可信清单核对与本地审计记录的
  * 纯函数计算。不访问 DOM / 网络 / chrome API，不产生任何审批决定或动作
