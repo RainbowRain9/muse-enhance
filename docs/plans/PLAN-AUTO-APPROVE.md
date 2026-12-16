@@ -25,12 +25,12 @@ AA3 之前零行为变化。AA3 起默认是「只放行可信清单」，可信
 
 ## AA1 纯逻辑地基（零行为变化）
 
-- [ ] **油猴沙箱探针（真机）** — 在 Rain 实际使用的脚本管理器里确认 DOM 节点上能否看到 `__reactFiber$` 前缀的属性（设计稿 §5.2 的 A 级），记录管理器名称、版本、注入模式。结论回填设计稿 §3 的 ⏳ 项，并按 §14 R3 定是否新增 `@grant GM_addElement`。验收：结论与取证方式落档；需要改脚本头时单独一个提交，同步 `scripts/check.mjs` 与 `tests/meta-header.test.ts`。
-- [ ] **标量配置** — `MuseConfig` 增 `approvalMode`（默认 `'trusted'`）、`approvalActions`（`false`）、`approvalAlways`（`true`）、`approvalBackground`（`true`），默认值进 `DEFAULTS`，枚举白名单进 `ENUM_CONFIG_SETS`。按普通配置项处理，不加特殊规则。验收：I2 清洗幂等用例覆盖四个键；默认值与上游 `SETTINGS_DEFAULTS` 逐项对照的断言。
-- [ ] **上游 `shared.js` 与 `guard.js` 移植** — 文案正则、`parseCard` / `cardKey`、`isTrusted` / `isPurchase`、`addSiteRule` / `addActionRule` / `addChatRule` / `ruleChange`、`optionRole` / `pickAllowButtons` / `takesTextRules` / `clickTarget` / `samePick`、`canAutoApprove` / `combinePurchase`、`markConflicts` 等记录合并函数、`sanitizeSettings`，落到设计稿 §5.1 的位置（文件头保留 MIT 声明）。验收：上游测试里的样例（四语按钮、购买、权限规则）逐条搬进 `tests/auto-approve.test.ts`；属性测试——购买永不放行、没有数据答案的非网站卡不放行、按钮三元组白名单、`trusted` 下未命中规则不放行、`all` 下操作卡须开「含操作」或命中规则、`sanitize² = sanitize`。
-- [ ] **存储接入** — `src/core/approval-store.ts`：`muse-enhance:approval-rules:v1` 与 `muse-enhance:approval-state:v1` 的读写（`{v:1,…}` 信封）、多标签页 `storage` 事件同步（不回环写）。旧数据迁移留到 AA3。验收：往返一致、损坏载荷隔离、保存失败经既有 `onSaveError` 提示。
+- [ ] **油猴沙箱探针（真机）** — 在 Rain 实际使用的脚本管理器里确认 DOM 节点上能否看到 `__reactFiber$` 前缀的属性（设计稿 §5.2 的 A 级），记录管理器名称、版本、注入模式。结论回填设计稿 §3 的 ⏳ 项，并按 §14 R3 定是否新增 `@grant GM_addElement`。验收：结论与取证方式落档；需要改脚本头时单独一个提交，同步 `scripts/check.mjs` 与 `tests/meta-header.test.ts`。（取证步骤已发 Rain 2026-12-16，等结果；`unsafeWindow` 已在 grant 里，探针同时测沙箱与 unsafeWindow 两条路。）
+- [x] **标量配置** — `MuseConfig` 增 `approvalMode`（默认 `'trusted'`）、`approvalActions`（`false`）、`approvalAlways`（`true`）、`approvalBackground`（`true`），默认值进 `DEFAULTS`，枚举白名单进 `ENUM_CONFIG_SETS`。按普通配置项处理，不加特殊规则。验收：I2 清洗幂等用例覆盖四个键；默认值与上游 `SETTINGS_DEFAULTS` 逐项对照的断言。（完成 2026-12-16：`tests/auto-approve.test.ts` 含四键幂等 PBT 与上游默认值逐项对照断言。）
+- [x] **上游 `shared.js` 与 `guard.js` 移植** — 文案正则、`parseCard` / `cardKey`、`isTrusted` / `isPurchase`、`addSiteRule` / `addActionRule` / `addChatRule` / `ruleChange`、`optionRole` / `pickAllowButtons` / `takesTextRules` / `clickTarget` / `samePick`、`canAutoApprove` / `combinePurchase`、`markConflicts` 等记录合并函数、`sanitizeSettings`，落到设计稿 §5.1 的位置（文件头保留 MIT 声明）。验收：上游测试里的样例（四语按钮、购买、权限规则）逐条搬进 `tests/auto-approve.test.ts`；属性测试——购买永不放行、没有数据答案的非网站卡不放行、按钮三元组白名单、`trusted` 下未命中规则不放行、`all` 下操作卡须开「含操作」或命中规则、`sanitize² = sanitize`。（完成 2026-12-16：`sanitizeSettings` 按设计稿 §5.1 落 `src/config/approval-rules.ts`（只收三张表，五个标量改走 MuseConfig；`lang` 不移植）、主机名函数随清洗器同文件；`isPurchase` 落 labels.ts（依赖购买文案正则）；`cardLabel` / `actionLabel` 依赖界面文案，延迟到 AA4/AA6 有消费方时再移植；上游 `news` / `shouldShowNews` 属上游 what's-new，按设计稿 §4.3 不抄。）
+- [x] **存储接入** — `src/core/approval-store.ts`：`muse-enhance:approval-rules:v1` 与 `muse-enhance:approval-state:v1` 的读写（`{v:1,…}` 信封）、多标签页 `storage` 事件同步（不回环写）。旧数据迁移留到 AA3。验收：往返一致、损坏载荷隔离、保存失败经既有 `onSaveError` 提示。（完成 2026-12-16：损坏载荷由清洗器隔离成空表；顺带修掉状态清洗器与共享空常量共数组引用的污染 Bug（空常量改工厂函数）。）
 
-> **AA1 验收**：全部门禁全绿；产物中无审批卡点击代码。
+> **AA1 验收**：全部门禁全绿；产物中无审批卡点击代码。（2026-12-16：测试与 canary 全绿，`src/features/auto-approve/` 无 `.click(`；行数预算超限——src 实测 7,315 行 vs 上限 6,775，移植内容无死代码可删，按约定停下报两套数字由 Rain 决定上调，见提交说明。）
 
 ---
 
