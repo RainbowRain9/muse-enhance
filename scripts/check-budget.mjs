@@ -48,7 +48,9 @@ console.log(JSON.stringify({ bytes, gzip, lines, tooLong }));
 // 499.9 kB / 141.6 kB gzip / 9,750 lines; Rain approved minimal raise -> 500 kB / 142 kB / 9,760 lines.
 // Share-in-title + native-row alignment + MD-preview callout sample then measured 500.5 kB; Rain approved
 // a bytes-only bump 500 -> 501 kB (gzip 142 kB / 9,760 lines unchanged) on 2026-12-16.
-if (bytes > 501000 || gzip > 142000 || lines > 9760 || tooLong.length) {
+// Side panel material feature then measured 506.8 kB / 142.9 kB gzip / 9,849 lines; Rain picked ~3% headroom
+// -> 522 kB / 148 kB / 10,150 lines on 2026-12-17.
+if (bytes > 522000 || gzip > 148000 || lines > 10150 || tooLong.length) {
   console.error('Release blocked: userscript or source exceeds the §2.4 budget.');
   process.exitCode = 1;
 }

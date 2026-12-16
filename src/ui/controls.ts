@@ -26,7 +26,7 @@ export function selectButton(btn: HTMLElement, on: boolean, active = 'is-active'
 
 /** Continuous controls (sliders / color pickers) whose live preview is pure root tokens: hosts may
  * apply them without the full appearance pass and settle with a full commit on `change` (release). */
-export const TOKEN_KEYS = new Set('width bgOverlay bgToneOverlay bgBlur msgAiOpacity msgUserOpacity msgBlur msgSaturate msgRadius fontSize fontWeight lineHeight letterSpacing mdPreviewWidth bgColor msgAiColor msgAiColor2 msgUserColor msgUserColor2 timelineOpacity timelineBlur timelineSaturate timelineRadius timelineColor timelineColor2'.split(' '));
+export const TOKEN_KEYS = new Set('width bgOverlay bgToneOverlay bgBlur msgAiOpacity msgUserOpacity msgBlur msgSaturate msgRadius fontSize fontWeight lineHeight letterSpacing mdPreviewWidth bgColor msgAiColor msgAiColor2 msgUserColor msgUserColor2 timelineOpacity timelineBlur timelineSaturate timelineRadius timelineColor timelineColor2 panelOpacity panelBlur panelSaturate panelRadius panelColor panelColor2'.split(' '));
 
 /** Each host owns its commit policy. Values are bound to typed keys, not DOM attributes. A commit
  * argument names the continuous key being scrubbed; no argument means a full (structural) commit. */
@@ -99,7 +99,7 @@ export function pendingExternalRow(label: string, hosts: string[], onEnable: () 
   return row;
 }
 
-type ColorKey = 'bgColor' | `msg${'Ai' | 'User'}Color${'' | '2'}` | `timelineColor${'' | '2'}`;
+type ColorKey = 'bgColor' | `msg${'Ai' | 'User'}Color${'' | '2'}` | `timelineColor${'' | '2'}` | `panelColor${'' | '2'}`;
 /** Native picker, typed hex and preset swatches share one commit/sync path. Picker input is a
  * token scrub (save(key)); release (`change`) and swatch clicks settle with a full save(). */
 export function colorFields(cfg: MuseConfig, syncers: (() => void)[]) {
@@ -112,7 +112,7 @@ export function colorFields(cfg: MuseConfig, syncers: (() => void)[]) {
     syncers.push(() => { picker.value = normalizeHex(cfg[key], DEFAULTS[key]); if (document.activeElement !== hex) hex.value = picker.value; });
     return row;
   };
-  const swatches = (id: string, attr: string, list: readonly { hex: string; label: string }[], key: 'bgColor' | 'msgAiColor' | 'msgUserColor' | 'timelineColor', save: (key?: string) => void) => {
+  const swatches = (id: string, attr: string, list: readonly { hex: string; label: string }[], key: 'bgColor' | 'msgAiColor' | 'msgUserColor' | 'timelineColor' | 'panelColor', save: (key?: string) => void) => {
     const row = el(`<div class="mcb-swatches" id="${id}"></div>`);
     for (const { hex, label } of list) {
       const item = el(`<button class="mcb-swatch" type="button" data-${attr}="${hex}" title="${label}" aria-label="${label} ${hex}" aria-pressed="false" style="background:${hex}"></button>`);

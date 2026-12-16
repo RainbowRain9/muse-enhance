@@ -63,6 +63,14 @@ export interface MdPreviewConfig {
   mdPreviewWidth: number;
 }
 
+/** Native left chat panel & right status panel material; follow mirrors the AI bubble dims live. */
+export interface PanelConfig {
+  panelEnabled: boolean;
+  panelFollow: boolean; panelMode: MsgAiMode; panelColor: string; panelColor2: string;
+  panelOpacity: number; panelBlur: number; panelSaturate: number; panelRadius: number;
+  panelBorder: MsgBorderStyle; panelShadow: MsgShadowStyle;
+}
+
 /** 自动审批标量配置；可信清单等活动数据不在这里，见 src/config/approval-rules.ts。 */
 export interface ApprovalConfig {
   approvalMode: ApprovalMode;
@@ -74,7 +82,7 @@ export interface ApprovalConfig {
   approvalBackground: boolean;
 }
 
-export interface MuseConfig extends CodeBlockConfig, TimelineConfig, MdPreviewConfig, ApprovalConfig {
+export interface MuseConfig extends CodeBlockConfig, TimelineConfig, PanelConfig, MdPreviewConfig, ApprovalConfig {
   width: number;
   bubbles: boolean;
   polish: boolean;

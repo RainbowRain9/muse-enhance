@@ -258,6 +258,123 @@ describe('timeline deep material customization', () => {
   });
 });
 
+describe('side panel material customization', () => {
+  it('defaults follow bubble material and sanitizes independent dims', async () => {
+    const { ALL_CONFIG_KEYS, sanitizeConfigPatch } = await import('../src/config/defaults');
+    expect(DEFAULTS).toMatchObject({
+      panelEnabled: true,
+      panelFollow: true,
+      panelMode: 'auto',
+      panelOpacity: 70,
+      panelBlur: 26,
+      panelSaturate: 145,
+      panelRadius: 16,
+      panelBorder: 'subtle',
+      panelShadow: 'soft',
+    });
+    const { patch } = sanitizeConfigPatch(
+      {
+        panelEnabled: false,
+        panelFollow: false,
+        panelMode: 'gradient',
+        panelColor: '#ABC',
+        panelColor2: '#123',
+        panelOpacity: 999,
+        panelBlur: -5,
+        panelRadius: 99,
+        panelBorder: 'bogus',
+        panelShadow: 'float',
+      },
+      ALL_CONFIG_KEYS,
+    );
+    expect(patch).toMatchObject({
+      panelEnabled: false,
+      panelFollow: false,
+      panelMode: 'gradient',
+      panelColor: '#aabbcc',
+      panelColor2: '#112233',
+      panelOpacity: 100,
+      panelBlur: 0,
+      panelRadius: 26,
+      panelShadow: 'float',
+    });
+    expect(patch.panelBorder).toBeUndefined();
+    expect(sanitizeConfigPatch(patch, ALL_CONFIG_KEYS).patch).toEqual(patch);
+  });
+  it('root vars follow bubble material, independent dims and the on toggle', async () => {
+    const { bootRuntime } = await import('../src/runtime');
+    const cfg = {
+      ...DEFAULTS,
+      panelFollow: true,
+      msgAiMode: 'gradient' as const,
+      msgAiColor: '#112233',
+      msgAiColor2: '#445566',
+      msgAiOpacity: 50,
+      msgBlur: 10,
+      msgSaturate: 120,
+      msgRadius: 20,
+      msgBorder: 'luminous' as const,
+      msgShadow: 'float' as const,
+    };
+    const rt = bootRuntime({ config: cfg });
+    const root = document.documentElement;
+    expect(root.classList.contains('mcb-panel-on')).toBe(true);
+    expect(root.style.getPropertyValue('--mcb-pn-bg')).toContain(
+      'linear-gradient(135deg, color-mix(in srgb, #112233 50%',
+    );
+    expect(root.style.getPropertyValue('--mcb-pn-backdrop')).toBe('blur(10px) saturate(120%)');
+    expect(root.style.getPropertyValue('--mcb-pn-radius')).toBe('20px');
+    Object.assign(cfg, { panelFollow: false, panelMode: 'color', panelColor: '#ff0000', panelOpacity: 40 });
+    rt.applyTokens('panelOpacity');
+    expect(root.style.getPropertyValue('--mcb-pn-bg')).toContain('color-mix(in srgb, #ff0000 40%');
+    Object.assign(cfg, { panelEnabled: false });
+    rt.applyAppearance();
+    expect(root.classList.contains('mcb-panel-on')).toBe(false);
+    rt.dispose();
+  });
+  it('runtime css styles native side panels and status page with the panel vars', () => {
+    expect(runtimeCss).toContain(
+      'html.mcb-panel-on :is([data-mcb-bg-side="1"], [data-testid="hatch-side-chats-panel-shell"] nav, [data-hatch-status-panel-surface])',
+    );
+    expect(runtimeCss).toMatch(/--mcb-pn-tint: var\(--mcb-accent\)/);
+    expect(runtimeCss).toMatch(/html\.mcb-phycat \{ --mcb-pn-tint:/);
+    expect(runtimeCss).toMatch(/--mcb-pn-paper: #fafbff/);
+    expect(runtimeCss).toContain('--mcb-pn-bg');
+    expect(runtimeCss).toContain(':not(.mcb-panel-on)');
+    expect(read('src/runtime/style.css')).toMatch(/html\.mcb-dark \{ --mcb-pn-paper: #181c28;/);
+  });
+  it('layout tab exposes panel toggles and independent controls', () => {
+    const ui = mountSettings('test', { ...DEFAULTS })!;
+    expect(document.getElementById('mcb-pn-enable')).not.toBeNull();
+    expect(document.getElementById('mcb-pn-follow')).not.toBeNull();
+    for (const id of [
+      'mcb-pn-mode',
+      'mcb-pn-op',
+      'mcb-pn-blur',
+      'mcb-pn-sat',
+      'mcb-pn-rad',
+      'mcb-pn-border',
+      'mcb-pn-shadow',
+      'mcb-pn-reset',
+    ])
+      expect(document.getElementById(id), id).not.toBeNull();
+    expect(
+      [...document.querySelectorAll('.mcb-v2-panel[data-v2-panel="layout"] .mcb-v2-group-title')].map(
+        (t) => t.textContent,
+      ),
+    ).toEqual(['聊天列宽', '侧边面板', 'Timeline 提问目录']);
+    const follow = document.getElementById('mcb-pn-follow') as HTMLInputElement;
+    follow.checked = true;
+    follow.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(document.querySelector('.mcb-panel-options .mcb-msg-sec')?.hasAttribute('hidden')).toBe(true);
+    const enable = document.getElementById('mcb-pn-enable') as HTMLInputElement;
+    enable.checked = false;
+    enable.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(document.getElementById('mcb-pn-follow')!.closest<HTMLElement>('.mcb-row')?.hidden).toBe(true);
+    ui.dispose();
+  });
+});
+
 describe('settings panel metrics and productivity layout', () => {
   it('uses one row/control rhythm and fixes wrapped option rows', () => {
     expect(settingsCss).toContain(

@@ -82,7 +82,19 @@ html.mcb-glass-ui.mcb-comp-fg [data-mcb-bg-card="1"] :is(textarea, input, [conte
 [data-mcb-send]:is(:disabled,[disabled],[aria-disabled="true"]) { background: color-mix(in srgb, var(--mcb-accent) 30%, var(--mcb-composer-bg, var(--mcb-glass-card))) !important; color: var(--mcb-comp-fg, inherit) !important; box-shadow: none !important; opacity: .55; }
 @media (prefers-reduced-motion: reduce) { [data-mcb-send] { transition: none !important; } }
 
-html.mcb-bg-on.mcb-bg-scope-global :is([data-mcb-bg-side="1"], [data-hatch-status-panel-surface]) {
+/* Side panel material (native left chat list & right status page); follow mirrors the AI bubble dims. */
+html { --mcb-pn-tint: var(--mcb-accent); --mcb-pn-paper: #fafbff; --mcb-pn-edge: rgb(255 255 255 / .82); --mcb-pn-shade: rgb(34 41 73 / .14); }
+html.mcb-phycat { --mcb-pn-tint: var(--phycat-primary, var(--mcb-accent)); }
+html.mcb-dark { --mcb-pn-paper: #181c28; --mcb-pn-edge: rgb(255 255 255 / .14); --mcb-pn-shade: rgb(0 0 0 / .36); }
+html.mcb-panel-on :is([data-mcb-bg-side="1"], [data-testid="hatch-side-chats-panel-shell"] nav, [data-hatch-status-panel-surface]) {
+  background: var(--mcb-pn-bg, var(--mcb-glass-side)) !important;
+  border-radius: var(--mcb-pn-radius, 16px) !important;
+  border: 1px solid var(--mcb-pn-border, var(--mcb-glass-border)) !important;
+  box-shadow: var(--mcb-pn-shadow, none) !important;
+  -webkit-backdrop-filter: var(--mcb-pn-backdrop, var(--mcb-msg-backdrop)) !important; backdrop-filter: var(--mcb-pn-backdrop, var(--mcb-msg-backdrop)) !important;
+}
+@media (prefers-reduced-transparency: reduce) { html.mcb-panel-on :is([data-mcb-bg-side="1"], [data-testid="hatch-side-chats-panel-shell"] nav, [data-hatch-status-panel-surface]) { background: var(--mcb-pn-paper) !important; } }
+html.mcb-bg-on.mcb-bg-scope-global:not(.mcb-panel-on) :is([data-mcb-bg-side="1"], [data-hatch-status-panel-surface]) {
   background-color: var(--mcb-side-bg, var(--mcb-glass-side)) !important; background-image: none !important;
   border-color: var(--mcb-side-border, var(--mcb-glass-border)) !important; -webkit-backdrop-filter: var(--mcb-msg-backdrop) !important; backdrop-filter: var(--mcb-msg-backdrop) !important;
 }

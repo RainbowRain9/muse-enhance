@@ -47,6 +47,7 @@ const REGISTERED: Record<string, string> = {
   'hatch-chat-groupable-bubble': '.hatch-chat-groupable-bubble',
   'hatch-chat-scroll': '#hatch-chat-scroll',
   'hatch-inline-approval-card': '[data-testid="hatch-inline-approval-card"]',
+  'hatch-side-chats-panel-shell': '[data-testid="hatch-side-chats-panel-shell"]',
   'hatch-thread-row': '[data-testid="hatch-thread-row"]',
 };
 
@@ -98,6 +99,7 @@ const fixture = `
       <div data-hatch-approval-card-deck></div>
     </div>
     <div data-testid="hatch-thread-row" data-slot="context-menu-trigger"><span title="副聊天室"></span></div>
+    <div data-testid="hatch-side-chats-panel-shell"><nav></nav></div>
     <div data-hatch-avatar-interaction="true"></div>
   </div>`;
 

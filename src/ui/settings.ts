@@ -12,6 +12,7 @@ import { debounce } from '../core/utils';
 import { createApprovalControls } from '../features/auto-approve/settings';
 import { createCodeBlockControls } from '../features/code-block/settings';
 import { createMdPreviewControls } from '../features/md-preview/settings';
+import { createPanelControls } from '../features/panel/settings';
 import { createTimelineControls } from '../features/timeline/settings';
 import type { RuntimeHandle } from '../runtime';
 import { enhancePhycat, HL_EMOJI } from '../runtime/phycat';
@@ -30,7 +31,7 @@ const TABS: readonly [SettingsTabId, string, string, string][] = [
   ['bubbles', '气泡材质', '配色、渐变和毛玻璃', '<path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/>'],
   ['typography', '字体排版', '字体、间距与阅读增强', '<path d="M4 7V4h16v3M12 4v16m-3 0h6"/>'],
   ['markdown', 'MD风格', 'Phycat、代码块与文件预览', '<path d="M3 5v14M21 5v14M7 15V9l3 3 3-3v6M17 9v6m3-6-3 3-3-3"/>'],
-  ['layout', '布局导航', '列宽与提问目录', '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18m5-12h4m-4 5h4"/>'],
+  ['layout', '布局导航', '列宽、面板与提问目录', '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18m5-12h4m-4 5h4"/>'],
   ['productivity', '效率增强', '自动审批与工作流', '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z"/>'],
   ['general', '通用与数据', '入口、快捷键、备份与诊断', '<path d="M21 4h-7m-4 0H3m18 8h-9m-4 0H3m18 8h-5m-4 0H3M14 2v4M8 10v4m8 4v4"/>'],
 ];
@@ -107,13 +108,11 @@ export function mountSettings(
   const markCustom = (key?: string, settle?: boolean) => { cfg.msgPreset = 'custom'; commit(key, settle); };
   const { check: mkChk, range: mkRng, seg: mkSeg, reset: mkReset, choices, syncers, sync } = fields(cfg, commit);
   const clearImage = runtime?.clearLocalBg ?? deleteLocalBgRecord;
-  const scope = (id: string, key: 'fontScope' | 'bgScope', attr: string) =>
-    mkSeg(id, key, attr, [['chat', '仅聊天区'], ['global', '全局页面']], '作用范围');
+  const scope = (id: string, key: 'fontScope' | 'bgScope', attr: string) => mkSeg(id, key, attr, [['chat', '仅聊天区'], ['global', '全局页面']], '作用范围');
   // Tab 1: Appearance. The share action lives in the group title row, out of the card body.
   const themes = createThemeBundleControls(cfg, commit, isDark);
   const themeGroup = group('主题预设包', [themes.controls]);
-  themeGroup.querySelector('.mcb-v2-group-title')!.append(el(ioMsg('share')),
-    el(`<button type="button" class="mcb-v2-title-action" id="mcb-v2-share-btn">${ico('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>')}<span>复制分享码</span></button>`));
+  themeGroup.querySelector('.mcb-v2-group-title')!.append(el(ioMsg('share')), el(`<button type="button" class="mcb-v2-title-action" id="mcb-v2-share-btn">${ico('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>')}<span>复制分享码</span></button>`));
   const bgPresetWrap = el(`<div id="mcb-bg-preset-wrap" class="mcb-col" hidden><label>渐变预设</label><div class="mcb-bg-grid" id="mcb-bg-grid">${BG_PRESETS.map((p) => `<button class="mcb-bg-tile" type="button" data-bg-preset="${p.id}" style="background:${p.css}"><span>${p.label}</span></button>`).join('')}</div></div>`);
   const { colorPair, swatches } = colorFields(cfg, syncers);
   const saveColor = (key?: string, settle?: boolean) => { const was = cfg.bgMode; cfg.bgMode = 'color'; commit(was === 'color' ? key : undefined, was === 'color' ? settle : undefined); };
@@ -227,12 +226,13 @@ export function mountSettings(
     phy.controls, group('代码块', [codeBlock.controls]), group('文件预览 Markdown', [mdPreview.controls]),
   );
   // Tab 5 & 6: Layout & General
-  const timeline = createTimelineControls(cfg, commit);
+  const timeline = createTimelineControls(cfg, commit), panel = createPanelControls(cfg, commit);
   const widthChips = el(`<div class="mcb-chips" id="mcb-width-chips">${WIDTH_PRESETS.map((w) => `<button class="mcb-chip" type="button" data-w="${w}">${w}</button>`).join('')}</div>`);
   panelOf('layout').append(
     group('聊天列宽', [mkRng('mcb-width-range', 'width', '聊天列宽度', 'px', widthChips)]),
+    group('侧边面板', [panel.controls]),
     group('Timeline 提问目录', [mkChk('mcb-timeline-toggle', 'timeline', '显示提问目录'), timeline.controls]),
-    note('至少两条提问时显示，窄屏点击展开；手机上按住目录按钮可拖动位置。'),
+    note('至少两条提问时显示，窄屏点击展开；手机上按住目录按钮可拖动位置。侧边面板作用于原生左侧会话列表与右侧状态页，默认跟随气泡材质。'),
   );
   // Tab 6: Productivity（效率增强，自动审批是第一个分组）
   const approval = createApprovalControls(cfg, () => { saveConfig(cfg); (applyAppearance ?? onAppearance)?.(); });
@@ -287,7 +287,7 @@ export function mountSettings(
     sync();
     const dark = isDark(), tone = resolveEffectiveTone(cfg.themeMode, dark), sampled = runtime?.getSampledBgRgb() ?? null;
     root!.classList.toggle('mcb-dark', dark);
-    themes.sync(); timeline.sync(); codeBlock.sync(); mdPreview.sync(); phy.sync(); approval.sync(); enhancePhycat(cfg, [phyPreview]);
+    themes.sync(); timeline.sync(); panel.sync(); codeBlock.sync(); mdPreview.sync(); phy.sync(); approval.sync(); enhancePhycat(cfg, [phyPreview]);
     const bound = cfg.activeThemeId ? getThemeBundleOrCustom(cfg.activeThemeId) : undefined;
     if (!bound || bound.id === 'default' || !themeIsBound(cfg, bound, tone)) bubbleBanner.hidden = true;
     else {

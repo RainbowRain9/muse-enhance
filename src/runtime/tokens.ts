@@ -235,3 +235,17 @@ export function resolveTimelineVars(cfg: MuseConfig): Record<string, string> {
     tlShadow: shadow === 'none' ? 'none' : `${shadow === 'float' ? '0 20px 52px' : '0 12px 36px'} var(--mcb-tl-shade), inset 0 1px var(--mcb-tl-edge)`,
   };
 }
+
+/** Side panel material (native left chat list & status page): follow mirrors the AI bubble dims live. */
+export function resolvePanelVars(cfg: MuseConfig): Record<string, string> {
+  const [mode, c1, c2, op, blur, sat, rad, border, shadow] = cfg.panelFollow
+    ? [cfg.msgAiMode, cfg.msgAiColor, cfg.msgAiColor2, cfg.msgAiOpacity, cfg.msgBlur, cfg.msgSaturate, cfg.msgRadius, cfg.msgBorder, cfg.msgShadow]
+    : [cfg.panelMode, cfg.panelColor, cfg.panelColor2, cfg.panelOpacity, cfg.panelBlur, cfg.panelSaturate, cfg.panelRadius, cfg.panelBorder, cfg.panelShadow];
+  const mix = (c: string) => `color-mix(in srgb, ${c} ${op}%, #0000)`;
+  return {
+    pnBg: mode === 'transparent' ? '#0000' : mode === 'gradient' ? `linear-gradient(135deg, ${mix(c1)}, ${mix(c2)})` : mix(mode === 'color' ? c1 : 'var(--mcb-pn-paper)'),
+    pnBackdrop: `blur(${blur}px) saturate(${sat}%)`, pnRadius: `${rad}px`,
+    pnBorder: border === 'none' ? '#0000' : border === 'luminous' ? 'color-mix(in srgb, var(--mcb-pn-tint) 38%, var(--mcb-pn-edge))' : 'var(--mcb-pn-edge)',
+    pnShadow: shadow === 'none' ? 'none' : `${shadow === 'float' ? '0 20px 52px' : '0 12px 36px'} var(--mcb-pn-shade), inset 0 1px var(--mcb-pn-edge)`,
+  };
+}

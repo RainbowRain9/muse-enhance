@@ -119,6 +119,9 @@ const VALID_ENUMS: Partial<Record<ShareKey, readonly string[]>> = {
   timelineMode: ['auto', 'color', 'gradient', 'transparent'],
   timelineBorder: ['none', 'subtle', 'luminous'],
   timelineShadow: ['none', 'soft', 'float'],
+  panelMode: ['auto', 'color', 'gradient', 'transparent'],
+  panelBorder: ['none', 'subtle', 'luminous'],
+  panelShadow: ['none', 'soft', 'float'],
   codeTheme: CODE_THEME_IDS,
 };
 for (const [key, values] of Object.entries(VALID_ENUMS)) addCandidate(key as ShareKey, ...(values ?? []));
@@ -140,6 +143,10 @@ const NUMERIC_EDGES: Partial<Record<ShareKey, readonly number[]>> = {
   timelineBlur: [0, 12, 26, 32],
   timelineSaturate: [100, 145, 160, 200],
   timelineRadius: [6, 16, 20, 26],
+  panelOpacity: [0, 40, 70, 100],
+  panelBlur: [0, 12, 26, 32],
+  panelSaturate: [100, 145, 160, 200],
+  panelRadius: [6, 16, 20, 26],
 };
 for (const [key, values] of Object.entries(NUMERIC_EDGES)) addCandidate(key as ShareKey, ...(values ?? []));
 
@@ -155,6 +162,8 @@ for (const key of [
   'msgUserColor2',
   'timelineColor',
   'timelineColor2',
+  'panelColor',
+  'panelColor2',
 ] as const) {
   addCandidate(key, '#ffffff', '#000000', '#aabbcc', '#123456');
 }
@@ -167,6 +176,8 @@ const COLOR_KEYS = new Set<ShareKey>([
   'msgUserColor2',
   'timelineColor',
   'timelineColor2',
+  'panelColor',
+  'panelColor2',
 ]);
 const TEXT_KEYS = new Set<ShareKey>(['customFont', 'customMono', 'customFontUrl', 'bgImageUrl']);
 const TEXT_ARB = arb.string({ maxLength: 24 });
@@ -263,6 +274,17 @@ function kitchenSinkConfig(): MuseConfig {
       timelineRadius: 20,
       timelineBorder: 'luminous',
       timelineShadow: 'float',
+      panelEnabled: false,
+      panelFollow: false,
+      panelMode: 'gradient',
+      panelColor: '#123456',
+      panelColor2: '#abcdef',
+      panelOpacity: 40,
+      panelBlur: 12,
+      panelSaturate: 160,
+      panelRadius: 20,
+      panelBorder: 'luminous',
+      panelShadow: 'float',
       codeTheme: 'catppuccin-latte',
     },
     SHARE_KEYS,

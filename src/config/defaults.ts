@@ -1,5 +1,5 @@
 import { clamp, normalizeHex } from '../core/utils';
-import type { ApprovalConfig, CodeBlockConfig, EntryMode, MdPreviewConfig, MuseConfig, TimelineConfig } from '../types/config';
+import type { ApprovalConfig, CodeBlockConfig, EntryMode, MdPreviewConfig, MuseConfig, PanelConfig, TimelineConfig } from '../types/config';
 import { BG_PRESETS, FONT_PRESETS, MONO_PRESETS, PHYCAT_THEMES } from './presets';
 
 export const TIMELINE_DEFAULTS: TimelineConfig = {
@@ -16,6 +16,12 @@ export const TIMELINE_DEFAULTS: TimelineConfig = {
   timelineDock: 50,
 };
 export const TIMELINE_RANGES = { timelineOffset: [4, 32], timelineWidth: [260, 300] } as const;
+export const PANEL_DEFAULTS: PanelConfig = {
+  panelEnabled: true,
+  panelFollow: true, panelMode: 'auto', panelColor: '#ffffff', panelColor2: '#eef2ff',
+  panelOpacity: 70, panelBlur: 26, panelSaturate: 145, panelRadius: 16,
+  panelBorder: 'subtle', panelShadow: 'soft',
+};
 
 export const CODE_BLOCK_DEFAULTS: CodeBlockConfig = {
   codeBlocks: true,
@@ -58,6 +64,7 @@ export const WIDTH_PRESETS = [960, 1100, 1180, 1320, 1480] as const;
 export const DEFAULTS: MuseConfig = {
   ...CODE_BLOCK_DEFAULTS,
   ...TIMELINE_DEFAULTS,
+  ...PANEL_DEFAULTS,
   ...MD_PREVIEW_DEFAULTS,
   ...APPROVAL_DEFAULTS,
   width: 1180,
@@ -124,7 +131,7 @@ export const DEFAULTS: MuseConfig = {
 };
 
 export const COLOR_CONFIG_KEYS = new Set<keyof MuseConfig>([
-  'bgColor', 'msgAiColor', 'msgAiColor2', 'msgUserColor', 'msgUserColor2', 'timelineColor', 'timelineColor2',
+  'bgColor', 'msgAiColor', 'msgAiColor2', 'msgUserColor', 'msgUserColor2', 'timelineColor', 'timelineColor2', 'panelColor', 'panelColor2',
 ]);
 
 const choices = (values: string) => new Set(values.split(' '));
@@ -153,6 +160,9 @@ const ENUM_CONFIG_SETS: Partial<Record<keyof MuseConfig, ReadonlySet<string>>> =
   timelineMode: choices('auto color gradient transparent'),
   timelineBorder: choices('none subtle luminous'),
   timelineShadow: choices('none soft float'),  codeTheme: choices('auto one-dark tokyo-night tokyo-night-day github-dark github-light catppuccin-mocha catppuccin-latte nord'),
+  panelMode: choices('auto color gradient transparent'),
+  panelBorder: choices('none subtle luminous'),
+  panelShadow: choices('none soft float'),
   themeMode: choices('auto light dark'),
   chatSuggestionStyle: choices('rail pill soft'),
   approvalMode: choices('off trusted all'),
@@ -165,6 +175,7 @@ export const RANGES = {
   bgOverlay: [0, 90, 5], bgBlur: [0, 24, 1], msgAiOpacity: [0, 100, 2], msgUserOpacity: [10, 100, 2],
   msgBlur: [0, 32, 1], msgSaturate: [100, 200, 5], msgRadius: [6, 26, 1],
   timelineOpacity: [0, 100, 2], timelineBlur: [0, 32, 1], timelineSaturate: [100, 200, 5], timelineRadius: [6, 26, 1],
+  panelOpacity: [0, 100, 2], panelBlur: [0, 32, 1], panelSaturate: [100, 200, 5], panelRadius: [6, 26, 1],
   fontSize: [12.5, 20, 0.5], fontWeight: [300, 700, 50], lineHeight: [1.35, 2.1, 0.05], letterSpacing: [0, 0.08, 0.005],
 } as const;
 export function sanitizeConfigNumber(key: keyof MuseConfig, n: number): number {

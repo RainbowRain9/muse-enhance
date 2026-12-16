@@ -13,6 +13,8 @@ export const THEME_GROUPS = {
     'msgBlur', 'msgSaturate', 'msgRadius', 'msgBorder', 'msgShadow', 'msgSyncComposer'],
   timeline: ['timelineStyle', 'timelineFollow', 'timelineMode', 'timelineColor', 'timelineColor2',
     'timelineOpacity', 'timelineBlur', 'timelineSaturate', 'timelineRadius', 'timelineBorder', 'timelineShadow'],
+  panel: ['panelEnabled', 'panelFollow', 'panelMode', 'panelColor', 'panelColor2',
+    'panelOpacity', 'panelBlur', 'panelSaturate', 'panelRadius', 'panelBorder', 'panelShadow'],
   phy: ['phycat', 'phycatTheme', 'phycatCustomId', 'phycatH1Align', 'phycatH2Style', 'phycatCallout', 'phycatMark', 'phycatHeading', 'phycatWatermark'],
   font: ['fontPreset', 'customFont', 'monoPreset', 'customMono', 'fontScope',
     'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'loadWebFont', 'customFontUrl'],
