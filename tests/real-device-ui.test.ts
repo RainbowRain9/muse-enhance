@@ -1,0 +1,168 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULTS } from '../src/config/defaults';
+import { hostModalOpen } from '../src/core/overlay';
+import { timelineLayout } from '../src/features/timeline/layout';
+import { NativeSettingsHost } from '../src/ui/native-settings-host';
+import { forAll, arb } from './pbt';
+import timelineCss from '../src/features/timeline/style.css?raw';
+
+// Rain 真机截图（2026-12-16）真实标签集与布局。
+const REAL_LABELS = [
+  '连接器',
+  '钱包',
+  '安全存储',
+  '权限',
+  '消息渠道',
+  '设备',
+  '数据控制',
+  '声音和虚拟形象',
+  '帮助与支持',
+  '法律信息',
+];
+const rect = (el: Element, x: number, y: number, w: number, h: number) =>
+  vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(new DOMRect(x, y, w, h));
+
+function realSettingsSurface(itemTag: 'div' | 'button', dialogRole: boolean) {
+  const surface = document.createElement('div');
+  if (dialogRole) {
+    surface.setAttribute('role', 'dialog');
+    surface.setAttribute('aria-modal', 'true');
+  }
+  surface.innerHTML = `<div class="shell"><div class="side"><div class="title">设置</div><nav class="nav"></nav><div class="foot"></div></div>
+    <div class="content"><div class="head">通用</div><section>Meta 账户</section></div></div>`;
+  const nav = surface.querySelector('.nav')!;
+  for (const l of REAL_LABELS) {
+    const el = document.createElement(itemTag);
+    el.innerHTML = `<span aria-hidden="true">◆</span><span>${l}</span>`;
+    nav.appendChild(el);
+  }
+  const foot = surface.querySelector('.foot')!;
+  const logout = document.createElement(itemTag);
+  logout.innerHTML = '<span aria-hidden="true">◆</span><span>退出</span>';
+  foot.appendChild(logout);
+  document.body.appendChild(surface);
+  rect(surface, 270, 150, 1380, 760);
+  rect(surface.querySelector('.shell')!, 270, 150, 1380, 760);
+  rect(surface.querySelector('.side')!, 270, 150, 300, 760);
+  rect(nav, 290, 230, 260, 560);
+  rect(surface.querySelector('.content')!, 570, 150, 1080, 760);
+  return { surface, nav, foot };
+}
+
+beforeEach(() => {
+  document.body.innerHTML = '';
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1920 });
+  Object.defineProperty(window, 'innerHeight', { configurable: true, value: 1080 });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  document.body.innerHTML = '';
+});
+
+describe('real-device native settings entry (Rain screenshot labels)', () => {
+  it('injects after 法律信息 before 退出 for div nav items in a plain-div modal', () => {
+    const { surface, nav } = realSettingsSurface('div', false);
+    const host = new NativeSettingsHost({
+      onSelectBeautify: vi.fn(),
+      onDeselectBeautify: vi.fn(),
+      onOpenStandalone: vi.fn(),
+    });
+    expect(host.sync()).toBe(true);
+    const btn = surface.querySelector('#mcb-native-nav-btn')!;
+    expect(btn).toBeTruthy();
+    expect(btn.previousElementSibling?.textContent).toContain('法律信息');
+    expect(nav.querySelectorAll('#mcb-native-nav-btn')).toHaveLength(1);
+    host.sync();
+    expect(surface.querySelectorAll('#mcb-native-nav-btn')).toHaveLength(1);
+    host.cleanup();
+    expect(surface.querySelector('#mcb-native-nav-btn')).toBeNull();
+  });
+
+  it('injects for button nav items even when the content column is not a sibling', () => {
+    const { surface, nav } = realSettingsSurface('button', true);
+    // 内容区挪到 shell 之外：找不到 contentCol 时也必须注入入口（单栏降级），不能整单放弃。
+    surface.appendChild(surface.querySelector('.content')!);
+    const host = new NativeSettingsHost({
+      onSelectBeautify: vi.fn(),
+      onDeselectBeautify: vi.fn(),
+      onOpenStandalone: vi.fn(),
+    });
+    expect(host.sync()).toBe(true);
+    expect(nav.querySelector('#mcb-native-nav-btn')).toBeTruthy();
+    host.cleanup();
+  });
+
+  it('never injects into chat decoys or small popups (property over label subsets)', () => {
+    forAll(
+      arb.array(arb.constantFrom(...REAL_LABELS), { minLength: 3, maxLength: 6 }),
+      (labels) => {
+        document.body.innerHTML = '';
+        const log = document.createElement('div');
+        log.setAttribute('role', 'log');
+        log.innerHTML = labels.map((l) => `<div><span>${l}</span></div>`).join('');
+        document.body.appendChild(log);
+        const host = new NativeSettingsHost({ onSelectBeautify: vi.fn(), onDeselectBeautify: vi.fn() });
+        expect(host.sync()).toBe(false);
+        expect(document.querySelector('#mcb-native-nav-btn')).toBeNull();
+      },
+      { runs: 40, seed: 616 },
+    );
+  });
+});
+
+describe('timeline modal layering and panel geometry', () => {
+  it('treats a ~50%-coverage host settings modal as modal (below the 60% blocking threshold)', () => {
+    const d = document.createElement('div');
+    d.setAttribute('role', 'dialog');
+    d.setAttribute('aria-modal', 'true');
+    document.body.appendChild(d);
+    rect(d, 270, 150, 1380, 760); // 1380*760 / (1920*1080) ≈ 50.6%
+    expect(hostModalOpen()).toBe(true);
+    d.hidden = true;
+    expect(hostModalOpen()).toBe(false);
+  });
+
+  it('caps panel width/height to a directory drawer, not half the chat', () => {
+    const l = timelineLayout(
+      { left: 420, right: 1500, top: 0, bottom: 980 },
+      { ...DEFAULTS, timelineWidth: 420 },
+      1920,
+    )!;
+    expect(l.panelWidth).toBeLessThanOrEqual(300);
+    expect(l.maxHeight).toBeLessThanOrEqual(480);
+    const narrow = timelineLayout({ left: 0, right: 700, top: 0, bottom: 700 }, DEFAULTS, 760)!;
+    expect(narrow.panelWidth).toBeLessThanOrEqual(300);
+  });
+
+  it('panel hugs the rail and items are denser (style contract)', () => {
+    expect(timelineCss).toMatch(/#mcb-panel-list \{[^}]*padding-right: 4px; width: calc\(var\(--tl-width\) \+ 4px\)/);
+    expect(timelineCss).toMatch(/#mcb-timeline \.mcb-item \{[^}]*padding: 6px 8px 6px 6px;[^}]*line-height: 18px/);
+    expect(timelineCss).toMatch(/#mcb-list-body \{[^}]*scroll-padding-top: 4px/);
+    expect(timelineCss).not.toMatch(/z-index: 2147482999/);
+  });
+});
+
+describe('hatch-md-code-header layout (DOM Review 779d7d41)', () => {
+  it('header spans full width with language left and native actions right', async () => {
+    const { CodeBlock } = await import('../src/features/code-block/block');
+    document.body.innerHTML = `<article data-message-item><div class="prose"><div class="hatch-md-code">
+      <div class="hatch-md-code-header"><span>JavaScript</span><div><button aria-label="复制代码"><svg></svg></button><button aria-label="下载代码"><svg></svg></button></div></div>
+      <div class="body-wrap"><pre><code>const a = 1;</code></pre></div></div></div></article>`;
+    const pre = document.querySelector('pre')!;
+    const block = new CodeBlock(pre, DEFAULTS);
+    block.update(DEFAULTS);
+    const header = document.querySelector('.hatch-md-code-header')!;
+    expect(header.getAttribute('data-mcb-code-toolbar')).toBe('1');
+    expect(header.querySelector('.mcb-code-language')?.textContent).toBe('JavaScript');
+    const css = (await import('../src/features/code-block/style.css?raw')).default;
+    // 容器纵向拉伸、头部整行不被 flex 挤成 81px；语言左、原生按钮右、按钮定尺寸。
+    expect(css).toMatch(
+      /\.hatch-md-code:has\(pre\[data-mcb-code\]\) \{[^}]*flex-direction: column !important;[^}]*align-items: stretch !important/,
+    );
+    expect(css).toMatch(
+      /\.hatch-md-code > \.hatch-md-code-header \{[^}]*width: 100% !important;[^}]*justify-content: space-between !important;[^}]*min-height: 40px/,
+    );
+    expect(css).toMatch(/\.hatch-md-code-header button \{[^}]*min-width: 28px;[^}]*height: 28px/);
+    block.dispose();
+  });
+});

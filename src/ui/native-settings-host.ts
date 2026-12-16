@@ -16,13 +16,19 @@ export const isSettingsTabLabel = (label: string): boolean => label.length > 0 &
 const LOGOUT_RE = /^(退出|退出登录|登出|log\s*out|sign\s*out)$/i;
 const CLOSE_RE = /^(?:关闭(?:设置|弹窗|对话框|窗口)?|(?:close|dismiss)(?: settings| dialog| modal)?|[×✕✖])$/i;
 const SETTINGS_TITLE_RE = /^(?:设置|设定|settings|preferences|偏好设置)$/i;
-const NAV_ITEM = 'button,[role="tab"],[role="menuitem"],[role="button"],a';
-const TITLE_SELECTOR = 'h1,h2,h3,h4,[role="heading"],[aria-label="设置"],[aria-label="Settings"]';
+const NAV_ITEM = 'button,[role="tab"],[role="menuitem"],[role="button"],a,[tabindex]';
+const TITLE_SELECTOR = 'h1,h2,h3,h4,[role="heading"],[aria-label="设置"],[aria-label="Settings"],div,span,p';
 const EXCL = `${OWN},[data-mcb-gen],[role="log"],[data-message-item]`;
 
 const cleanLabel = (el: Element) => el.textContent?.replace(/\s+/g, ' ').trim() || el.getAttribute('aria-label')?.trim() || '';
-const navItems = (root: HTMLElement): HTMLElement[] =>
-  [...root.querySelectorAll<HTMLElement>(NAV_ITEM)].filter((el) => !el.closest(`${EXCL},[hidden],[aria-hidden="true"]`));
+const isTabish = (el: Element) => isSettingsTabLabel(cleanLabel(el)) || LOGOUT_RE.test(cleanLabel(el).replace(/^\W+/u, ''));
+function navItems(root: HTMLElement): HTMLElement[] {
+  const ok = (el: HTMLElement) => !el.closest(`${EXCL},[hidden],[aria-hidden="true"]`);
+  const std = [...root.querySelectorAll<HTMLElement>(NAV_ITEM)].filter(ok);
+  // Real nav rows may be plain divs: innermost short-label rows; matchedNav demands a >=3 cluster.
+  const generic = [...root.querySelectorAll<HTMLElement>('div,span,li,p')].filter((el) => ok(el) && el.childElementCount <= 2 && isTabish(el) && ![...el.children].some(isTabish) && !std.some((b) => el.contains(b) || b.contains(el)));
+  return [...std, ...generic];
+}
 
 function matchedNav(root: HTMLElement, items: HTMLElement[]): Pick<NativeSettingsHostElements, 'navList' | 'nativeItems'> | null {
   const matched = items.filter((el) => isSettingsTabLabel(cleanLabel(el)));
@@ -64,7 +70,8 @@ function findHost(dialog: HTMLElement, narrow: boolean): NativeSettingsHostEleme
   const items = navItems(dialog), nav = matchedNav(dialog, items);
   if (!nav) return null;
   const { navList, nativeItems } = nav;
-  const single = hasSettingsTitle(dialog) ? { dialog, navList, nativeItems, sidebarCol: navList, contentCol: null, single: true } : null;
+  // Strong label cluster suffices: never drop the entry over content-column/title shape.
+  const single = hasSettingsTitle(dialog) || nativeItems.length >= 5 ? { dialog, navList, nativeItems, sidebarCol: navList, contentCol: null, single: true } : null;
   if (single && narrow) return single;
   for (let side: HTMLElement | null = navList; side && side !== dialog && side.parentElement; side = side.parentElement) {
     const sr = bounds(side);
@@ -82,7 +89,7 @@ function findHost(dialog: HTMLElement, narrow: boolean): NativeSettingsHostEleme
 function hasSettingsTitle(root: HTMLElement): boolean {
   if (SETTINGS_TITLE_RE.test((root.getAttribute('aria-label') || '').trim())) return true;
   for (const t of root.querySelectorAll<HTMLElement>(TITLE_SELECTOR))
-    if (!t.closest(EXCL) && SETTINGS_TITLE_RE.test(cleanLabel(t))) return true;
+    if (!t.closest(EXCL) && t.childElementCount === 0 && SETTINGS_TITLE_RE.test(cleanLabel(t))) return true;
   return false;
 }
 
@@ -95,11 +102,11 @@ export function findNativeSettingsDialog(doc: Document = document): NativeSettin
     const f = findHost(d, narrow); if (f) return f;
   }
   for (const t of doc.querySelectorAll<HTMLElement>(TITLE_SELECTOR)) {
-    if (t.closest(`${DIALOG},${EXCL}`) || !SETTINGS_TITLE_RE.test(cleanLabel(t))) continue;
+    if (t.closest(`${DIALOG},${EXCL}`) || t.childElementCount > 0 || !SETTINGS_TITLE_RE.test(cleanLabel(t))) continue;
     for (let p = t.parentElement, depth = 0; p && p !== doc.body && depth < 7; p = p.parentElement, depth++) {
       if (p.closest(EXCL)) break;
       const r = bounds(p);
-      const full = !vw || !vh ? r.width >= 300 && r.height >= 280 : r.width >= vw * 0.7 && r.height >= vh * 0.55;
+      const full = !vw || !vh ? r.width >= 300 && r.height >= 280 : r.width >= vw * 0.55 && r.height >= vh * 0.45;
       if (full && isOpenDialog(p)) { const f = findHost(p, narrow); if (f) return f; }
     }
   }

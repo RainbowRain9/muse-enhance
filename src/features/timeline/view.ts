@@ -14,9 +14,11 @@ const IC = {
 const ico = (k: keyof typeof IC) => svgIcon(IC[k]);
 
 function reveal(box: HTMLElement, child: HTMLElement): void {
-  const top = child.offsetTop, bottom = top + child.offsetHeight;
-  if (top < box.scrollTop) box.scrollTop = Math.max(0, top - 5);
-  else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight + 5;
+  // offsetTop is vs offsetParent (incl. head+search): overscrolled and clipped item 1.
+  const br = box.getBoundingClientRect(), cr = child.getBoundingClientRect();
+  const top = box.scrollTop + cr.top - br.top, bottom = top + cr.height;
+  if (top < box.scrollTop + 4) box.scrollTop = Math.max(0, top - 4);
+  else if (bottom > box.scrollTop + box.clientHeight - 4) box.scrollTop = bottom - box.clientHeight + 4;
 }
 
 export class TimelineView {

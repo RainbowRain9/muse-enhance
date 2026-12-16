@@ -17,6 +17,7 @@ const REGISTERED: Record<string, string> = {
   '--hatch-panel-bg': '[style*="--hatch-panel-bg"]',
   '.hatch-chat-groupable-bubble': '.hatch-chat-groupable-bubble',
   '.hatch-md-code': '.hatch-md-code',
+  '.hatch-md-code-header': '.hatch-md-code-header',
   'data-floating-ui-portal': '[data-floating-ui-portal]',
   'data-hatch-avatar-interaction': '[data-hatch-avatar-interaction="true"]',
   'data-hatch-approval-card-deck': '[data-hatch-approval-card-deck]',
@@ -77,7 +78,7 @@ const fixture = `
           <div data-message-item data-message-role="assistant" data-message-author-role="assistant"
                data-message-grouped-with-next data-message-grouped-with-previous>
             <span data-message-accessibility-surrogate></span>
-            <div class="hatch-chat-groupable-bubble"><div class="hatch-md-code"></div></div>
+            <div class="hatch-chat-groupable-bubble"><div class="hatch-md-code"><div class="hatch-md-code-header"></div></div></div>
             <div data-hatch-thread-media></div>
             <div data-hatch-video-wrapper></div>
           </div>

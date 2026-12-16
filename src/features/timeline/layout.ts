@@ -8,7 +8,7 @@ export const SAFE_EDGE = 8;
 export const TOUCH_INSET = 16;
 export const TOUCH_TARGET = 44;
 export const DRAWER_BREAKPOINT = NARROW_MAX_WIDTH;
-const PANEL_GAP = 8;
+const PANEL_GAP = 4;
 const COMPOSER_GAP = 8;
 const SIDE = '[data-hatch-status-panel-surface], [data-hatch-pane-frame], aside';
 const COMPOSER = `:is([data-mcb-composer-dock="1"],[data-hatch-chat-composer-anchor]) :is(${EDITOR})`;
@@ -110,7 +110,7 @@ export function sidePanels(pane: HTMLElement): HTMLElement[] {
 export function timelineLayout(box: Bounds, cfg: TimelineConfig, viewportWidth = innerWidth) {
   const width = Math.floor(box.right - box.left);
   const height = Math.floor(box.bottom - box.top);
-  const maxHeight = Math.min(540, height - 124);
+  const maxHeight = Math.min(480, height - 124);
   const inset = Math.max(cfg.timelineOffset, SAFE_EDGE);
   const left = cfg.timelinePosition === 'left'
     ? Math.ceil(box.left) + inset
@@ -125,7 +125,7 @@ export function timelineLayout(box: Bounds, cfg: TimelineConfig, viewportWidth =
   const panelSide = inward >= 218 || inward >= outward ? 'start' : 'end';
   const room = Math.max(0, Math.floor(panelSide === 'start' ? inward : outward));
   // Clamp to actual available room so panel NEVER overflows [0, viewportWidth].
-  const panelWidth = Math.min(cfg.timelineWidth, room);
+  const panelWidth = Math.min(cfg.timelineWidth, 300, room);
   return {
     left,
     top: Math.round((box.top + box.bottom) / 2),

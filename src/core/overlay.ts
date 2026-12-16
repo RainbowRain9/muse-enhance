@@ -20,7 +20,7 @@ function collectPortals(root: Element, vw: number, vh: number, found: Set<Elemen
   if (depth < 2) for (let i = 0; i < root.children.length && i < 16; i++) collectPortals(root.children[i], vw, vh, found, depth + 1);
 }
 
-export function findBlockingOverlay(doc: Document = document): Element | null {
+export function findBlockingOverlay(doc: Document = document, ratio = 0.6): Element | null {
   if (!doc) return null;
   const fs = safe(() => doc.fullscreenElement, null);
   if (fs && !isOwn(fs)) return fs;
@@ -34,7 +34,7 @@ export function findBlockingOverlay(doc: Document = document): Element | null {
     const r = rectOf(el);
     if (!r || !Number.isFinite(r.width * r.height)) continue;
     const area = Math.max(0, Math.min(vw, r.right) - Math.max(0, r.left)) * Math.max(0, Math.min(vh, r.bottom) - Math.max(0, r.top));
-    if (area >= view * 0.6 && area > bestA) { best = el; bestA = area; }
+    if (area >= view * ratio && area > bestA) { best = el; bestA = area; }
   }
   return best;
 }
@@ -49,3 +49,6 @@ export function isElementOccluded(el: Element, doc: Document = document): boolea
   const top = Number.isFinite(x) && Number.isFinite(y) ? safe(() => doc.elementsFromPoint(x, y)?.[0], null) : null;
   return !!top && !safe(() => top === el || !!top.contains?.(el) || !!el.contains?.(top), true);
 }
+
+/** Visible host modal below the 60% blocking threshold: floating own UI must yield to it. */
+export const hostModalOpen = (doc: Document = document): boolean => findBlockingOverlay(doc, 0.1) !== null;

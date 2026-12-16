@@ -1,6 +1,6 @@
 import { mountStyle, bounds, setVars, watchViewport } from '../../core/dom';
 import { TIMELINE_DEFAULTS } from '../../config/defaults';
-import { isBlockingOverlayOpen } from '../../core/overlay';
+import { hostModalOpen, isBlockingOverlayOpen } from '../../core/overlay';
 import type { ChatSnapshot, FeatureContext, FeaturePlugin, TimelineConfig } from '../../types/config';
 import { chatBounds, composerTop, dockFraction, dragDock, findComposerEditor, mobileDock, peekLimits, RAIL_WIDTH, SAFE_EDGE, sidePanels, timelineLayout, usesDrawer, type MobileDock } from './layout';
 import { edgeScrollTop, isAtBottom, isReversedScroll, jumpScrollTop, scrollLimit } from './scroll';
@@ -95,7 +95,7 @@ class Timeline {
 
   private place() {
     const nav = this.view.nav;
-    if (isBlockingOverlayOpen()) { nav.hidden = true; this.view.close(); return; }
+    if (isBlockingOverlayOpen() || hostModalOpen()) { nav.hidden = true; this.view.close(); return; }
     this.reversed = isReversedScroll(this.scroll);
     const vv = window.visualViewport, height = vv?.height || innerHeight, offset = vv?.offsetTop || 0;
     const editorTop = composerTop(this.pane);
