@@ -12,6 +12,9 @@ coverage/
 .vite/
 *.tsbuildinfo
 
+# Screenshot working area (final composed images under docs/assets/readme|guide get committed; raw/ never does)
+docs/assets/raw/
+
 # Logs & temporary files
 logs/
 *.log
