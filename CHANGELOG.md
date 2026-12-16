@@ -10,7 +10,7 @@
 
 ### 新功能（进行中）
 
-- 自动审批阶段六开工（AA1 纯逻辑地基，零行为变化）：新增四个标量配置 `approvalMode`（默认「只放行可信清单」）/ `approvalActions` / `approvalAlways` / `approvalBackground`，默认值与 muse-auto-approve 1.6.0 逐项一致；移植上游 shared.js / guard.js 的纯函数（四语按钮文案正则、卡片解析、可信判定、按钮白名单、放行决策、规则合并与清洗）与可信清单 / 活动记录的 localStorage 存储层（`{v:1}` 信封、多标签页同步、损坏隔离）。本批不接入扫描与点击，产物中无任何审批卡点击代码；可信清单初始为空，自动点击要等 AA3 落地。
+- 自动审批阶段六开工（AA1 纯逻辑地基，零行为变化）：新增四个标量配置 `approvalMode`（默认「只放行可信清单」）/ `approvalActions` / `approvalAlways` / `approvalBackground`，默认值与 muse-auto-approve 1.6.0 逐项一致；移植上游 shared.js / guard.js 的纯函数（四语按钮文案正则、卡片解析、可信判定、按钮白名单、放行决策、规则合并与清洗）与可信清单 / 活动记录的 localStorage 存储层（`{v:1}` 信封、多标签页同步、损坏隔离）。本批不接入扫描与点击，产物中无任何审批卡点击代码；可信清单初始为空，自动点击要等 AA3 落地。续批（AA2，只读不点）：移植上游 bridge.js 的审批数据读取层——React fiber 审批记录与按钮角色标注、上传目标解析、购买数据字段否决、待审列表读取，按数据级别（直接读取 / 桥接 / 无数据）自动探测降级；扩展版 MAIN world 桥在路由提示之外承接标注职责（observer + rAF 调度、差量写、稳态重标注零属性变更）。仍然零点击。
 
 ### 文档
 

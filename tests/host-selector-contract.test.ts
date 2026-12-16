@@ -18,6 +18,8 @@ const REGISTERED: Record<string, string> = {
   '.hatch-chat-groupable-bubble': '.hatch-chat-groupable-bubble',
   '.hatch-md-code': '.hatch-md-code',
   'data-floating-ui-portal': '[data-floating-ui-portal]',
+  'data-hatch-approval-surface': '[data-hatch-approval-surface]',
+  'data-hatch-background-approval-surface': '[data-hatch-background-approval-surface="true"]',
   'data-hatch-chat-column': '[data-hatch-chat-column]',
   'data-hatch-chat-composer-anchor': '[data-hatch-chat-composer-anchor]',
   'data-hatch-chat-content': '[data-hatch-chat-content]',
@@ -39,6 +41,7 @@ const REGISTERED: Record<string, string> = {
   'data-radix-portal': '[data-radix-portal]',
   'hatch-chat-groupable-bubble': '.hatch-chat-groupable-bubble',
   'hatch-chat-scroll': '#hatch-chat-scroll',
+  'hatch-inline-approval-card': '[data-testid="hatch-inline-approval-card"]',
 };
 
 const extractHostTokens = (): Set<string> => {
@@ -81,6 +84,10 @@ const fixture = `
     </main>
     <div data-radix-portal><div data-radix-popper-content-wrapper><div data-radix-menu-content></div></div></div>
     <div data-floating-ui-portal></div>
+    <div data-testid="hatch-inline-approval-card" data-hatch-approval-surface="chat" data-hatch-single-approval="true">
+      <button data-hatch-approval-primary-action="true" aria-haspopup="menu" aria-controls="aa-menu"></button>
+    </div>
+    <div data-testid="hatch-inline-approval-card" data-hatch-background-approval-surface="true"></div>
   </div>`;
 
 describe('host selector registry contract', () => {
