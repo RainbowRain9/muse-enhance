@@ -130,7 +130,7 @@ flowchart LR
 
 ---
 
-## 5. 终身守护的 10 条隐式不变量（Core Invariants）
+## 5. 终身守护的 11 条隐式不变量（Core Invariants）
 
 任何改动不得违反以下不变量（已全部编码进 `tests/invariants.test.ts` 与 `tests/bugs-property.test.ts`）：
 
@@ -145,7 +145,7 @@ flowchart LR
 9. **I9 代码块源码与 POSIX 行数代数**：`.line` / `[data-line]` / `div` 逐行容器含 `<br>` 时绝不重复计数；`lineCount` 满足 POSIX 末尾换行语义且 `\r\n`/`\r`/`\n` 等价。
 10. **I10 可见性与 DOM 标记反链/零抖动**：空字符串 `opacity` 视为可见；操作栏 `[data-mcb-actions]` 与消息表面 `[data-mcb-msg-surface]` 严格不相交且表面呈反链（无嵌套）；稳态重扫背景容器产生 0 次属性变更。
 
-> **I11 自动审批安全规则（预留，未生效）**：阶段六自动审批（[APPROVAL_DESIGN.md](./design/APPROVAL_DESIGN.md) §8）落地时作为第 11 条并入本节并编码进 `tests/invariants.test.ts`。规则与上游 muse-auto-approve 一致：购买 / 结账 / 支付永不自动放行；没有数据答案的非网站卡不放行；只自动点击白名单或文案规则确认的允许按钮；「只放行可信清单」下未命中规则不放行；「全部放行」下操作卡须开启「含操作类」或命中规则；点击前复核；冷却期内同一审批至多点击一次；`approvalMode = 'off'` 时零点击；`dispose()` 零残留。在对应测试落地之前，它只是设计约束，不是已被守护的不变量。
+11. **I11 自动审批安全规则**（阶段六 AA3 起生效，编码进 `tests/invariants.test.ts`「I11 自动审批安全规则（九条）」；规则与上游 [muse-auto-approve](https://github.com/homieyangg/muse-auto-approve) 一致，详见 [APPROVAL_DESIGN.md](./design/APPROVAL_DESIGN.md) §8）：购买 / 结账 / 支付永不自动放行（数据标记或购买文案）；没有数据答案的非网站卡不放行；只自动点击白名单三元组或文案规则确认的允许按钮，拒绝类永不点；「只放行可信清单」下未命中规则不放行；「全部放行」下操作卡须开启「含操作类」或命中规则；点击前复核（审批 ID 或按钮角色变了就不点）；冷却期内同一审批至多点击一次；`approvalMode = 'off'` 时零点击；`dispose()` 零残留。`.click()` 对审批卡全仓库只允许出现在 `src/features/auto-approve/click.ts`（`scripts/check-ext.mjs` 断言）。
 
 ---
 

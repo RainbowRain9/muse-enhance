@@ -14,7 +14,7 @@
 
 | 文档 | 阶段 | 状态 |
 |---|---|---|
-| [APPROVAL_DESIGN.md](./design/APPROVAL_DESIGN.md) | 阶段六：自动审批（参考 homieyangg/muse-auto-approve） | 设计已落档，未实现 |
+| [APPROVAL_DESIGN.md](./design/APPROVAL_DESIGN.md) | 阶段六：自动审批（参考 homieyangg/muse-auto-approve） | 已实现（AA1–AA7 已提交；真机验收与商店口径收尾中） |
 | [EXTENSION_DESIGN.md](./design/EXTENSION_DESIGN.md) | 阶段五：Chrome / Edge 扩展版 | 已实现；真机验收与商店提交待 Rain |
 
 ## plans/ — 进行中

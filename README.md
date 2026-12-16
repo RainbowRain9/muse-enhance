@@ -240,6 +240,8 @@ pnpm check:budget # 检查产物体积和源码行数
 - 配色方案：[catppuccin/catppuccin](https://github.com/catppuccin/catppuccin)、[enkia/tokyo-night-vscode-theme](https://github.com/enkia/tokyo-night-vscode-theme)
 - 构建工具：[vite-plugin-monkey](https://github.com/lisonge/vite-plugin-monkey)
 
+自动审批功能移植自 **[homieyangg/muse-auto-approve](https://github.com/homieyangg/muse-auto-approve)** 1.6.0（MIT License, Copyright (c) 2026 homieyangg）：识别、决策与自动点击的规则、默认值、冷却常量与安全设计（购买永不自动放行、没有数据答案的非网站卡不放行、按钮白名单、点击前复核）均沿用上游，实现方式按本仓库工程规范改写（轮询改 observer、`innerText` 改 `textContent`、`chrome.storage` 改 localStorage、popup/options 改设置栏与页内浮层），移植文件头部保留上游版权与许可声明。
+
 内置的在线字体都从 jsDelivr 加载，遵循各自的字体协议：霞鹜文楷（[lxgw/LxgwWenKai](https://github.com/lxgw/LxgwWenKai)）、思源黑体、思源宋体、JetBrains Mono、Fira Code、更纱黑体、Maple Mono、Cascadia Code 为 SIL OFL 1.1；HarmonyOS Sans 版权归华为，MiSans 版权归小米，按各自公开发布的字体许可协议使用。
 
 内置主题里的「Claude」「Gemini」「Codex / ChatGPT」只是照着公开界面观感独立调配的配色和排版预设，不包含任何官方图标、字体文件或源码。Muse、Claude (Anthropic)、Gemini (Google)、ChatGPT / Codex (OpenAI)、Obsidian、Typora 等名称和商标归各自权利人所有。如有版权或署名异议，请提 Issue 联系。
