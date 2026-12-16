@@ -61,10 +61,10 @@ AA3 之前零行为变化。AA3 起默认是「只放行可信清单」，可信
 
 ## AA4 待决清单与页内浮层
 
-- [ ] **待决清单同步** — `syncWaiting`：新出现的卡记为待决，消失的记为已处理；与活动记录的行对应。验收：与上游 `content.test.js` 的待决用例一致。
-- [ ] **浮层** — `aside[data-mcb-approval]`：列出待决项、来源会话、解释文案（并入 EXT8 的 `explainApproval`），每项的作用范围按钮：此站点 / 操作（任何会话 / 仅此会话）、此会话的全部、仅此一次；购买类只有「仅此一次」。信任后立即点掉并写规则（`ruleChange`）。验收：每种作用域写出的规则与 `isTrusted` 的命中范围一致（属性测试）；「仅此一次」恰好点一次（`allowOnce`）；浮层在无待决项时移除。
-- [ ] **一次性说明** — 首次出现审批卡时说明当前模式与如何信任（对应上游欢迎页）。
-- [ ] **真机验收** — 清单第 2、3 项。
+- [x] **待决清单同步** — `syncWaiting`：新出现的卡记为待决，消失的记为已处理；与活动记录的行对应。验收：与上游 `content.test.js` 的待决用例一致。（完成 2026-12-16：全量移植 syncWaiting / refreshEvidence / recordWaitingChanges / reuseWaitingRow / heldRows / untracked / forgetUsedOnce；`tests/auto-approve-panel.test.ts` 覆盖 pending→handled、busy 保持（allowed 替换）、off→resumed→handled。上游 popup 的跨标签页聚合（session storage pendingByTab）不移植——浮层是页内的，跨标签页各自有浮层；`dismissed` 状态与清洗保留，浮层按设计稿 §9.2 不设「忽略」按钮。）
+- [x] **浮层** — `aside[data-mcb-approval]`：列出待决项、来源会话、解释文案（并入 EXT8 的 `explainApproval`），每项的作用范围按钮：此站点 / 操作（任何会话 / 仅此会话）、此会话的全部、仅此一次；购买类只有「仅此一次」。信任后立即点掉并写规则（`ruleChange`）。验收：每种作用域写出的规则与 `isTrusted` 的命中范围一致（属性测试）；「仅此一次」恰好点一次（`allowOnce`）；浮层在无待决项时移除。（完成 2026-12-16：`panel.ts` + `style.css`（经 styles/index 聚合、mountStyle 挂载），`data-mcb-gen` 自生标记、`role="status"`；解释文案为 EXT8 reason 语义的中文版（购买红线 / all 未含操作类）；穷举作用域 × 会话限定的 isTrusted 一致性 + 「仅此一次」恰好点一次并消费，均在 panel 测试。）
+- [x] **一次性说明** — 首次出现审批卡时说明当前模式与如何信任（对应上游欢迎页）。（完成 2026-12-16：`muse-enhance:approval-intro:v1` 本地标记，首次渲染浮层时附说明块；独立小键而非 state 字段，报备。）
+- [ ] **真机验收** — 清单第 2、3 项。（待真机：步骤已发 Rain。）
 
 ---
 
