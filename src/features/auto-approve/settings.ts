@@ -2,12 +2,13 @@
 // 折叠的最近活动与可信清单。数据经 approval-store（同浮层），事件经 mcb:aa-pending / mcb:aa-scan。
 // 信任/撤销（trust.js）在 AA7，导出/导入也在 AA7；本模块先提供表格的停用/删除。
 
-import { loadApprovalRules, loadApprovalState, patchApprovalRules } from '../../core/approval-store';
-import { LOG_LIMIT } from '../../config/approval-rules';
-import type { WaitingItem } from '../../config/approval-rules';
+import { loadApprovalRules, loadApprovalState, patchApprovalRules, saveApprovalRules, saveApprovalState } from '../../core/approval-store';
+import { LOG_LIMIT, sanitizeApprovalRules, sanitizeApprovalState } from '../../config/approval-rules';
+import type { ApprovalRules, WaitingItem } from '../../config/approval-rules';
 import { fields } from '../../ui/controls';
 import { approvalDataLevel } from './data';
 import { buildPendingItem } from './panel';
+import { rowLabel, rowStates, trustPlan, undoPatch, type TrustChange } from './trust';
 
 const LEVEL_TEXT: Record<string, string> = { A: '直接读取审批数据', B: '经扩展桥读取审批数据', C: '无审批数据（按钮按文案识别，购买只靠文案判断）' };
 const RESULT_TEXT: Record<string, string> = { allowed: '已放行', pending: '等待中', handled: '已处理', skipped: '已忽略' };
@@ -70,18 +71,83 @@ export function createApprovalControls(cfg: { approvalMode: 'off' | 'trusted' | 
       logList.append(empty);
       return;
     }
+    const rules = loadApprovalRules();
+    const settings = { ...rules, mode: cfg.approvalMode === 'off' ? 'trusted' : cfg.approvalMode, includeActions: cfg.approvalActions } as ApprovalRules & { mode: 'off' | 'trusted' | 'all'; includeActions: boolean };
+    const purchased = loadApprovalState().purchasePolicies;
+    const states = rowStates(settings, log, log, { last: lastChange, openKey, purchased });
+    let undoShown = false;
     for (const e of log) {
+      const st = states.get(e) ?? { state: '' as const };
       const row = document.createElement('div');
       row.className = 'aa-row';
       const name = document.createElement('span');
-      name.textContent = e.host || e.action || e.title || e.key;
+      name.textContent = rowLabel(e);
       const sub = document.createElement('small');
       sub.className = 'aa-muted';
-      sub.textContent = `${e.chat ? `${e.chat} · ` : ''}${RESULT_TEXT[e.result] ?? e.result}`;
+      sub.textContent = `${e.chat ? `${e.chat} · ` : ''}${RESULT_TEXT[e.result] ?? e.result}${st.state === 'trusted' ? ' · 已可信' : ''}`;
       row.append(name, sub);
+      if (st.state === 'trusted' && st.undo && !undoShown) {
+        const undoBtn = document.createElement('button');
+        undoBtn.type = 'button';
+        undoBtn.className = 'aa-mini';
+        undoBtn.textContent = '撤销';
+        undoBtn.addEventListener('click', () => {
+          const patch = undoPatch(loadApprovalRules(), lastChange!);
+          if (!patch) return;
+          lastChange = null;
+          patchApprovalRules(() => patch);
+          renderAll();
+          document.dispatchEvent(new CustomEvent('mcb:aa-scan'));
+        });
+        row.append(undoBtn);
+        undoShown = true;
+      } else if (st.state === 'offer') {
+        const trustBtn = document.createElement('button');
+        trustBtn.type = 'button';
+        trustBtn.className = 'aa-mini';
+        trustBtn.textContent = openKey === e.key ? '收起' : '信任';
+        trustBtn.addEventListener('click', () => {
+          openKey = openKey === e.key ? '' : e.key;
+          renderLog();
+        });
+        row.append(trustBtn);
+        if (openKey === e.key) {
+          const picksBox = document.createElement('div');
+          picksBox.className = 'aa-scopes';
+          for (const pick of e.chat ? (['any', 'only'] as const) : (['any'] as const)) {
+            const pickBtn = document.createElement('button');
+            pickBtn.type = 'button';
+            pickBtn.className = 'aa-mini';
+            pickBtn.textContent = pick === 'any' ? '任意会话' : `仅「${e.chat}」`;
+            pickBtn.addEventListener('click', () => {
+              const judge = { ...loadApprovalRules(), mode: cfg.approvalMode === 'off' ? 'trusted' : cfg.approvalMode, includeActions: cfg.approvalActions } as ApprovalRules & { mode: 'off' | 'trusted' | 'all'; includeActions: boolean };
+              const plan = trustPlan(judge, e, pick, loadApprovalState().purchasePolicies);
+              if (!plan?.change) return;
+              lastChange = plan.change;
+              patchApprovalRules(() => plan.patch);
+              openKey = '';
+              renderAll();
+              document.dispatchEvent(new CustomEvent('mcb:aa-scan'));
+            });
+            picksBox.append(pickBtn);
+          }
+          const cancel = document.createElement('button');
+          cancel.type = 'button';
+          cancel.className = 'aa-mini';
+          cancel.textContent = '取消';
+          cancel.addEventListener('click', () => {
+            openKey = '';
+            renderLog();
+          });
+          picksBox.append(cancel);
+          row.append(picksBox);
+        }
+      }
       logList.append(row);
     }
   };
+  let lastChange: TrustChange | null = null;
+  let openKey = '';
 
   // 折叠的可信清单：三张表，行内停用 / 删除
   const rulesDetails = document.createElement('details');
@@ -137,7 +203,60 @@ export function createApprovalControls(cfg: { approvalMode: 'off' | 'trusted' | 
   };
   const onPending = (e: Event) => renderPending((e as CustomEvent).detail ?? { count: 0, items: [] });
   const onScan = () => setTimeout(renderAll, 0);
-  root.append(statusLine, pendingBox, modeGrp, logDetails, rulesDetails);
+  const ioDetails = document.createElement('details');
+  ioDetails.className = 'aa-fold';
+  const ioSummary = document.createElement('summary');
+  ioSummary.textContent = '清单与记录导出 / 导入';
+  const ioBox = document.createElement('div');
+  ioBox.className = 'aa-rows';
+  const ioText = document.createElement('textarea');
+  ioText.className = 'aa-io-text';
+  ioText.placeholder = '粘贴导出的 JSON 导入；活动记录含域名与会话名，分享前自行确认';
+  const ioBtns = document.createElement('div');
+  ioBtns.className = 'aa-scopes';
+  const exportBtn = document.createElement('button');
+  exportBtn.type = 'button';
+  exportBtn.className = 'aa-mini';
+  exportBtn.textContent = '复制导出 JSON';
+  exportBtn.addEventListener('click', async () => {
+    const payload = { v: 1, rules: loadApprovalRules(), state: { ...loadApprovalState(), log: loadApprovalState().log.slice(0, LOG_LIMIT) } };
+    ioText.value = JSON.stringify(payload);
+    ioText.select();
+    try {
+      await navigator.clipboard.writeText(ioText.value);
+      exportBtn.textContent = '已复制 ✓';
+    } catch {
+      exportBtn.textContent = '已填入下方文本框';
+    }
+    setTimeout(() => {
+      exportBtn.textContent = '复制导出 JSON';
+    }, 1600);
+  });
+  const importBtn = document.createElement('button');
+  importBtn.type = 'button';
+  importBtn.className = 'aa-mini';
+  importBtn.textContent = '导入';
+  importBtn.addEventListener('click', () => {
+    try {
+      const raw = JSON.parse(ioText.value) as { rules?: unknown; state?: unknown };
+      const rules = sanitizeApprovalRules(raw.rules);
+      const state = sanitizeApprovalState(raw.state);
+      if (!rules.sites.length && !rules.chats.length && !rules.actions.length && !state.log.length) throw new Error('empty');
+      saveApprovalRules(rules);
+      saveApprovalState({ ...loadApprovalState(), ...state });
+      renderAll();
+      document.dispatchEvent(new CustomEvent('mcb:aa-scan'));
+    } catch {
+      ioSummary.textContent = '清单与记录导出 / 导入（导入失败：JSON 无效或没有可识别内容）';
+      setTimeout(() => {
+        ioSummary.textContent = '清单与记录导出 / 导入';
+      }, 2400);
+    }
+  });
+  ioBtns.append(exportBtn, importBtn);
+  ioBox.append(ioText, ioBtns);
+  ioDetails.append(ioSummary, ioBox);
+  root.append(statusLine, pendingBox, modeGrp, logDetails, rulesDetails, ioDetails);
   // 首次构建即渲染；后续事件驱动
   renderPending({ count: 0, items: [] });
   renderAll();
