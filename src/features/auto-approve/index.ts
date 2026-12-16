@@ -2,12 +2,17 @@
 // 自动审批插件（设计稿 §5.1 / §7）：扫描流程与调度。上游是 2 秒轮询 + 300ms 防抖，这里按规范
 // 改专属 MutationObserver 廉价预筛 + 单帧 rAF（§5.3），冷却常量全部照抄上游。AA3 范围：
 // 识别 → 决策 → 点击、handledElsewhere、等重绘、recordChats、linkActionPolicy、不可读提示、
-// 活动记录写入、待决计数事件（扩展 badge）。AA4 接待决清单落盘与浮层，AA5 接后台审批。
+// 活动记录写入、待决清单同步（log 行落盘 + 计数事件，扩展 badge）。浮层在 panel.ts（本批），
+// 后台审批在 AA5。
 
 import { cleanText } from '../../config/approval-rules';
 import type { WaitingItem } from '../../config/approval-rules';
-import { loadApprovalRules, loadApprovalState, patchApprovalRules, patchApprovalState } from '../../core/approval-store';
-import type { ApprovalRules } from '../../config/approval-rules';
+import {
+  loadApprovalRules, loadApprovalState, logEvidence, markConflicts, markInputChanged, mergeCards, patchApprovalRules,
+  patchApprovalState, ruleInput, sameInput, shareEvidence,
+} from '../../core/approval-store';
+import { LOG_LIMIT } from '../../config/approval-rules';
+import type { ApprovalRules, ApprovalState } from '../../config/approval-rules';
 import type { FeatureContext, FeaturePlugin, MuseConfig } from '../../types/config';
 import { cardKey, isPurchase, type ApprovalCardInfo } from './labels';
 import { canAutoApprove, clickTarget, type ApprovalPolicy } from './decide';
@@ -16,6 +21,7 @@ import {
   type CardButtons,
 } from './card';
 import { approve, type ScanCtx } from './click';
+import { initApprovalPanel } from './panel';
 import { readCard } from './data';
 
 const RETRY_AFTER_MS = 5000;
@@ -37,10 +43,12 @@ const linkedTitles = new Set<string>();
 const settleUntil = new WeakMap<HTMLElement, number>();
 const approving = new Map<string, number>();
 const heldRows = new Set<string>();
+// Log only: keys this tab had waiting or held when tracking was off, settled at the next tracking scan
+const untracked = new Set<string>();
 let unreadableSince = new Map<Element, number>();
 let lastUnreadable = { count: 0, at: 0 };
 let lastChats = '';
-let lastReportedCount = -1;
+let lastReported = '';
 
 const ctx: ScanCtx = {
   policy: () => {
@@ -53,6 +61,7 @@ const ctx: ScanCtx = {
 };
 
 let pluginCtx: FeatureContext | null = null;
+let panelCleanup: (() => void) | null = null;
 let observer: MutationObserver | null = null;
 let scheduled = false;
 let dirty = { cards: false, denyHint: false, full: false };
@@ -148,14 +157,96 @@ function syncUnreadable(now: number, tracking: boolean): void {
   }
 }
 
-// AA3 最小同步：只维护计数与 approve 的 waited 读取；待决落盘（log 行）与浮层在 AA4。
-function syncWaitingMin(waiting: Map<string, WaitingItem>): void {
-  for (const [key, item] of waiting) waitingState.set(key, item);
-  for (const key of [...waitingState.keys()]) if (!waiting.has(key)) waitingState.delete(key);
-  if (waitingState.size !== lastReportedCount) {
-    lastReportedCount = waitingState.size;
-    document.dispatchEvent(new CustomEvent('mcb:aa-pending', { detail: { count: waitingState.size } }));
+// 跟上一輪比對：新出現的記成等你決定，消失的代表使用者自己在 muse 處理了；log 行在
+// recordWaitingChanges 落盘，计数经 mcb:aa-pending 给 badge 与浮层（上游 sendMessage 的等价物）。
+function syncWaiting(waiting: WaitingItem[], now: number, tracking: boolean, trustedKeys: Set<string>): void {
+  if (!tracking) for (const k of [...waitingState.keys(), ...heldRows]) untracked.add(k);
+  if (!tracking) waiting = [];
+  const seen = new Set(waiting.map((w) => w.key));
+  const added = waiting.filter((w) => !waitingState.has(w.key));
+  const gone = tracking ? [...waitingState.keys()].filter((k) => !seen.has(k)) : [];
+  if (!tracking) waitingState.clear();
+  for (const w of added) waitingState.set(w.key, { ...w, ts: now });
+  for (const k of gone) waitingState.delete(k);
+  const refreshed = refreshEvidence(waiting, added);
+  // AA5：这里还有 blockedBanner 的清零（面板没有待决时）
+  const busy = (k: string) => approving.has(k) || trustedKeys.has(k);
+  if (!tracking) heldRows.clear();
+  // Back on: a card this tab left waiting or held while off and no longer sees turns 'handled' as a
+  // card that went away would, unless the feature is about to click it
+  const resumed = tracking ? [...untracked].filter((k) => !seen.has(k)) : [];
+  if (tracking) untracked.clear();
+  for (const k of [...gone, ...resumed]) if (busy(k)) heldRows.add(k);
+  const released = [...heldRows].filter((k) => !busy(k));
+  for (const k of released) heldRows.delete(k);
+  const handled = [...new Set([...gone.filter((k) => !busy(k)), ...released, ...resumed.filter((k) => !busy(k))])];
+  if (added.length || handled.length || refreshed.length) void recordWaitingChanges(added, handled, refreshed);
+  const report = [...waitingState.values()].map((i) => i.key).join('\n');
+  if (report === lastReported) return;
+  lastReported = report;
+  const items = [...waitingState.values()];
+  const cfg = pluginCtx?.getConfig();
+  document.dispatchEvent(new CustomEvent('mcb:aa-pending', {
+    detail: { count: items.length, items, mode: cfg?.approvalMode ?? 'trusted', includeActions: cfg?.approvalActions ?? false },
+  }));
+}
+
+// A card still waiting may be read with data this scan that an earlier scan could not read (bridge not
+// loaded yet, or several approvals at once); its waiting item takes the merged evidence, mixed unless
+// both reads hold one approval id. Returns the items that changed
+function refreshEvidence(waiting: WaitingItem[], added: WaitingItem[]): WaitingItem[] {
+  const refreshed: WaitingItem[] = [];
+  for (const w of waiting) {
+    const prev = waitingState.get(w.key);
+    if (!prev || added.includes(w)) continue;
+    const evidence = mergeCards(prev, w);
+    const inputChanged = !!prev.inputChanged || !!w.inputChanged || !sameInput(ruleInput(prev), ruleInput(w));
+    if (JSON.stringify(evidence) === JSON.stringify({ approvalId: prev.approvalId || '', approvalPolicy: prev.approvalPolicy || '', approvalHost: prev.approvalHost || '', purchase: prev.purchase ?? null, mixed: !!prev.mixed }) && inputChanged === !!prev.inputChanged) continue;
+    waitingState.set(w.key, { ...prev, ...evidence, ...(inputChanged && { inputChanged: true }) });
+    refreshed.push(waitingState.get(w.key)!);
   }
+  return refreshed;
+}
+
+// 待决 log 行落盘：消失的 pending 行改 handled，刷新的行并证据，新出现的写 pending 行（上游同式）。
+async function recordWaitingChanges(added: WaitingItem[], gone: string[], refreshed: WaitingItem[]): Promise<void> {
+  await patchApprovalState((data: ApprovalState) => {
+    // The log is shared by every muse tab, so a row is filled only by reads of the approval that wrote it
+    let log = data.log.map((e) => (gone.includes(e.key) && e.result === 'pending' ? { ...e, result: 'handled' as const } : e));
+    for (const w of refreshed) log = markInputChangedRows(shareEvidence(log, w).log, w);
+    const fresh: ApprovalState['log'] = [];
+    for (const w of added) {
+      const shared = shareEvidence(log, w);
+      log = shared.log;
+      // Another tab already lists this key; the Waiting list shows the earliest card of a key, so its
+      // row stays the one row, marked if this tab reads the card differently or reads another approval
+      if (log.some((e) => e.key === w.key && e.result === 'pending')) {
+        log = reuseWaitingRow(markInputChangedRows(log, w), w);
+        continue;
+      }
+      fresh.push({ ts: Date.now(), key: w.key, host: w.host, chat: w.chat, title: w.title, action: w.action, ...logEvidence(shared.evidence), site: w.site, result: 'pending', waitingInput: ruleInput(w), ...(w.inputChanged && { inputChanged: true }) });
+    }
+    return { log: markConflicts([...fresh, ...log]).slice(0, LOG_LIMIT), dismissed: data.dismissed.filter((k) => waitingState.has(k)) };
+  });
+}
+
+// 与 core 的 markInputChanged 相同的行标记，这里以 [w] 为 reads 的便捷封装
+const markInputChangedRows = (log: ApprovalState['log'], w: WaitingItem) => markInputChanged(log, w.key, [w]);
+
+// A key's waiting row read for another approval id is never reused silently: it is marked changed,
+// takes a purchase the read saw, and names the read's approval id so that approval's own rows are marked too
+function reuseWaitingRow(log: ApprovalState['log'], w: WaitingItem): ApprovalState['log'] {
+  const id = w.approvalId || '';
+  return log.map((e) => {
+    if (e.key !== w.key || e.result !== 'pending' || (e.approvalId || '') === id) return e;
+    const conflictsWith = id ? [...new Set([...(e.conflictsWith || []), id])] : e.conflictsWith;
+    return { ...e, inputChanged: true, ...(w.purchase === true && { purchase: true }), ...(conflictsWith && { conflictsWith }) };
+  });
+}
+
+// A spent key leaves usedOnce once storage drops it, so a later「仅此一次」for the same card works again
+function forgetUsedOnce(allowOnce: string[]): void {
+  for (const key of usedOnce) if (!allowOnce.includes(key)) usedOnce.delete(key);
 }
 
 // 掃描頁面上的審批卡：信任的按掉（AA4 起不信任的列進等你決定）。dirty.cards 由预筛给出。
@@ -167,8 +258,10 @@ function scan(tracking: boolean, denyFallback: boolean): void {
   recordChats();
   const cards = tracking && cfg ? [...approvalCards(denyFallback)] : [];
   rememberSeen(cards.map(([, b]) => b.approvalId));
+  forgetUsedOnce(allowOnce);
   const waiting = new Map<string, WaitingItem>();
   const busyCards = new Set<HTMLElement>();
+  const trustedKeys = new Set<string>();
   const policy = cfg ? policyOf(cfg) : ctx.policy();
   for (const [node, buttons] of cards) {
     const card = cardOf(node, buttons);
@@ -176,6 +269,7 @@ function scan(tracking: boolean, denyFallback: boolean): void {
     const key = cardKey(card);
     linkActionPolicy(card, rules);
     if (handledElsewhere(buttons, key, now)) {
+      trustedKeys.add(key);
       busyCards.add(buttons.body);
       continue;
     }
@@ -190,13 +284,15 @@ function scan(tracking: boolean, denyFallback: boolean): void {
       }
       continue;
     }
+    trustedKeys.add(key);
     // 批次卡有一項還在處理時 muse 不理同卡其他項目的點擊，一張卡一輪只按一項；
     // 按完 muse 會重畫整張卡（剩一項時變回單張卡、換新節點），等它畫完再按下一項，免得同一項又被按一次
     if (busyCards.has(buttons.body) || now < (settleUntil.get(buttons.body) || 0)) continue;
     busyCards.add(buttons.body);
     if (now - (handledAt.get(node) || 0) >= RETRY_AFTER_MS) void approve(ctx, node, buttons, card, key, onceOnly);
   }
-  syncWaitingMin(waiting);
+  // AA5 接「检阅」横幅后，这里补 upstream 的 banner 保留条件（其他会话收起只剩提示时不当作已处理）
+  syncWaiting([...waiting.values()], now, tracking, trustedKeys);
   try {
     syncUnreadable(now, tracking);
   } catch (err) {
@@ -233,6 +329,11 @@ export function scanNow(): void {
   }
 }
 
+/** 浮层写入规则/仅此一次后请求立即全量扫描（「信任后立即点掉」）。 */
+function onScanRequest(): void {
+  scheduleScan(true);
+}
+
 /** 观察器回调（测试用它驱动批次数）：命中预筛才排一帧；自生节点已在 prefilter 内忽略。 */
 export function applyMutationBatch(rs: MutationRecord[]): boolean {
   const nodes: Node[] = [];
@@ -267,6 +368,8 @@ export const approvalPlugin: FeaturePlugin = {
     alive = true;
     observer = new MutationObserver(applyMutationBatch);
     observer.observe(document.documentElement, { childList: true, subtree: true });
+    document.addEventListener('mcb:aa-scan', onScanRequest);
+    panelCleanup = initApprovalPanel();
     scheduleScan(true);
   },
   // 配置 / 规则变化与路由变化都走这里：全量扫描
@@ -291,10 +394,14 @@ export const approvalPlugin: FeaturePlugin = {
     linkedTitles.clear();
     approving.clear();
     heldRows.clear();
+    untracked.clear();
     unreadableSince = new Map();
     lastUnreadable = { count: 0, at: 0 };
     lastChats = '';
-    lastReportedCount = -1;
-    document.dispatchEvent(new CustomEvent('mcb:aa-pending', { detail: { count: 0 } }));
+    lastReported = '';
+    document.removeEventListener('mcb:aa-scan', onScanRequest);
+    panelCleanup?.();
+    panelCleanup = null;
+    document.dispatchEvent(new CustomEvent('mcb:aa-pending', { detail: { count: 0, items: [] } }));
   },
 };

@@ -1,0 +1,82 @@
+/* 自动审批浮层（设计稿 §9.2）。自有覆盖层、右下角固定；扁平选择器（happy-dom 级联测试约束），
+   深浅色跟随 html.mcb-dark 双套变量。 */
+
+aside[data-mcb-approval] {
+  position: fixed;
+  z-index: 2147483646;
+  right: 16px;
+  bottom: 16px;
+  width: min(340px, calc(100vw - 32px));
+  max-height: min(60vh, 480px);
+  overflow-y: auto;
+  background: #111827;
+  color: #f9fafb;
+  border: 1px solid #374151;
+  border-radius: 14px;
+  padding: 14px;
+  font: 13px/1.55 sans-serif;
+  box-shadow: 0 12px 40px #0008;
+}
+
+aside[data-mcb-approval] > b {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+
+aside[data-mcb-approval] .aa-intro {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  background: #1f2937;
+  border-radius: 8px;
+}
+
+aside[data-mcb-approval] .aa-item {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #374151;
+}
+
+aside[data-mcb-approval] .aa-item-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: baseline;
+}
+
+aside[data-mcb-approval] .aa-item-head small {
+  color: #9ca3af;
+  white-space: nowrap;
+}
+
+aside[data-mcb-approval] .aa-reason {
+  display: block;
+  margin-top: 4px;
+  color: #fbbf24;
+}
+
+aside[data-mcb-approval] .aa-scopes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+aside[data-mcb-approval] .aa-scopes button {
+  appearance: none;
+  border: 1px solid #4b5563;
+  background: #1f2937;
+  color: #f9fafb;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font: inherit;
+  cursor: pointer;
+}
+
+aside[data-mcb-approval] .aa-scopes button:hover {
+  background: #374151;
+}
+
+html.mcb-dark aside[data-mcb-approval] .aa-scopes button {
+  border-color: #475569;
+}
