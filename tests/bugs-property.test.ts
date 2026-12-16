@@ -2684,4 +2684,141 @@ describe('Historical Bugs -> Property-Based Tests', () => {
       { runs: 18, seed: 1215 },
     );
   });
+
+  it('[2a7c917e] code-block chrome is never marked as a message surface', () => {
+    forAll(
+      arb.record({
+        role: arb.constantFrom<'assistant' | 'user'>('assistant', 'user'),
+        native: arb.bool(),
+        paintedHeader: arb.bool(),
+        paintedWrapper: arb.bool(),
+      }),
+      ({ role, native, paintedHeader, paintedWrapper }) => {
+        const cfg: MuseConfig = { ...DEFAULTS, bubbles: true };
+        const engine = new DomEngine(() => cfg);
+        const scroll = document.createElement('div');
+        scroll.id = 'hatch-chat-scroll';
+        const row = document.createElement('div');
+        row.dataset.messageItem = '1';
+        row.dataset.messageRole = role;
+        const bubble = document.createElement('div');
+        bubble.className = 'hatch-chat-groupable-bubble';
+        bubble.style.cssText = 'background-color:#e9eaeb;border-radius:14px';
+        bubble.textContent = 'assistant reply';
+        const wrap = document.createElement('div');
+        wrap.className = 'hatch-md-code';
+        wrap.style.cssText = `border-radius:12px;${paintedWrapper ? 'background-color:#fff7ed' : 'background-color:transparent'}`;
+        let header: HTMLElement | null = null;
+        if (native) {
+          header = document.createElement('div');
+          header.className = 'hatch-md-code-header';
+          header.style.cssText = `border-radius:12px 12px 0 0;${paintedHeader ? 'background-color:#f59e0b0f' : 'background-color:transparent'}`;
+          header.innerHTML =
+            '<span>TypeScript</span><div class="hatch-md-code-actions"><button aria-label="复制代码"><svg></svg></button><button aria-label="下载代码"><svg></svg></button></div>';
+          wrap.appendChild(header);
+        }
+        const bodyWrap = document.createElement('div');
+        bodyWrap.className = 'ur-sm-code';
+        const pre = document.createElement('pre');
+        pre.innerHTML = '<code>const a = 1;</code>';
+        bodyWrap.appendChild(pre);
+        wrap.appendChild(bodyWrap);
+        bubble.appendChild(wrap);
+        row.appendChild(bubble);
+        scroll.appendChild(row);
+        document.body.replaceChildren(scroll);
+
+        mockRect(row, rect(0, 0, 720, 260));
+        mockRect(bubble, rect(0, 0, 640, 200));
+        mockRect(wrap, rect(0, 0, 600, 160));
+        mockRect(pre, rect(0, 40, 600, 120));
+        if (header) mockRect(header, rect(0, 0, 600, 40));
+
+        const block = new CodeBlock(pre, cfg);
+        block.update(cfg);
+        engine.markMessageSurfaces([row]);
+
+        expect(bubble.dataset.mcbMsgSurface).toBe(role);
+        for (const chrome of [wrap, header, pre]) {
+          if (!chrome) continue;
+          expect(chrome.hasAttribute('data-mcb-msg-surface')).toBe(false);
+          expect(chrome.hasAttribute('data-mcb-native-bubble')).toBe(false);
+        }
+        expect(wrap.querySelector('[data-mcb-msg-surface],[data-mcb-native-bubble]')).toBeNull();
+        block.dispose();
+        engine.dispose();
+      },
+      { runs: 40, seed: 1216 },
+    );
+  });
+
+  it('[900bdf50] watermark hover transition resolves for plain quotes as well as callouts', () => {
+    const rule = cssRules(runtimeCss).find(
+      (r) => /blockquote:not\(\.mcb-callout\)::after/.test(r.selector) && /transition\s*:/.test(r.body),
+    )!;
+    expect(rule).toBeTruthy();
+    const decl = /transition\s*:\s*([^;]+)/.exec(rule.body)![1];
+    forAll(
+      arb.constantFrom('plain', ...Object.keys(CALLOUT_META)),
+      (kind) => {
+        const cfg: MuseConfig = { ...DEFAULTS, phycat: true, phycatCallout: true };
+        document.documentElement.className = 'mcb-phycat mcb-phycat-callout mcb-phycat-wm';
+        const row = document.createElement('div');
+        row.dataset.messageItem = '1';
+        const bq = document.createElement('blockquote');
+        const p = document.createElement('p');
+        p.textContent = kind === 'plain' ? '引用正文' : `[!${kind}] 标题\n正文`;
+        bq.appendChild(p);
+        row.appendChild(bq);
+        document.body.replaceChildren(row);
+        if (kind !== 'plain') enhancePhycat(cfg, [row]);
+        expect(bq.classList.contains('mcb-callout')).toBe(kind !== 'plain');
+        expect(bq.matches(kind === 'plain' ? 'blockquote:not(.mcb-callout)' : 'blockquote.mcb-callout')).toBe(true);
+        expect(rule.selector).toContain(
+          kind === 'plain' ? 'blockquote:not(.mcb-callout)::after' : 'blockquote.mcb-callout::after',
+        );
+        // --co-ease is declared only on .mcb-callout; plain quotes need the fallback or their transition is invalid.
+        expect(decl).not.toMatch(/var\(--co-ease\s*\)/);
+        expect(decl).toContain('var(--co-ease, cubic-bezier(0.34, 1.56, 0.64, 1))');
+      },
+      { runs: 30, seed: 900 },
+    );
+  });
+
+  it('[7537f84e] assistant bubbles keep their native full width while user bubbles hug content', () => {
+    const fitRules = cssRules(runtimeCss).filter((r) => /(?:^|[;\s])width\s*:\s*fit-content\s*!important/.test(r.body));
+    expect(fitRules.length).toBeGreaterThan(0);
+    expect(
+      fitRules.some(
+        (r) =>
+          r.selector.includes('[data-mcb-msg-surface="user"]') &&
+          r.selector.includes('[data-message-role="user"] .hatch-chat-groupable-bubble'),
+      ),
+    ).toBe(true);
+    document.documentElement.className = 'mcb-bubbles';
+    document.head.innerHTML = `<style>${fitRules.map((r) => `${r.selector} { ${r.body} }`).join('\n')}</style>`;
+    forAll(
+      arb.record({
+        role: arb.constantFrom<'assistant' | 'user'>('assistant', 'user'),
+        withCode: arb.bool(),
+        media: arb.bool(),
+      }),
+      ({ role, withCode, media }) => {
+        const row = document.createElement('div');
+        row.dataset.messageRole = role;
+        row.dataset.messageItem = '1';
+        const bubble = document.createElement('div');
+        bubble.className = 'hatch-chat-groupable-bubble rounded-22 w-full';
+        bubble.dataset.mcbMsgSurface = role;
+        if (media) bubble.setAttribute('data-hatch-thread-media', 'true');
+        bubble.innerHTML = withCode
+          ? '<div class="hatch-md-code"><pre><code>const a = 1;</code></pre></div>'
+          : '<p>正文</p>';
+        row.appendChild(bubble);
+        document.body.replaceChildren(row);
+        expect(getComputedStyle(bubble).width).toBe(role === 'user' && !media ? 'fit-content' : '');
+      },
+      { runs: 60, seed: 7537 },
+    );
+  });
 });

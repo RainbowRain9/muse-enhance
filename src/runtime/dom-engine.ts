@@ -241,7 +241,7 @@ export class DomEngine {
     if (!this.getCfg().bubbles) { clearMarkers(ACT_ATTRS); return; }
     if (!targetRows) {
       for (const el of document.querySelectorAll('[data-mcb-actions]')) {
-        if (!el.querySelector('p,img,video,pre,table,blockquote')) continue;
+        if (!el.querySelector('p,img,video,pre,table,blockquote') && !el.closest('.hatch-md-code')) continue;
         rmAttrs(el, ACT_ATTRS); el.closest('[data-message-item]')?.removeAttribute('data-mcb-action-done');
       }
     }
@@ -249,7 +249,7 @@ export class DomEngine {
       if (!row.isConnected || row.closest(OWN) || (!targetRows && row.dataset.mcbActionDone === '1')) continue;
       const rr = bounds(row), box = new Set<HTMLElement>(), textOf = textCache();
       for (const btn of row.querySelectorAll<HTMLElement>('button')) {
-        if (btn.closest('[data-mcb-actions],[data-mcb-gen],[data-mcb-code-toolbar]')) continue;
+        if (btn.closest('[data-mcb-actions],[data-mcb-gen],[data-mcb-code-toolbar],.hatch-md-code')) continue;
         const br = bounds(btn), ok = ACTION_RE.test(`${btn.getAttribute('aria-label') || ''} ${btn.title || ''}`) || (!!btn.querySelector('svg') && !textOf(btn) && br.width > 0 && rr.right - br.right < 96);
         if (!ok) continue;
         let cur = btn.parentElement, top: HTMLElement | null = null;
@@ -290,7 +290,8 @@ export class DomEngine {
 
       const textOf = textCache(), rowLen = textOf(row).length;
       const cands = [...row.querySelectorAll<HTMLElement>('div,section,article,button')].filter((el) => {
-        if (el.closest(`${OWN},[data-mcb-gen],${TOOLBAR},pre,code,table,blockquote,.katex,.MathJax,mjx-container`) || el.querySelector(TOOLBAR)) return false;
+        if (el !== row && !el.matches('.hatch-chat-groupable-bubble') && el.closest('.hatch-chat-groupable-bubble')) return false;
+        if (el.closest(`${OWN},[data-mcb-gen],[data-mcb-code-toolbar],.hatch-md-code,${TOOLBAR},pre,code,table,blockquote,.katex,.MathJax,mjx-container`) || el.querySelector(TOOLBAR)) return false;
         const r = bounds(el);
         if (role === 'assistant' && el.matches(MEDIA_WRAP) && rowLen > textOf(el).length + 16) return false;
         const rem = el.dataset.mcbNativeBubble === role || el.classList.contains('hatch-chat-groupable-bubble');

@@ -47,6 +47,7 @@ describe('callout visual contract', () => {
       'filter: grayscale(100%)',
       'opacity: .25; transform: rotate(0) scale(1.1); filter: grayscale(0)',
       'cubic-bezier(0.34, 1.56, 0.64, 1)',
+      'transition: transform .4s var(--co-ease, cubic-bezier(0.34, 1.56, 0.64, 1))',
     ])
       expect(runtimeCss).toContain(frag);
     // Reduced-motion blanket rule still covers callout transitions.

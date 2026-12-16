@@ -95,6 +95,19 @@ describe('real-device native settings entry (Rain screenshot labels)', () => {
     host.cleanup();
   });
 
+  it('ignores the dialog tabindex when locating the nav list', () => {
+    const { surface } = realSettingsSurface('button', true);
+    surface.setAttribute('tabindex', '-1');
+    const host = new NativeSettingsHost({
+      onSelectBeautify: vi.fn(),
+      onDeselectBeautify: vi.fn(),
+      onOpenStandalone: vi.fn(),
+    });
+    expect(host.sync()).toBe(true);
+    expect(surface.querySelector('#mcb-native-nav-btn')).toBeTruthy();
+    host.cleanup();
+  });
+
   it('never scans the whole document for div/span/p when no host modal exists', () => {
     document.body.innerHTML = '<div><div>设置</div><div>普通内容</div></div>';
     const spy = vi.spyOn(Document.prototype, 'querySelectorAll');

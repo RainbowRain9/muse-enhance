@@ -524,3 +524,40 @@ describe('File preview Markdown & Phycat beautification', () => {
     );
   });
 });
+
+describe('code block native actions stay out of message action bars', () => {
+  it('does not mark code header copy/download as actions and keeps the bubble surface', () => {
+    const engine = new DomEngine(() => ({ ...DEFAULTS }));
+    document.body.innerHTML = `<div id="hatch-chat-scroll"><div data-message-item data-message-role="assistant">
+      <div class="hatch-chat-groupable-bubble"><div class="prose">
+        <div class="hatch-md-code"><div class="hatch-md-code-header"><span>ts</span><div class="hatch-md-code-actions">
+          <button aria-label="复制代码" data-testid="hatch-code-block-copy">copy</button>
+          <button aria-label="下载代码" data-testid="hatch-code-block-download">dl</button>
+        </div></div><pre><code>const a = 1;</code></pre></div>
+        <div class="rounded-18 border border-[var(--fill-divider)] bg-fill-primary p-3"><span>发布检查清单.md</span></div>
+      </div></div>
+      <div class="action-rail"><button aria-label="回复">reply</button></div>
+    </div></div>`;
+    const row = document.querySelector<HTMLElement>('[data-message-item]')!;
+    const bubble = document.querySelector<HTMLElement>('.hatch-chat-groupable-bubble')!;
+    const actions = document.querySelector<HTMLElement>('.hatch-md-code-actions')!;
+    const codeBtns = [...actions.querySelectorAll('button')];
+    const rail = document.querySelector<HTMLElement>('.action-rail')!;
+    mockRect(row, rect(0, 0, 720, 260));
+    mockRect(bubble, rect(0, 0, 640, 220));
+    const card = bubble.querySelector<HTMLElement>('.rounded-18')!;
+    mockRect(card, rect(20, 60, 320, 120));
+    mockRect(actions, rect(560, 4, 56, 28));
+    codeBtns.forEach((b, i) => {
+      mockRect(b, rect(560 + i * 28, 4, 28, 28));
+    });
+    mockRect(rail, rect(650, 200, 28, 28));
+    mockRect(rail.querySelector('button')!, rect(650, 200, 28, 28));
+    engine.markActionBars([row]);
+    engine.markMessageSurfaces([row]);
+    expect(actions.hasAttribute('data-mcb-actions')).toBe(false);
+    expect(codeBtns.some((b) => b.closest('[data-mcb-actions]'))).toBe(false);
+    expect(bubble.dataset.mcbMsgSurface).toBe('assistant');
+    engine.dispose();
+  });
+});

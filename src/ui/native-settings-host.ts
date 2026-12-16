@@ -39,7 +39,8 @@ function matchedNav(root: HTMLElement, items: HTMLElement[]): Pick<NativeSetting
   for (const item of matched) {
     let navList: HTMLElement | null = item.parentElement;
     while (navList && navList !== root && matched.filter((el) => navList!.contains(el)).length < 3) navList = navList.parentElement;
-    if (!navList || navList.closest(NAV_ITEM)) continue;
+    const blocker = navList?.closest(NAV_ITEM);
+    if (!navList || navList === root || (blocker && blocker !== root)) continue;
     const nativeItems = items.filter((el) => navList!.contains(el) && !LOGOUT_RE.test(cleanLabel(el)));
     if (nativeItems.length >= 3) return { navList, nativeItems };
   }
