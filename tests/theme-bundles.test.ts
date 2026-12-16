@@ -139,7 +139,7 @@ describe('theme bundles', () => {
         phycatTheme: 'golden',
         phycatH1Align: 'center',
         fontPreset: 'noto-serif',
-        fontSize: 17,
+        fontSize: 15,
         lineHeight: 1.85,
         letterSpacing: 0.005,
         timelineOpacity: 14,
@@ -163,7 +163,7 @@ describe('theme bundles', () => {
       msgPreset: 'custom',
       msgAiMode: 'color',
       phycatTheme: 'golden',
-      fontSize: 17,
+      fontSize: 15,
     });
 
     // 叠加正交磨砂材质：保留 Claude 配色与绑定状态
@@ -550,7 +550,7 @@ describe('theme bundles', () => {
     expect(cfg).toMatchObject({
       bgColor: '#262624',
       fontPreset: 'noto-serif',
-      fontSize: 17,
+      fontSize: 15,
       msgPreset: 'custom',
       msgRadius: 19,
       msgAiColor: '#2d2c29',

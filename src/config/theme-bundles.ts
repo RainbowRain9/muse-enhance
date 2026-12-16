@@ -179,7 +179,7 @@ export const BUILT_IN_THEMES: readonly ThemeBundle[] = [
   dual('default', '原版增强', '原生背景与字体，气泡随明暗切换', {}),
   dual('claude', 'Claude', '暖纸与炭色 · 微透宋体',
     { ...FRAMELESS, msgPreset: 'custom', msgAiMode: 'color', msgAiOpacity: 24, msgUserOpacity: 90, msgBlur: 16, msgSaturate: 160, msgRadius: 19, msgBorder: 'subtle', msgShadow: 'soft',
-      phycatTheme: 'golden', phycatH1Align: 'center', fontPreset: 'noto-serif', fontSize: 17, lineHeight: 1.85, letterSpacing: 0.005,
+      phycatTheme: 'golden', phycatH1Align: 'center', fontPreset: 'noto-serif', fontSize: 15, lineHeight: 1.85, letterSpacing: 0.005,
       timelineOpacity: 14, timelineBlur: 22, timelineRadius: 15, timelineBorder: 'luminous', timelineShadow: 'float' },
     { bgColor: '#faf9f5', ...colors('#fffdf9', '#f4f0e8', '#ece7dc', '#e4ded0') },
     { bgColor: '#262624', ...colors('#2d2c29', '#353430', '#30302e', '#3a3936') }),
