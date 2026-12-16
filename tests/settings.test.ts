@@ -689,18 +689,18 @@ describe('Stage 3: seven-column workspace', () => {
     expect(css).not.toMatch(/--v2-active-(?:ring|bg|fg)\s*:/);
     expect(css).not.toMatch(/--mcb-accent\s*:/);
     for (const re of [
-      /tab-btn\.is-active, #mcb-settings \.mcb-seg \.mcb-seg-on \{ background: var\(--v2-active-bg\); color: var\(--v2-active-fg\);[^}]*var\(--v2-active-ring\)/,
-      /input\[type="checkbox"\]:checked \{ background: var\(--v2-active-ring\); \}/,
-      /::-webkit-slider-thumb \{[^}]*border: 1px solid var\(--v2-active-ring\)/,
-      /\.mcb-chip\.mcb-chip-on \{ border-color: var\(--v2-active-ring\); \}/,
+      /tab-btn\.is-active, #mcb-settings \.mcb-seg \.mcb-seg-on \{ background: var\(--v2-active-bg\); color: var\(--v2-active-fg\);[^}]*var\(--v2-ring\)/,
+      /input\[type="checkbox"\]:checked \{ background: var\(--v2-ring\); \}/,
+      /::-webkit-slider-thumb \{[^}]*border: 1px solid var\(--v2-ring\)/,
+      /\.mcb-chip\.mcb-chip-on \{ border-color: var\(--v2-ring\); \}/,
       /\.mcb-badge,\.mcb-chip\.mcb-chip-on,\.mcb-theme-badge\) \{ color: var\(--v2-active-fg\); background: var\(--v2-active-bg\); \}/,
-      /\.mcb-native-nav-btn\.is-active \{[^}]*var\(--v2-active-bg\)[^}]*var\(--v2-active-fg\)[^}]*var\(--v2-active-ring\)/,
-      /#mcb-native-nav-btn:focus-visible[^{]*\{ outline: 2px solid var\(--v2-active-ring\)/,
+      /\.mcb-native-nav-btn\.is-active \{[^}]*var\(--v2-active-bg\)[^}]*var\(--v2-active-fg\)[^}]*var\(--v2-ring\)/,
+      /#mcb-native-nav-btn:focus-visible[^{]*\{ outline: 2px solid var\(--v2-ring\)/,
       /\.mcb-link-btn \{[^}]*color: var\(--mcb-accent\)/,
-      /:is\(select,input\[type="text"\],textarea\):focus \{ border-color: var\(--v2-active-ring\); \}/,
+      /:is\(select,input\[type="text"\],textarea\):focus \{ border-color: var\(--v2-ring\); \}/,
       // The selection ring is state-gated: resting theme cards and code theme tiles keep the neutral border and only tint it on hover.
-      /#mcb-settings :is\(\.mcb-theme-card,\.mcb-code-theme-tile,\.mcb-btn\)\.is-active \{ color: var\(--mcb-fg\); border-color: var\(--v2-active-ring\); box-shadow: 0 0 0 1\.5px var\(--v2-active-ring\); \}/,
-      /#mcb-settings :is\(\.mcb-theme-card,\.mcb-code-theme-tile\):not\(\.is-active\):hover \{ border-color: color-mix\(in srgb, var\(--v2-active-ring\) 34%, var\(--mcb-border\)\); \}/,
+      /#mcb-settings :is\(\.mcb-theme-card,\.mcb-code-theme-tile,\.mcb-btn\)\.is-active \{ color: var\(--mcb-fg\); border-color: var\(--v2-ring\); box-shadow: 0 0 0 1\.5px var\(--v2-ring\); \}/,
+      /#mcb-settings :is\(\.mcb-theme-card,\.mcb-code-theme-tile\):not\(\.is-active\):hover \{ border-color: color-mix\(in srgb, var\(--v2-ring\) 34%, var\(--mcb-border\)\); \}/,
     ])
       expect(css).toMatch(re);
 

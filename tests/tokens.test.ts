@@ -42,13 +42,13 @@ const ALPHA: Record<'light' | 'dark', number> = { light: 0.13, dark: 0.22 };
 function expectLegible(tok: AccentTokens, tone: 'light' | 'dark') {
   const surface = ACCENT_SURFACE[tone],
     ink = read(tok['mcb-accent']),
-    ring = read(tok['v2-active-ring']),
+    ring = read(tok['v2-ring']),
     fg = read(tok['v2-active-fg']);
   const pill = mixRgb(surface, ring, ALPHA[tone]);
   expect(wcagContrast(ink, surface)).toBeGreaterThanOrEqual(4.5);
   expect(wcagContrast(ring, surface)).toBeGreaterThanOrEqual(3);
   expect(wcagContrast(fg, pill)).toBeGreaterThanOrEqual(4.5);
-  expect(tok['v2-active-bg']).toBe(tok['v2-active-ring'].replace(/, 1\.00\)$/, `, ${ALPHA[tone].toFixed(2)})`));
+  expect(tok['v2-active-bg']).toBe(tok['v2-ring'].replace(/, 1\.00\)$/, `, ${ALPHA[tone].toFixed(2)})`));
 }
 
 describe('parseRgb: one parser for hex, rgb() and hsl()', () => {
@@ -255,7 +255,7 @@ describe('resolveAccentTokens', () => {
     // An unparsable source resolves to the stock blue instead of throwing.
     const stock = resolveAccentTokens(base({ msgUserColor: '#4d6bfe' }), false);
     expect(stock['mcb-accent']).toBe('rgba(69, 96, 228, 1.00)');
-    expect(stock['v2-active-ring']).toBe('rgba(77, 107, 254, 1.00)');
+    expect(stock['v2-ring']).toBe('rgba(77, 107, 254, 1.00)');
     for (const bad of ['nope', '', '#12', 'rgb(1,2)', 'hsl(x)'])
       expect(resolveAccentTokens(base({ msgUserColor: bad }), false)).toEqual(stock);
   });
@@ -263,14 +263,14 @@ describe('resolveAccentTokens', () => {
   it('leaves an already readable accent untouched', () => {
     expect(resolveAccentTokens(base({ msgUserColor: '#0044cc' }), false)).toEqual({
       'mcb-accent': 'rgba(0, 68, 204, 1.00)',
-      'v2-active-ring': 'rgba(0, 68, 204, 1.00)',
+      'v2-ring': 'rgba(0, 68, 204, 1.00)',
       'v2-active-bg': 'rgba(0, 68, 204, 0.13)',
       'v2-active-fg': 'rgba(0, 68, 204, 1.00)',
     });
     // On the dark surface the ink and ring stay, but the pill text needs extra lift to read on its own tint.
     expect(resolveAccentTokens(base({ msgUserColor: '#66aaff' }), true)).toEqual({
       'mcb-accent': 'rgba(102, 170, 255, 1.00)',
-      'v2-active-ring': 'rgba(102, 170, 255, 1.00)',
+      'v2-ring': 'rgba(102, 170, 255, 1.00)',
       'v2-active-bg': 'rgba(102, 170, 255, 0.22)',
       'v2-active-fg': 'rgba(151, 197, 255, 1.00)',
     });
@@ -330,7 +330,7 @@ describe('resolveAccentTokens', () => {
         for (const [tone, dark] of TONES) {
           const tok = resolveAccentTokens(base({ msgUserColor: hex(rgb) }), dark);
           expectLegible(tok, tone);
-          expect(Object.keys(tok).sort()).toEqual(['mcb-accent', 'v2-active-bg', 'v2-active-fg', 'v2-active-ring']);
+          expect(Object.keys(tok).sort()).toEqual(['mcb-accent', 'v2-active-bg', 'v2-active-fg', 'v2-ring']);
           // Corrected toward black on the light surface and toward white on the dark one, never sideways.
           const shift = read(tok['mcb-accent']).map((v, i) => v - rgb[i]);
           if (dark) expect(Math.min(...shift)).toBeGreaterThanOrEqual(0);

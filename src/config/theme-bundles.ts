@@ -13,7 +13,7 @@ export const THEME_GROUPS = {
     'msgBlur', 'msgSaturate', 'msgRadius', 'msgBorder', 'msgShadow', 'msgSyncComposer'],
   phy: ['phycat', 'phycatTheme', 'phycatCustomId', 'phycatH1Align', 'phycatH2Style', 'phycatCallout', 'phycatMark', 'phycatHeading', 'phycatWatermark'],
   font: ['fontPreset', 'customFont', 'monoPreset', 'customMono', 'fontScope',
-    'fontSize', 'lineHeight', 'letterSpacing', 'loadWebFont', 'customFontUrl'],
+    'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'loadWebFont', 'customFontUrl'],
 } as const satisfies Record<string, readonly (keyof MuseConfig)[]>;
 export const THEME_KEYS = ['bubbles', 'polish', ...Object.values(THEME_GROUPS).flat()] as const;
 export type ThemeKey = (typeof THEME_KEYS)[number];

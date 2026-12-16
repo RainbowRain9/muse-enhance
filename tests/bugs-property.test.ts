@@ -485,6 +485,7 @@ describe('Historical Bugs -> Property-Based Tests', () => {
           timelineWidth: width,
           timelineCompact: false,
           timelineDock: DEFAULTS.timelineDock,
+          timelineStyle: DEFAULTS.timelineStyle,
         };
         const layout = timelineLayout(box, cfg, vw);
         const boxW = Math.floor(right - left);
@@ -2522,7 +2523,7 @@ describe('Historical Bugs -> Property-Based Tests', () => {
       settings.append(p);
       return p;
     };
-    const ringProbe = probe('var(--v2-active-ring)'),
+    const ringProbe = probe('var(--v2-ring)'),
       neutralProbe = probe('var(--mcb-border)');
     /** Same order as the app: the runtime re-resolves the accent tokens, then the panel syncs. */
     const syncPage = () => {

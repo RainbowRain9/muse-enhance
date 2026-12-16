@@ -210,18 +210,18 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
 
   const applyRootTokens = () => {
     const bf = resolveBodyFont(cfg), mf = resolveMonoFont(cfg);
-    const sz = Number(cfg.fontSize) >= 13, lh = Number(cfg.lineHeight) >= 1.4, ls = Number(cfg.letterSpacing) > 0;
+    const sz = Number(cfg.fontSize) >= 13, fw = !!bf || Number(cfg.fontWeight) !== 400, lh = Number(cfg.lineHeight) >= 1.4, ls = Number(cfg.letterSpacing) > 0;
     const mdW = !!cfg.mdPreview && Number(cfg.mdPreviewWidth) >= 680;
     const sug = !!cfg.chatSuggestions;
     setClasses(doc, {
       'mcb-bubbles': !!cfg.bubbles, 'mcb-polish': !!cfg.polish, 'mcb-md-preview': !!cfg.mdPreview, 'mcb-md-width-on': mdW,
       'mcb-sug-on': sug, 'mcb-sug-pill': sug && cfg.chatSuggestionStyle === 'pill', 'mcb-sug-soft': sug && cfg.chatSuggestionStyle === 'soft',
       'mcb-font-body-on': !!bf, 'mcb-font-mono-on': !!mf, 'mcb-font-scope-chat': cfg.fontScope !== 'global', 'mcb-font-scope-global': cfg.fontScope === 'global',
-      'mcb-font-size-on': sz, 'mcb-line-height-on': lh, 'mcb-letter-spacing-on': ls,
+      'mcb-font-size-on': sz, 'mcb-font-weight-on': fw, 'mcb-line-height-on': lh, 'mcb-letter-spacing-on': ls,
     });
     setVars(doc, {
       width: `${cfg.width}px`, mdWidth: mdW ? `${cfg.mdPreviewWidth}px` : '',
-      fontBody: bf, fontMono: mf, fontSize: sz ? `${cfg.fontSize}px` : '', lineHeight: lh ? String(cfg.lineHeight) : '', letterSpacing: ls ? `${cfg.letterSpacing}em` : '',
+      fontBody: bf, fontMono: mf, fontSize: sz ? `${cfg.fontSize}px` : '', fw: fw ? String(cfg.fontWeight) : '', lineHeight: lh ? String(cfg.lineHeight) : '', letterSpacing: ls ? `${cfg.letterSpacing}em` : '',
     });
     applyPhycatThemeVars(cfg, doc); applyAccent(); applyBackground(false);
     safe('customCss', () => applyCustomCss(cfg));

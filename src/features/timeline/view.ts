@@ -198,7 +198,7 @@ export class TimelineView {
     this.list.scrollTop = 0; this.syncCount();
   }
 
-  configure(cfg: TimelineConfig) { this.nav.dataset.position = cfg.timelinePosition; this.nav.dataset.trigger = cfg.timelineTrigger; this.nav.dataset.compact = String(cfg.timelineCompact); }
+  configure(cfg: TimelineConfig) { this.nav.dataset.position = cfg.timelinePosition; this.nav.dataset.trigger = cfg.timelineTrigger; this.nav.dataset.compact = String(cfg.timelineCompact); this.nav.dataset.style = cfg.timelineStyle; }
 
   private makeRow(i: number, title: string) {
     const tick = document.createElement('button'), item = document.createElement('button');

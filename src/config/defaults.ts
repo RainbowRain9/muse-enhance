@@ -9,6 +9,7 @@ export const TIMELINE_DEFAULTS: TimelineConfig = {
   timelineOffset: 8,
   timelineWidth: 336,
   timelineCompact: false,
+  timelineStyle: 'glass',
   timelineDock: 50,
 };
 export const TIMELINE_RANGES = { timelineOffset: [4, 32], timelineWidth: [260, 420] } as const;
@@ -65,8 +66,8 @@ export const DEFAULTS: MuseConfig = {
   customFont: '',
   monoPreset: 'default',
   customMono: '',
-  fontScope: 'chat',
-  fontSize: 0,
+  fontScope: 'global',
+  fontSize: 0, fontWeight: 400,
   lineHeight: 0,
   letterSpacing: 0,
   loadWebFont: true,
@@ -145,7 +146,7 @@ const ENUM_CONFIG_SETS: Partial<Record<keyof MuseConfig, ReadonlySet<string>>> =
   fontScope: choices('chat global'),
   timelinePosition: choices('left right'),
   timelineTrigger: choices('hover click'),
-  codeTheme: choices('auto one-dark tokyo-night tokyo-night-day github-dark github-light catppuccin-mocha catppuccin-latte nord'),
+  timelineStyle: choices('glass solid'),  codeTheme: choices('auto one-dark tokyo-night tokyo-night-day github-dark github-light catppuccin-mocha catppuccin-latte nord'),
   themeMode: choices('auto light dark'),
   chatSuggestionStyle: choices('rail pill soft'),
   approvalMode: choices('off trusted all'),
@@ -157,14 +158,14 @@ export const RANGES = {
   timelineOffset: [...TIMELINE_RANGES.timelineOffset, 1], timelineWidth: [...TIMELINE_RANGES.timelineWidth, 4], timelineDock: [0, 100, 1],
   bgOverlay: [0, 90, 5], bgBlur: [0, 24, 1], msgAiOpacity: [0, 100, 2], msgUserOpacity: [10, 100, 2],
   msgBlur: [0, 32, 1], msgSaturate: [100, 200, 5], msgRadius: [6, 26, 1],
-  fontSize: [12.5, 20, 0.5], lineHeight: [1.35, 2.1, 0.05], letterSpacing: [0, 0.08, 0.005],
+  fontSize: [12.5, 20, 0.5], fontWeight: [300, 700, 50], lineHeight: [1.35, 2.1, 0.05], letterSpacing: [0, 0.08, 0.005],
 } as const;
 export function sanitizeConfigNumber(key: keyof MuseConfig, n: number): number {
   if (key === 'bgToneOverlay') key = 'bgOverlay';
   if (!Object.hasOwn(RANGES, key)) return n;
   const [min, max] = RANGES[key as keyof typeof RANGES];
   if (key === 'fontSize' && n < 13 || key === 'lineHeight' && n < 1.4 || key === 'mdPreviewWidth' && n < 680) return 0;
-  const scale = key === 'fontSize' ? 2 : key === 'lineHeight' ? 100 : key === 'letterSpacing' ? 1000 : 1;
+  const scale = key === 'fontWeight' ? 0.02 : key === 'fontSize' ? 2 : key === 'lineHeight' ? 100 : key === 'letterSpacing' ? 1000 : 1;
   return clamp(Math.round(n * scale) / scale, min, max);
 }
 

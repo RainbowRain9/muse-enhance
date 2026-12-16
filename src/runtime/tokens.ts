@@ -136,7 +136,7 @@ export function readableSurface(fills: RgbTuple[], alpha: number, bgs: RgbTuple[
 }
 
 /** Accent CSS variables: ink and ring for plain surfaces, plus the selected-state tint and the ink read on top of it. */
-export type AccentTokens = { 'mcb-accent': string; 'v2-active-ring': string; 'v2-active-bg': string; 'v2-active-fg': string };
+export type AccentTokens = { 'mcb-accent': string; 'v2-ring': string; 'v2-active-bg': string; 'v2-active-fg': string };
 /** Hardest surfaces an accent must survive: a little darker than the light tab track and lighter than the raised dark card, so an off-white or off-black native host still reads. */
 export const ACCENT_SURFACE: Record<'light' | 'dark', RgbTuple> = { light: [238, 239, 241], dark: [54, 56, 63] };
 
@@ -157,7 +157,7 @@ export function resolveAccentTokens(cfg: MuseConfig, pageDark: boolean): AccentT
   const surface = ACCENT_SURFACE[pageDark ? 'dark' : 'light'], a = pageDark ? 0.22 : 0.13;
   const rgb = parseRgb(cfg.phycat ? resolvePhycatPalette(cfg, pageDark).primary : cfg.bgMode === 'preset' ? getBgPreset(cfg.bgPreset).accent : cfg.msgUserColor) ?? [77, 107, 254];
   const ring = fitContrast(rgb, surface, 3), ink = fitContrast(rgb, surface, 4.5);
-  return { 'mcb-accent': rgbaStr(ink, 1), 'v2-active-ring': rgbaStr(ring, 1), 'v2-active-bg': rgbaStr(ring, a), 'v2-active-fg': rgbaStr(fitContrast(ink, surface, 4.5, mixRgb(surface, ring, a)), 1) };
+  return { 'mcb-accent': rgbaStr(ink, 1), 'v2-ring': rgbaStr(ring, 1), 'v2-active-bg': rgbaStr(ring, a), 'v2-active-fg': rgbaStr(fitContrast(ink, surface, 4.5, mixRgb(surface, ring, a)), 1) };
 }
 
 function deco(borderStyle: MsgBorderStyle, shadowStyle: MsgShadowStyle, dark: boolean) {

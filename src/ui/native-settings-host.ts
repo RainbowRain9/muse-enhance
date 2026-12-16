@@ -26,7 +26,9 @@ function navItems(root: HTMLElement): HTMLElement[] {
   const ok = (el: HTMLElement) => !el.closest(`${EXCL},[hidden],[aria-hidden="true"]`);
   const std = [...root.querySelectorAll<HTMLElement>(NAV_ITEM)].filter(ok);
   // Real nav rows may be plain divs: innermost short-label rows; matchedNav demands a >=3 cluster.
-  const generic = [...root.querySelectorAll<HTMLElement>('div,span,li,p')].filter((el) => ok(el) && el.childElementCount <= 2 && isTabish(el) && ![...el.children].some(isTabish) && !std.some((b) => el.contains(b) || b.contains(el)));
+  const cand = [...root.querySelectorAll<HTMLElement>('div,span,li,p')].filter((el) => ok(el) && el.childElementCount <= 3 && isTabish(el) && !std.some((b) => el.contains(b) || b.contains(el)));
+  const generic // Prefer the row (icon+label) over its label leaf.
+     = cand.filter((el) => !cand.some((o) => o !== el && o.contains(el)));
   return [...std, ...generic];
 }
 
@@ -93,13 +95,14 @@ function hasSettingsTitle(root: HTMLElement): boolean {
   return false;
 }
 
+let lastDiag = ''; const diag = (m: string) => { if (m !== lastDiag) console.info('[muse-enhance] native', lastDiag = m); };
 export function findNativeSettingsDialog(doc: Document = document): NativeSettingsHostElements | null {
   const vw = doc.defaultView?.innerWidth || doc.documentElement.clientWidth || 0;
   const vh = doc.defaultView?.innerHeight || doc.documentElement.clientHeight || 0;
   const narrow = vw <= NARROW_MAX_WIDTH;
   for (const d of doc.querySelectorAll<HTMLElement>(DIALOG)) {
     if (!isOpenDialog(d)) continue;
-    const f = findHost(d, narrow); if (f) return f;
+    const f = findHost(d, narrow); if (f) { diag(`inject items=${f.nativeItems.length}`); return f; }
   }
   for (const t of doc.querySelectorAll<HTMLElement>(TITLE_SELECTOR)) {
     if (t.closest(`${DIALOG},${EXCL}`) || t.childElementCount > 0 || !SETTINGS_TITLE_RE.test(cleanLabel(t))) continue;
@@ -107,7 +110,7 @@ export function findNativeSettingsDialog(doc: Document = document): NativeSettin
       if (p.closest(EXCL)) break;
       const r = bounds(p);
       const full = !vw || !vh ? r.width >= 300 && r.height >= 280 : r.width >= vw * 0.55 && r.height >= vh * 0.45;
-      if (full && isOpenDialog(p)) { const f = findHost(p, narrow); if (f) return f; }
+      if (full && isOpenDialog(p)) { const f = findHost(p, narrow); if (f) { diag(`inject items=${f.nativeItems.length}`); return f; } }
     }
   }
   return null;

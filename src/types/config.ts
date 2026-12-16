@@ -49,6 +49,7 @@ export interface TimelineConfig {
   timelineOffset: number;
   timelineWidth: number;
   timelineCompact: boolean;
+  timelineStyle: 'glass' | 'solid';
   /** Phone handle: share (0–100) of the free vertical travel where it rests, 50 = mid-screen. Dragging rewrites it. */
   timelineDock: number;
 }
@@ -81,7 +82,7 @@ export interface MuseConfig extends CodeBlockConfig, TimelineConfig, MdPreviewCo
   monoPreset: string;
   customMono: string;
   fontScope: FontScope;
-  fontSize: number;
+  fontSize: number; fontWeight: number;
   lineHeight: number;
   letterSpacing: number;
   loadWebFont: boolean;

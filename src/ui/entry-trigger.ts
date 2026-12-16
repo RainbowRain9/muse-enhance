@@ -59,7 +59,10 @@ function position(doc: Document, scan: AnchorScan, vw: number, vh: number, float
     for (const x of [Math.round(anchor.left - 8 - w), Math.round(anchor.right + 8)])
       if (top >= 4 && top + height <= 104 && free(x, top, w, height, controls)) return { topbar: true, right: vw - x - w, top, height };
   }
-  if (!narrow) return null;
+  if (!narrow) {
+    if (floating) return null;
+    return { topbar: true, right: EDGE, top: 56, height: 36 };
+  }
   // 顶栏拥挤时沿侧边向下寻找空位，避免与后挂载的右下目录争用输入框上方。
   const first = Math.ceil(minY + EDGE), right = Math.floor(maxX - ICON_SIZE);
   for (let top = first; top + ICON_SIZE <= maxY; top = top === first ? Math.max(96, first + 40) : top + 40) {

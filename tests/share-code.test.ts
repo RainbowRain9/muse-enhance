@@ -129,6 +129,7 @@ const NUMERIC_EDGES: Partial<Record<ShareKey, readonly number[]>> = {
   msgSaturate: [100, 145, 200],
   msgRadius: [6, 16, 26],
   fontSize: [0, 13, 15.5, 20],
+  fontWeight: [300, 400, 650, 700],
   lineHeight: [0, 1.4, 1.78, 2.1],
   letterSpacing: [0, 0.005, 0.08],
 };
@@ -220,8 +221,9 @@ function kitchenSinkConfig(): MuseConfig {
       customFont: 'Test Font',
       monoPreset: 'custom',
       customMono: 'Test Mono',
-      fontScope: 'global',
+      fontScope: 'chat',
       fontSize: 20,
+      fontWeight: 650,
       lineHeight: 2.1,
       letterSpacing: 0.08,
       loadWebFont: false,

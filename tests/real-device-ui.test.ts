@@ -3,6 +3,8 @@ import { DEFAULTS } from '../src/config/defaults';
 import { hostModalOpen } from '../src/core/overlay';
 import { timelineLayout } from '../src/features/timeline/layout';
 import { NativeSettingsHost } from '../src/ui/native-settings-host';
+import { EntryTriggerController } from '../src/ui/entry-trigger';
+import { sanitizeConfigPatch, ALL_CONFIG_KEYS } from '../src/config/defaults';
 import { forAll, arb } from './pbt';
 import timelineCss from '../src/features/timeline/style.css?raw';
 
@@ -136,7 +138,7 @@ describe('timeline modal layering and panel geometry', () => {
 
   it('panel hugs the rail and items are denser (style contract)', () => {
     expect(timelineCss).toMatch(/#mcb-panel-list \{[^}]*padding-right: 4px; width: calc\(var\(--tl-width\) \+ 4px\)/);
-    expect(timelineCss).toMatch(/#mcb-timeline \.mcb-item \{[^}]*padding: 6px 8px 6px 6px;[^}]*line-height: 18px/);
+    expect(timelineCss).toMatch(/#mcb-timeline \.mcb-item \{[^}]*padding: 4px 7px 4px 5px;[^}]*line-height: 17px/);
     expect(timelineCss).toMatch(/#mcb-list-body \{[^}]*scroll-padding-top: 4px/);
     expect(timelineCss).not.toMatch(/z-index: 2147482999/);
   });
@@ -164,5 +166,55 @@ describe('hatch-md-code-header layout (DOM Review 779d7d41)', () => {
     );
     expect(css).toMatch(/\.hatch-md-code-header button \{[^}]*min-width: 28px;[^}]*height: 28px/);
     block.dispose();
+  });
+});
+
+describe('entry capsule fallback + native icon rows + timeline card style', () => {
+  it('desktop topbar mode shows a clickable capsule even with no anchor', () => {
+    Object.defineProperty(window, 'innerWidth', { value: 1478, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: 1001, configurable: true });
+    const root = document.createElement('div');
+    document.body.append(root);
+    let toggled = 0;
+    const ctrl = new EntryTriggerController({ root, getMode: () => 'topbar', onToggle: () => toggled++ });
+    ctrl.update(true);
+    const btn = root.querySelector<HTMLButtonElement>('#mcb-trigger-topbar')!;
+    expect(btn.hidden).toBe(false);
+    btn.click();
+    expect(toggled).toBe(1);
+    ctrl.dispose();
+  });
+
+  it('native nav rows of svg+label divs inject before logout', () => {
+    const surface = document.createElement('div');
+    surface.setAttribute('role', 'dialog');
+    surface.innerHTML =
+      '<div class="shell"><div class="side"><div>设置</div><nav class="nav"></nav></div><div class="content"><div>通用</div><section>Meta 账户</section></div></div>';
+    const nav = surface.querySelector('.nav')!;
+    for (const l of [...REAL_LABELS, '退出']) {
+      const row = document.createElement('div');
+      row.innerHTML = `<svg viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg><span>${l}</span>`;
+      nav.append(row);
+    }
+    document.body.append(surface);
+    const host = new NativeSettingsHost({
+      onSelectBeautify: vi.fn(),
+      onDeselectBeautify: vi.fn(),
+      onOpenStandalone: vi.fn(),
+    });
+    expect(host.sync()).toBe(true);
+    const btn = nav.querySelector('#mcb-native-nav-btn')!;
+    expect(btn).toBeTruthy();
+    expect(btn.nextElementSibling?.textContent).toContain('退出');
+    host.cleanup();
+  });
+
+  it('timeline card style defaults keep current glass look; sanitize rejects unknown', () => {
+    expect(DEFAULTS.timelineStyle).toBe('glass');
+
+    expect(sanitizeConfigPatch({ timelineStyle: 'solid' }, ALL_CONFIG_KEYS).patch.timelineStyle).toBe('solid');
+    expect(sanitizeConfigPatch({ timelineStyle: 'hacked' }, ALL_CONFIG_KEYS).patch.timelineStyle).toBeUndefined();
+    for (const st of ['solid']) expect(timelineCss).toContain(`html #mcb-timeline[data-style="${st}"] { --tg:`);
+    expect(timelineCss).toContain('font-size: 12px; line-height: 17px');
   });
 });

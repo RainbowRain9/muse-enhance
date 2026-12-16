@@ -202,6 +202,7 @@ export function mountSettings(
     ...fonts(false), ...fonts(true),
     scope('mcb-scope-seg', 'fontScope', 'scope'),
     mkRng('mcb-fontsize-range', 'fontSize', '正文字号', v => v ? `${v}px` : '默认'),
+    mkRng('mcb-fw-range', 'fontWeight', '正文字重', v => v === 400 ? '400 默认' : String(v)),
     mkRng('mcb-lh-range', 'lineHeight', '正文行高', v => v ? v.toFixed(2) : '默认'),
     mkRng('mcb-ls-range', 'letterSpacing', '字间距', v => v ? `${v}em` : '默认'),
     mkChk('mcb-webfont-toggle', 'loadWebFont', '自动加载在线 WebFont'),
@@ -360,7 +361,7 @@ export function mountSettings(
     lastFocus = null;
     // Muse 原生 Sheet / Dialog 的退场：面板滑出、遮罩淡出后才真正隐藏；没有动画在跑时立即隐藏。
     settingsEl.dataset.state = backdrop.dataset.state = 'closed';
-    afterExit(settingsEl, () => { settingsEl.hidden = true; }); afterExit(backdrop, () => { backdrop.hidden = true; });
+    afterExit(settingsEl, () => { settingsEl.hidden = true; }); afterExit(backdrop, () => { backdrop.hidden = true; triggerCtrl.update(); }); triggerCtrl.update();
   };
   const toggle = (tab?: string) => { if (!shown) open(tab); else if (!tab || mapLegacyTab(tab) === activeTab) close(); else if (embedded) switchTab(tab); else open(tab); };
 

@@ -90,14 +90,14 @@ it('routes Alt+F / Alt+P through the booted app and keeps the accent variables i
         : cfg.msgUserColor;
     expect(cssVar('--mcb-accent')).toBe(rgbaStr(fitContrast(parseRgb(source)!, ACCENT_SURFACE[tone], 4.5), 1));
     expect(wcagContrast(rgb(cssVar('--mcb-accent')), ACCENT_SURFACE[tone])).toBeGreaterThanOrEqual(4.5);
-    expect(wcagContrast(rgb(cssVar('--v2-active-ring')), ACCENT_SURFACE[tone])).toBeGreaterThanOrEqual(3);
+    expect(wcagContrast(rgb(cssVar('--v2-ring')), ACCENT_SURFACE[tone])).toBeGreaterThanOrEqual(3);
     expect(cssVar('--v2-active-bg')).toMatch(dark ? /, 0\.22\)$/ : /, 0\.13\)$/);
   };
 
   // One seven-column panel; the four accent variables live inline on <html>, not in any stylesheet.
   expect(document.querySelectorAll('#mcb-settings')).toHaveLength(1);
   expect(settings.querySelectorAll('.mcb-v2-tab-btn')).toHaveLength(7);
-  for (const name of ['--mcb-accent', '--v2-active-ring', '--v2-active-bg', '--v2-active-fg'])
+  for (const name of ['--mcb-accent', '--v2-ring', '--v2-active-bg', '--v2-active-fg'])
     expect(cssVar(name)).toMatch(/^rgba\(\d+, \d+, \d+, \d\.\d\d\)$/);
   expectAccent(false);
 
