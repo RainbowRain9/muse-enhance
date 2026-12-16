@@ -15,19 +15,26 @@ const RESULT_TEXT: Record<string, string> = { allowed: '已放行', pending: '�
 
 export function createApprovalControls(cfg: { approvalMode: 'off' | 'trusted' | 'all'; approvalActions: boolean; approvalAlways: boolean; approvalBackground: boolean }, commit: () => void) {
   const root = document.createElement('div');
+  root.className = 'aa-settings';
   const statusLine = document.createElement('div');
   statusLine.className = 'aa-status';
   statusLine.setAttribute('role', 'status');
   const pendingBox = document.createElement('div');
   pendingBox.className = 'aa-pending-box';
+  const overview = document.createElement('div');
+  overview.className = 'aa-overview';
+  overview.append(statusLine, pendingBox);
   const modeGrp = document.createElement('div');
+  modeGrp.className = 'aa-controls';
   const { seg, check, sync } = fields(cfg, () => {
     sync();
     commit();
     document.dispatchEvent(new CustomEvent('mcb:aa-scan'));
   });
+  const modeRow = seg('mcb-aa-mode', 'approvalMode', 'aa-mode', [['off', '关闭'], ['trusted', '只放行可信清单'], ['all', '全部放行']], '审批模式');
+  modeRow.classList.add('aa-mode-row');
   modeGrp.append(
-    seg('mcb-aa-mode', 'approvalMode', 'aa-mode', [['off', '关闭'], ['trusted', '只放行可信清单'], ['all', '全部放行']], '审批模式'),
+    modeRow,
     check('mcb-aa-actions', 'approvalActions', '「全部放行」含发帖 / 发邮件等操作类'),
     check('mcb-aa-always', 'approvalAlways', '优先点「始终允许」'),
     check('mcb-aa-background', 'approvalBackground', '自动展开后台审批'),
@@ -256,7 +263,7 @@ export function createApprovalControls(cfg: { approvalMode: 'off' | 'trusted' | 
   ioBtns.append(exportBtn, importBtn);
   ioBox.append(ioText, ioBtns);
   ioDetails.append(ioSummary, ioBox);
-  root.append(statusLine, pendingBox, modeGrp, logDetails, rulesDetails, ioDetails);
+  root.append(overview, modeGrp, logDetails, rulesDetails, ioDetails);
   // 首次构建即渲染；后续事件驱动
   renderPending({ count: 0, items: [] });
   renderAll();

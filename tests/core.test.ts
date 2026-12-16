@@ -78,6 +78,15 @@ describe('storage & config merge', () => {
     localStorage.setItem(STORE_KEY, JSON.stringify({ v: 2, cfg: { phycatH2Style: 'plain' } }));
     expect(loadConfig().phycatH2Style).toBe('twin');
   });
+
+  it('defaults the background scope to the whole page without overriding a saved choice', () => {
+    localStorage.clear();
+    expect(DEFAULTS.bgScope).toBe('global');
+    expect(loadConfig().bgScope).toBe('global');
+
+    localStorage.setItem(STORE_KEY, JSON.stringify({ v: 2, cfg: { bgScope: 'chat' } }));
+    expect(loadConfig().bgScope).toBe('chat');
+  });
 });
 
 describe('FeatureRegistry', () => {

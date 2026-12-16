@@ -222,6 +222,34 @@ describe('entry capsule fallback + native icon rows + timeline card style', () =
     ctrl.dispose();
   });
 
+  it('keeps the topbar capsule left of the call button while own backdrop is open', () => {
+    Object.defineProperty(window, 'innerWidth', { value: 1280, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: 900, configurable: true });
+    const call = document.createElement('button');
+    call.setAttribute('aria-label', '通话');
+    call.textContent = '通话';
+    rect(call, 1000, 12, 78, 36);
+    const root = document.createElement('div');
+    root.id = 'mcb-root';
+    const backdrop = document.createElement('div');
+    backdrop.id = 'mcb-backdrop';
+    root.append(backdrop);
+    document.body.append(call, root);
+    Object.defineProperty(document, 'elementsFromPoint', {
+      configurable: true,
+      writable: true,
+      value: () => [backdrop, call],
+    });
+    const ctrl = new EntryTriggerController({ root, getMode: () => 'topbar', onToggle: () => {} });
+    ctrl.update(true);
+    const btn = root.querySelector<HTMLButtonElement>('#mcb-trigger-topbar')!;
+    expect(btn.hidden).toBe(false);
+    expect(btn.style.top).toBe('12px');
+    expect(parseFloat(btn.style.right)).toBe(1280 - (1000 - 8 - 82) - 82);
+    ctrl.dispose();
+    Reflect.deleteProperty(document, 'elementsFromPoint');
+  });
+
   it('native nav rows of svg+label divs inject before logout', () => {
     const surface = document.createElement('div');
     surface.setAttribute('role', 'dialog');

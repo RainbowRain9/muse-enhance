@@ -44,7 +44,9 @@ console.log(JSON.stringify({ bytes, gzip, lines, tooLong }));
 // one-shot minimal raise gzip 138.5 -> 140 kB, lines 9,600 -> 9,650; batch C (deep Timeline material)
 // then measured 493.3 kB / 140.5 kB gzip / 9,671 lines after dedupe, caps -> 495 kB / 141 kB / 9,700.
 // 2026-12-16 review fixes then measured 494.4 kB / 140.7 kB gzip / 9,696 lines, still within caps.
-if (bytes > 495000 || gzip > 141000 || lines > 9700 || tooLong.length) {
+// Settings panel redesign (productivity layout, unified row/tile metrics, palette link) then measured
+// 499.9 kB / 141.6 kB gzip / 9,750 lines; Rain approved minimal raise -> 500 kB / 142 kB / 9,760 lines.
+if (bytes > 500000 || gzip > 142000 || lines > 9760 || tooLong.length) {
   console.error('Release blocked: userscript or source exceeds the §2.4 budget.');
   process.exitCode = 1;
 }

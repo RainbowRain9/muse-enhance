@@ -46,7 +46,9 @@ export function isElementOccluded(el: Element, doc: Document = document): boolea
   const r = rectOf(el);
   if (!r || r.width <= 0 || r.height <= 0) return false;
   const x = r.left + r.width / 2, y = r.top + r.height / 2;
-  const top = Number.isFinite(x) && Number.isFinite(y) ? safe(() => doc.elementsFromPoint(x, y)?.[0], null) : null;
+  const stack = Number.isFinite(x) && Number.isFinite(y) ? safe(() => doc.elementsFromPoint(x, y), null) : null;
+  // 自家遮罩（设置弹窗的 backdrop、快捷入口胶囊）不算外部遮挡，否则打开设置后顶栏锚点会被误判而跳位。
+  const top = stack ? [...stack].find((node) => !isOwn(node)) ?? null : null;
   return !!top && !safe(() => top === el || !!top.contains?.(el) || !!el.contains?.(top), true);
 }
 

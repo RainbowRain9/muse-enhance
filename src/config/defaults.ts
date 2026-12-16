@@ -81,7 +81,7 @@ export const DEFAULTS: MuseConfig = {
   bgImageUrl: '',
   bgHasLocal: false,
   bgLocalMeta: '',
-  bgScope: 'chat',
+  bgScope: 'global',
   bgOverlay: 45,
   bgToneOverlay: 0,
   bgOverlayTone: 'auto',

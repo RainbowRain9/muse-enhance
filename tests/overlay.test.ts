@@ -185,4 +185,22 @@ describe('isElementOccluded', () => {
     stubElementsFromPoint([child, cover]);
     expect(isElementOccluded(el)).toBe(false);
   });
+
+  it('ignores own overlays above the element', () => {
+    const root = document.createElement('div');
+    root.id = 'mcb-root';
+    const backdrop = document.createElement('div');
+    backdrop.id = 'mcb-backdrop';
+    root.appendChild(backdrop);
+    const el = document.createElement('button');
+    const cover = document.createElement('div');
+    document.body.append(root, el, cover);
+    mockRect(el, 100, 40, 10, 10);
+
+    stubElementsFromPoint([backdrop, el]);
+    expect(isElementOccluded(el)).toBe(false);
+
+    stubElementsFromPoint([backdrop, cover, el]);
+    expect(isElementOccluded(el)).toBe(true);
+  });
 });

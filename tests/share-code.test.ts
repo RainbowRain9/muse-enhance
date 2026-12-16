@@ -210,7 +210,7 @@ function kitchenSinkConfig(): MuseConfig {
       bgPreset: 'forest-ink',
       bgColor: '#123456',
       bgImageUrl: 'https://example.com/wall.webp',
-      bgScope: 'global',
+      bgScope: 'chat',
       bgOverlay: 90,
       bgToneOverlay: 90,
       bgOverlayTone: 'dark',

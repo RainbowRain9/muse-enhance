@@ -16,12 +16,11 @@ export function createPhycatControls(cfg: MuseConfig, commit: () => void) {
     syncers.push(() => selectButton(b, !cfg.phycatCustomId && cfg.phycatTheme === id));
     chips.append(b);
   }
-  const io = el(`<div class="mcb-col"><label for="mcb-phy-custom-select">自定义配色</label><select id="mcb-phy-custom-select"></select>
+  const io = el(`<div class="mcb-col"><div class="mcb-col-head"><label for="mcb-phy-custom-select">自定义配色</label><a class="mcb-btn mcb-link-out" href="https://sumruler.github.io/obsidian-theme-phycat/color-generator/index.html" target="_blank" rel="noopener noreferrer" title="在新标签页打开 Phycat 配色生成器"><span>打开配色生成器</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a></div><select id="mcb-phy-custom-select"></select>
     <div class="mcb-v2-btn-row">${button('phy-custom-export','复制 JSON')}${button('phy-custom-delete','删除')}</div>
-    <a href="https://sumruler.github.io/obsidian-theme-phycat/color-generator/index.html" target="_blank" rel="noopener noreferrer">打开配色生成器 ↗</a>
-    <label>配色名称<input type="text" maxlength="24" placeholder="可选"></label>
+    <label class="mcb-field" for="mcb-phy-custom-name"><span>配色名称</span><input id="mcb-phy-custom-name" type="text" maxlength="24" placeholder="可选"></label>
     <label class="mcb-btn mcb-upload-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0 4 4m-4-4L8 8"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg><span>上传 .json 文件</span><input type="file" accept=".json,application/json"></label>
-    <label>或粘贴 JSON<textarea id="mcb-phy-import-text" spellcheck="false" placeholder="支持浅色、深色或双模"></textarea></label>
+    <label class="mcb-field" for="mcb-phy-import-text"><span>或粘贴 JSON</span><textarea id="mcb-phy-import-text" spellcheck="false" placeholder="支持浅色、深色或双模"></textarea></label>
     <div class="mcb-v2-btn-row">${button('phy-import-apply','新建并应用')}${button('phy-import-update','补入当前配色')}</div>
     <div class="mcb-v2-io-msg" role="status" aria-live="polite"></div></div>`);
   const q = queryIn(io), sel = q<HTMLSelectElement>('select'), text = q<HTMLTextAreaElement>('textarea');

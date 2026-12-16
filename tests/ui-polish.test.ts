@@ -75,7 +75,7 @@ describe('type scale and settings chrome', () => {
       );
   });
   it('buttons are compact and the upload control is a real button', () => {
-    expect(settingsCss).toMatch(/#mcb-settings \.mcb-btn \{[^}]*padding: 4px 11px; min-height: 30px;/);
+    expect(settingsCss).toMatch(/#mcb-settings \.mcb-btn \{[^}]*padding: 5px 12px; min-height: 32px;/);
     expect(settingsCss).toMatch(/#mcb-settings \.mcb-seg button \{ padding: 3px 9px; min-height: 26px;/);
     expect(settingsCss).toContain('.mcb-upload-btn:hover');
     expect(settingsCss).toContain('#mcb-settings .mcb-btn:active');
@@ -254,6 +254,55 @@ describe('timeline deep material customization', () => {
     follow.checked = true;
     follow.dispatchEvent(new Event('change', { bubbles: true }));
     expect(document.querySelector('.mcb-timeline-options .mcb-msg-sec')?.hasAttribute('hidden')).toBe(true);
+    ui.dispose();
+  });
+});
+
+describe('settings panel metrics and productivity layout', () => {
+  it('uses one row/control rhythm and fixes wrapped option rows', () => {
+    expect(settingsCss).toContain(
+      '#mcb-settings :is(.mcb-row,.mcb-col) { padding: 6px 0; border-bottom: 1px solid var(--v2-divider); }',
+    );
+    expect(settingsCss).toContain('#mcb-settings .mcb-row:not([hidden]) { min-height: 44px; }');
+    expect(settingsCss).toContain(
+      '#mcb-settings :is(.mcb-row,.mcb-col) :is(.mcb-row,.mcb-col) { padding: 0; border-bottom: 0; }',
+    );
+    expect(settingsCss).toMatch(/#mcb-settings :is\(select,input\[type="text"\],textarea\) \{[^}]*min-height: 32px;/);
+    const ui = mountSettings('test', { ...DEFAULTS })!;
+    const options = document.getElementById('mcb-code-options')!;
+    expect(options.querySelectorAll(':scope > .mcb-row').length).toBe(3);
+    const codeCss = read('src/features/code-block/style.css');
+    expect(codeCss).toContain(
+      '#mcb-settings .mcb-code-theme-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }',
+    );
+    ui.dispose();
+  });
+  it('groups approval settings into overview, controls and styled folds', () => {
+    const ui = mountSettings('test', { ...DEFAULTS })!;
+    const prod = document.getElementById('mcb-v2-panel-productivity')!;
+    expect(prod.querySelector('.aa-settings > .aa-overview .aa-status')).not.toBeNull();
+    expect(prod.querySelector('.aa-settings > .aa-overview .aa-pending-box')).not.toBeNull();
+    expect(prod.querySelectorAll('.aa-mode-row .mcb-seg button').length).toBe(3);
+    expect(prod.querySelectorAll('.aa-fold > summary').length).toBe(3);
+    expect(settingsCss).toMatch(
+      /#mcb-settings \.aa-mode-row \.mcb-seg \{ display: grid; grid-template-columns: repeat\(3,minmax\(0,1fr\)\); width: 100%;/,
+    );
+    expect(settingsCss).toContain('#mcb-settings .aa-fold > summary::before');
+    expect(settingsCss).toContain('#mcb-settings :is(.aa-mini, .aa-scopes button)');
+    ui.dispose();
+  });
+  it('places the palette generator as a styled link button in the custom palette header', () => {
+    const ui = mountSettings('test', { ...DEFAULTS })!;
+    const link = document.querySelector<HTMLAnchorElement>('#mcb-phy-palettes .mcb-col-head .mcb-link-out');
+    expect(link).not.toBeNull();
+    expect(link?.textContent).toContain('打开配色生成器');
+    expect(link?.getAttribute('href')).toBe(
+      'https://sumruler.github.io/obsidian-theme-phycat/color-generator/index.html',
+    );
+    expect(link?.getAttribute('target')).toBe('_blank');
+    expect(link?.querySelector('svg')).not.toBeNull();
+    expect(settingsCss).toContain('#mcb-settings .mcb-link-out:hover');
+    expect(settingsCss).toContain('#mcb-settings .mcb-link-out:active');
     ui.dispose();
   });
 });
