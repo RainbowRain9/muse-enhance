@@ -1,1 +1,18 @@
-{"appDesc":{"description":"manifest __MSG_appDesc__ 别名，与 description 保持一致","message":"为 Muse 对话界面提供主题、背景、字体与 Timeline 美化，全部本地运行，不收集数据。"},"appName":{"description":"manifest __MSG_appName__ 别名，与 name 保持一致","message":"Enhance for Muse — 对话美化"},"description":{"description":"商店短描述（manifest description，≤132 字符）","message":"为 Muse 对话界面提供主题、背景、字体与 Timeline 美化，全部本地运行，不收集数据。"},"name":{"description":"商店名称：自有词 Enhance 在前，for Muse 仅作兼容性表述","message":"Enhance for Muse — 对话美化"}}
+{
+  "appDesc": {
+    "description": "manifest __MSG_appDesc__ 别名，与 description 保持一致",
+    "message": "为 Muse 对话界面提供主题、背景、字体与 Timeline 美化，全部本地运行，不收集数据。"
+  },
+  "appName": {
+    "description": "manifest __MSG_appName__ 别名，与 name 保持一致",
+    "message": "Enhance for Muse — 对话美化"
+  },
+  "description": {
+    "description": "商店短描述（manifest description，≤132 字符）",
+    "message": "为 Muse 对话界面提供主题、背景、字体与 Timeline 美化，全部本地运行，不收集数据。"
+  },
+  "name": {
+    "description": "商店名称：自有词 Enhance 在前，for Muse 仅作兼容性表述",
+    "message": "Enhance for Muse — 对话美化"
+  }
+}
