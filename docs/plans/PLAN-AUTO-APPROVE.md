@@ -70,8 +70,9 @@ AA3 之前零行为变化。AA3 起默认是「只放行可信清单」，可信
 
 ## AA5 后台审批
 
-- [ ] **横幅与面板预览** — `panelPreviews` / `reviewPreviews`：可信的审批收在预览行里就展开它，一轮只展开一张。
-- [ ] **打开后台审批** — `openBackgroundApproval` / `backgroundEntry`：「检阅」横幅、审批页签、头像三步；10 秒 / 10 分钟两段冷却；`hiddenPending()` 用数据里的待审列表。验收：同一批不可信审批不反复打开；`approvalBackground` 关闭时全部不动；真机清单第 9 项。
+- [x] **横幅与面板预览** — `panelPreviews` / `reviewPreviews`：可信的审批收在预览行里就展开它，一轮只展开一张。（完成 2026-12-16：`click.ts`（唯一 .click( 文件）+ `card.ts` 的 `previewCardOf`；展开走 `handledAt` 5 秒单张冷却 + `!trusted` 一轮一张，测试覆盖两轮展开两条与不可信预览进等待。）
+- [x] **打开后台审批** — `openBackgroundApproval` / `backgroundEntry`：「检阅」横幅、审批页签、头像三步；10 秒 / 10 分钟两段冷却；`hiddenPending()` 用数据里的待审列表。验收：同一批不可信审批不反复打开；`approvalBackground` 关闭时全部不动；真机清单第 9 项。（完成 2026-12-16：`hiddenPending` = 级别感知 pendingIds 减 `seenIds`（A 级 react-query / B 级属性）；10 秒重试与 10 分钟 blocked（面板打开又关上后按签名冻结）测试齐全；`APPROVALS_TAB_RE` 与头像/横幅选择器回到 src 并登记宿主契约。）
+- [ ] **真机验收** — 清单第 9 项。（待真机：步骤已发 Rain。）
 
 ---
 
