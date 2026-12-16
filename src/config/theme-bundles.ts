@@ -11,6 +11,8 @@ export const THEME_GROUPS = {
   msg: ['msgPreset', 'msgAiMode', 'msgAiColor', 'msgAiColor2', 'msgAiOpacity',
     'msgUserMode', 'msgUserColor', 'msgUserColor2', 'msgUserOpacity',
     'msgBlur', 'msgSaturate', 'msgRadius', 'msgBorder', 'msgShadow', 'msgSyncComposer'],
+  timeline: ['timelineStyle', 'timelineFollow', 'timelineMode', 'timelineColor', 'timelineColor2',
+    'timelineOpacity', 'timelineBlur', 'timelineSaturate', 'timelineRadius', 'timelineBorder', 'timelineShadow'],
   phy: ['phycat', 'phycatTheme', 'phycatCustomId', 'phycatH1Align', 'phycatH2Style', 'phycatCallout', 'phycatMark', 'phycatHeading', 'phycatWatermark'],
   font: ['fontPreset', 'customFont', 'monoPreset', 'customMono', 'fontScope',
     'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'loadWebFont', 'customFontUrl'],

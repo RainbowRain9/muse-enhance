@@ -121,6 +121,25 @@ describe('code header and file preview sizing', () => {
       /\[data-mcb-file-card\] \{ max-width: min\(560px, 88%\) !important; max-height: 420px; overflow: auto;/,
     );
   });
+  it('clears file-card marks when preview is disabled or cards are replaced', async () => {
+    const { mdPreviewPlugin } = await import('../src/features/md-preview');
+    const card = (name: string) =>
+      `<div class="card"><div class="preview">${'母题订正内容预览文字。'.repeat(6)}</div><div class="foot"><span>MD</span><span>${name}</span><span>MD</span></div></div>`;
+    const cfg = { ...DEFAULTS };
+    const ctx = { getConfig: () => cfg } as unknown as Parameters<NonNullable<typeof mdPreviewPlugin.onAppearance>>[0];
+    document.body.innerHTML = `<div data-message-item="1">${card('a.md')}</div>`;
+    mdPreviewPlugin.onAppearance!(ctx);
+    const first = document.querySelector<HTMLElement>('.card')!;
+    expect(first.hasAttribute('data-mcb-file-card')).toBe(true);
+    document.querySelector('[data-message-item]')!.innerHTML = card('b.md');
+    mdPreviewPlugin.onAppearance!(ctx);
+    expect(document.querySelector<HTMLElement>('.card')!.hasAttribute('data-mcb-file-card')).toBe(true);
+    expect(first.hasAttribute('data-mcb-file-card')).toBe(false);
+    cfg.mdPreview = false;
+    mdPreviewPlugin.onAppearance!(ctx);
+    expect(document.querySelector<HTMLElement>('.card')!.hasAttribute('data-mcb-file-card')).toBe(false);
+    mdPreviewPlugin.dispose?.();
+  });
 });
 
 describe('timeline deep material customization', () => {
@@ -189,9 +208,34 @@ describe('timeline deep material customization', () => {
     expect(root.style.getPropertyValue('--mcb-tl-bg')).toContain('color-mix(in srgb, #ff0000 40%');
     Object.assign(cfg, { timelineStyle: 'solid', timelineMode: 'auto' });
     rt.applyTokens('timelineOpacity');
-    expect(root.style.getPropertyValue('--mcb-tl-bg')).toContain('var(--tp) 100%');
+    expect(root.style.getPropertyValue('--mcb-tl-bg')).toContain('var(--mcb-tl-paper) 100%');
     expect(root.style.getPropertyValue('--mcb-tl-backdrop')).toContain('blur(0px)');
     rt.dispose();
+  });
+  it('root timeline vars reference root-defined palette vars, never #mcb-timeline locals', async () => {
+    const { resolveTimelineVars } = await import('../src/runtime/tokens');
+    const vars = resolveTimelineVars({
+      ...DEFAULTS,
+      timelineMode: 'auto',
+      timelineBorder: 'luminous',
+      timelineShadow: 'float',
+    });
+    const all = Object.values(vars).join(' ');
+    expect(all).not.toMatch(/var\(--(?:tp|tt|te|ts)\b/);
+    expect(vars.tlBg).toContain('var(--mcb-tl-paper)');
+    expect(vars.tlBorder).toContain('var(--mcb-tl-tint)');
+    expect(vars.tlShadow).toContain('var(--mcb-tl-shade)');
+    const css = read('src/features/timeline/style.css');
+    expect(css).toMatch(
+      /^html \{[^}]*--mcb-tl-tint: var\(--mcb-accent\);[^}]*--mcb-tl-paper: #fafbff;[^}]*--mcb-tl-edge:[^}]*--mcb-tl-shade:/m,
+    );
+    expect(css).toMatch(/^html\.mcb-phycat \{[^}]*--mcb-tl-tint:/m);
+    expect(css).toMatch(/^html\.mcb-dark \{[^}]*--mcb-tl-paper: #181c28;/m);
+  });
+  it('light token path only accepts explicit continuous keys', () => {
+    const src = read('src/runtime/index.ts');
+    expect(src).not.toContain('timeline\\w+');
+    expect(src).toContain('timeline(?:Opacity|Blur|Saturate|Radius|Color2?)');
   });
   it('layout tab exposes follow toggle and independent controls', () => {
     const ui = mountSettings('test', { ...DEFAULTS })!;

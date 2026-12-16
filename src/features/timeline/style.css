@@ -1,6 +1,11 @@
+/* Palette lives on <html> so root-injected --mcb-tl-* values can resolve var(--mcb-tl-*);
+   #mcb-timeline keeps short local aliases for its own rules. */
+html { --mcb-tl-tint: var(--mcb-accent); --mcb-tl-paper: #fafbff; --mcb-tl-edge: rgb(255 255 255 / .82); --mcb-tl-shade: rgb(34 41 73 / .14); }
+html.mcb-phycat { --mcb-tl-tint: var(--phycat-primary, var(--mcb-accent)); }
+html.mcb-dark { --mcb-tl-paper: #181c28; --mcb-tl-edge: rgb(255 255 255 / .14); --mcb-tl-shade: rgb(0 0 0 / .36); }
 #mcb-timeline {
-  --tt: var(--mcb-accent); --ti: #202638; --tm: #586076; --tp: #fafbff;
-  --te: rgb(255 255 255 / .82); --ts: rgb(34 41 73 / .14);
+  --tt: var(--mcb-tl-tint); --ti: #202638; --tm: #586076; --tp: var(--mcb-tl-paper);
+  --te: var(--mcb-tl-edge); --ts: var(--mcb-tl-shade);
   --tg: color-mix(in srgb, var(--tp) 70%, #0000);
   --tw: color-mix(in srgb, var(--tt) 11%, #0000);
   --tr: color-mix(in srgb, var(--tt) 60%, var(--ti));
@@ -9,10 +14,8 @@
   color: var(--ti); font: 400 13px/1.5 inherit; letter-spacing: .01em;
   font-family: var(--mcb-font-body, var(--mcb-ui-font));
 }
-html.mcb-phycat #mcb-timeline { --tt: var(--phycat-primary, var(--mcb-accent)); }
 html.mcb-dark #mcb-timeline {
-  --ti: #eff2fc; --tm: #b4bcd1; --tp: #181c28;
-  --te: rgb(255 255 255 / .14); --ts: rgb(0 0 0 / .36);
+  --ti: #eff2fc; --tm: #b4bcd1;
   --tg: color-mix(in srgb, var(--tp) 84%, #0000);
   --tw: color-mix(in srgb, var(--tt) 17%, #0000);
 }

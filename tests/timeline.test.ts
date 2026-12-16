@@ -353,7 +353,7 @@ it('migrates old Timeline preferences, clamps dimensions and rejects unsupported
   const imported = parseImportedConfig(exportConfigToJson(config));
   expect(imported).toMatchObject({
     ok: true,
-    patch: { timelinePosition: 'left', timelineOffset: 4, timelineWidth: 420 },
+    patch: { timelinePosition: 'left', timelineOffset: 4, timelineWidth: 300 },
   });
   expect(parseImportedConfig('{"timelinePosition":"middle","timelineTrigger":"unknown"}').ok).toBe(false);
 });

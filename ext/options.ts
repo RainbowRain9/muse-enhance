@@ -3,8 +3,9 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const note = (msg: string) => {
   $('status').textContent = msg;
 };
-async function museTab(): Promise<any> {
-  const tabs = await chrome.tabs.query({ url: ['https://muse.ai/*', 'https://museai.com/*'] });
+type MuseTab = { id?: number; url?: string; windowId?: number };
+async function museTab(): Promise<MuseTab | undefined> {
+  const tabs: MuseTab[] = await chrome.tabs.query({ url: ['https://muse.ai/*', 'https://museai.com/*'] });
   return tabs.find((t) => isMuseUrl(t.url));
 }
 async function send(tabId: number, msg: ExtMessage): Promise<ExtReply | null> {
@@ -22,14 +23,14 @@ async function refreshStatus(): Promise<void> {
   );
 }
 async function openInPage(tab?: string): Promise<void> {
-  let target = await museTab();
+  const target = await museTab();
   if (!target?.id) {
-    target = await chrome.tabs.create({ url: 'https://muse.ai/' });
+    const created: MuseTab = await chrome.tabs.create({ url: 'https://muse.ai/' });
     note('已打开 muse.ai，等待页面加载后自动打开设置…');
     // Wait for the content script to answer, then open; bounded so a blocked page cannot hang this page.
-    for (let i = 0; i < 40 && target.id; i++) {
+    for (let i = 0; i < 40 && created.id; i++) {
       await new Promise((r) => setTimeout(r, 500));
-      const r = await send(target.id, { type: 'openSettings', tab });
+      const r = await send(created.id, { type: 'openSettings', tab });
       if (r && 'ok' in r && r.ok) return note('已在 Muse 页面打开设置。');
     }
     return note('页面已打开但设置没能自动弹出：等页面加载完后，再点一次按钮。');

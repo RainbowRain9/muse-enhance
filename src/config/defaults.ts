@@ -7,7 +7,7 @@ export const TIMELINE_DEFAULTS: TimelineConfig = {
   timelinePosition: 'right',
   timelineTrigger: 'hover',
   timelineOffset: 8,
-  timelineWidth: 336,
+  timelineWidth: 300,
   timelineCompact: false,
   timelineStyle: 'glass',
   timelineFollow: false, timelineMode: 'auto', timelineColor: '#ffffff', timelineColor2: '#eef2ff',
@@ -15,7 +15,7 @@ export const TIMELINE_DEFAULTS: TimelineConfig = {
   timelineBorder: 'subtle', timelineShadow: 'soft',
   timelineDock: 50,
 };
-export const TIMELINE_RANGES = { timelineOffset: [4, 32], timelineWidth: [260, 420] } as const;
+export const TIMELINE_RANGES = { timelineOffset: [4, 32], timelineWidth: [260, 300] } as const;
 
 export const CODE_BLOCK_DEFAULTS: CodeBlockConfig = {
   codeBlocks: true,

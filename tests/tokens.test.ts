@@ -48,6 +48,7 @@ function expectLegible(tok: AccentTokens, tone: 'light' | 'dark') {
   expect(wcagContrast(ink, surface)).toBeGreaterThanOrEqual(4.5);
   expect(wcagContrast(ring, surface)).toBeGreaterThanOrEqual(3);
   expect(wcagContrast(fg, pill)).toBeGreaterThanOrEqual(4.5);
+  expect(tok['v2-active-ring']).toBe(tok['v2-ring']);
   expect(tok['v2-active-bg']).toBe(tok['v2-ring'].replace(/, 1\.00\)$/, `, ${ALPHA[tone].toFixed(2)})`));
 }
 
@@ -264,6 +265,7 @@ describe('resolveAccentTokens', () => {
     expect(resolveAccentTokens(base({ msgUserColor: '#0044cc' }), false)).toEqual({
       'mcb-accent': 'rgba(0, 68, 204, 1.00)',
       'v2-ring': 'rgba(0, 68, 204, 1.00)',
+      'v2-active-ring': 'rgba(0, 68, 204, 1.00)',
       'v2-active-bg': 'rgba(0, 68, 204, 0.13)',
       'v2-active-fg': 'rgba(0, 68, 204, 1.00)',
     });
@@ -271,6 +273,7 @@ describe('resolveAccentTokens', () => {
     expect(resolveAccentTokens(base({ msgUserColor: '#66aaff' }), true)).toEqual({
       'mcb-accent': 'rgba(102, 170, 255, 1.00)',
       'v2-ring': 'rgba(102, 170, 255, 1.00)',
+      'v2-active-ring': 'rgba(102, 170, 255, 1.00)',
       'v2-active-bg': 'rgba(102, 170, 255, 0.22)',
       'v2-active-fg': 'rgba(151, 197, 255, 1.00)',
     });
@@ -330,7 +333,13 @@ describe('resolveAccentTokens', () => {
         for (const [tone, dark] of TONES) {
           const tok = resolveAccentTokens(base({ msgUserColor: hex(rgb) }), dark);
           expectLegible(tok, tone);
-          expect(Object.keys(tok).sort()).toEqual(['mcb-accent', 'v2-active-bg', 'v2-active-fg', 'v2-ring']);
+          expect(Object.keys(tok).sort()).toEqual([
+            'mcb-accent',
+            'v2-active-bg',
+            'v2-active-fg',
+            'v2-active-ring',
+            'v2-ring',
+          ]);
           // Corrected toward black on the light surface and toward white on the dark one, never sideways.
           const shift = read(tok['mcb-accent']).map((v, i) => v - rgb[i]);
           if (dark) expect(Math.min(...shift)).toBeGreaterThanOrEqual(0);

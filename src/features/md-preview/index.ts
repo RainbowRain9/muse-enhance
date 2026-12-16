@@ -59,7 +59,7 @@ export function syncMarkdownPreviews(cfg: MuseConfig, root: ParentNode = documen
 let lastSig = '';
 const apply = (ctx: FeatureContext) => {
   const cfg = ctx.getConfig();
-  if (!cfg.mdPreview) { lastSig = ''; if (marked.size) syncMarkdownPreviews(cfg); return; }
+  if (!cfg.mdPreview) { lastSig = ''; if (marked.size || fileMarked.size) syncMarkdownPreviews(cfg); return; }
   // Cheap signature before the candidate scan: route, flags, candidate count and their direct
   // child counts. Unchanged means the same previews; only their Phycat content may need enhancing.
   const signature = () => {
@@ -67,7 +67,7 @@ const apply = (ctx: FeatureContext) => {
     let kids = 0; for (const c of cands) kids += c.childElementCount;
     return [location.href, cfg.mdPreviewPhycat, cfg.phycat, cfg.phycatCallout, cfg.phycatMark, cands.length, kids, marked.size, document.querySelectorAll(ROW).length, fileMarked.size].join('|');
   };
-  if (signature() === lastSig && [...marked].every((el) => el.isConnected)) {
+  if (signature() === lastSig && [...marked].every((el) => el.isConnected) && [...fileMarked].every((el) => el.isConnected)) {
     if (cfg.mdPreviewPhycat && marked.size) enhancePhycat(cfg, marked);
     return;
   }

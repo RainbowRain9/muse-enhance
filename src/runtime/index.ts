@@ -279,7 +279,7 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
 
   // Token-only preview for slider / picker scrubbing: root vars, accent, message style, background
   // paint and webfonts — no DOM marking scans, no plugin refresh. Release settles via applyAppearance.
-  const applyTokens = (key?: string) => { const light = !!key && /^(width|fontSize|fontWeight|lineHeight|letterSpacing|mdPreviewWidth|timeline\w+)$/.test(key); applyRootTokens(light); if (!light) safe('webFonts', syncWebFonts); };
+  const applyTokens = (key?: string) => { const light = !!key && /^(?:width|fontSize|fontWeight|lineHeight|letterSpacing|mdPreviewWidth|timeline(?:Opacity|Blur|Saturate|Radius|Color2?))$/.test(key); applyRootTokens(light); if (!light) safe('webFonts', syncWebFonts); };
   let applying = false;
   const applyAppearance = () => { if (applying) return; applying = true; try { safe('theme', () => syncTheme(false)); try { hooks.onAppearance?.(); } catch {} applyTokens(); runPass({ bg: 'full', rows: 'all', ui: true }); } finally { applying = false; } };
   // Slider/picker release settle: scrubbing already applied every token live, so settling only

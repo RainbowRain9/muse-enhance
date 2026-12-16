@@ -136,7 +136,7 @@ export function readableSurface(fills: RgbTuple[], alpha: number, bgs: RgbTuple[
 }
 
 /** Accent CSS variables: ink and ring for plain surfaces, plus the selected-state tint and the ink read on top of it. */
-export type AccentTokens = { 'mcb-accent': string; 'v2-ring': string; 'v2-active-bg': string; 'v2-active-fg': string };
+export type AccentTokens = { 'mcb-accent': string; 'v2-ring': string; 'v2-active-ring': string; 'v2-active-bg': string; 'v2-active-fg': string };
 /** Hardest surfaces an accent must survive: a little darker than the light tab track and lighter than the raised dark card, so an off-white or off-black native host still reads. */
 export const ACCENT_SURFACE: Record<'light' | 'dark', RgbTuple> = { light: [238, 239, 241], dark: [54, 56, 63] };
 
@@ -157,7 +157,7 @@ export function resolveAccentTokens(cfg: MuseConfig, pageDark: boolean): AccentT
   const surface = ACCENT_SURFACE[pageDark ? 'dark' : 'light'], a = pageDark ? 0.22 : 0.13;
   const rgb = parseRgb(cfg.phycat ? resolvePhycatPalette(cfg, pageDark).primary : cfg.bgMode === 'preset' ? getBgPreset(cfg.bgPreset).accent : cfg.msgUserColor) ?? [77, 107, 254];
   const ring = fitContrast(rgb, surface, 3), ink = fitContrast(rgb, surface, 4.5);
-  return { 'mcb-accent': rgbaStr(ink, 1), 'v2-ring': rgbaStr(ring, 1), 'v2-active-bg': rgbaStr(ring, a), 'v2-active-fg': rgbaStr(fitContrast(ink, surface, 4.5, mixRgb(surface, ring, a)), 1) };
+  return { 'mcb-accent': rgbaStr(ink, 1), 'v2-ring': rgbaStr(ring, 1), 'v2-active-ring': rgbaStr(ring, 1), 'v2-active-bg': rgbaStr(ring, a), 'v2-active-fg': rgbaStr(fitContrast(ink, surface, 4.5, mixRgb(surface, ring, a)), 1) };
 }
 
 function deco(borderStyle: MsgBorderStyle, shadowStyle: MsgShadowStyle, dark: boolean) {
@@ -229,9 +229,9 @@ export function resolveTimelineVars(cfg: MuseConfig): Record<string, string> {
     : [cfg.timelineMode, cfg.timelineColor, cfg.timelineColor2, solid ? 100 : cfg.timelineOpacity, solid ? 0 : cfg.timelineBlur, cfg.timelineSaturate, cfg.timelineRadius, cfg.timelineBorder, cfg.timelineShadow];
   const mix = (c: string) => `color-mix(in srgb, ${c} ${op}%, #0000)`;
   return {
-    tlBg: mode === 'transparent' ? '#0000' : mode === 'gradient' ? `linear-gradient(135deg, ${mix(c1 as string)}, ${mix(c2 as string)})` : mix(mode === 'color' ? c1 as string : 'var(--tp)'),
+    tlBg: mode === 'transparent' ? '#0000' : mode === 'gradient' ? `linear-gradient(135deg, ${mix(c1 as string)}, ${mix(c2 as string)})` : mix(mode === 'color' ? c1 as string : 'var(--mcb-tl-paper)'),
     tlBackdrop: `blur(${blur}px) saturate(${sat}%)`, tlRadius: `${rad}px`,
-    tlBorder: border === 'none' ? '#0000' : border === 'luminous' ? 'color-mix(in srgb, var(--tt) 38%, var(--te))' : 'var(--te)',
-    tlShadow: shadow === 'none' ? 'none' : `${shadow === 'float' ? '0 20px 52px' : '0 12px 36px'} var(--ts), inset 0 1px var(--te)`,
+    tlBorder: border === 'none' ? '#0000' : border === 'luminous' ? 'color-mix(in srgb, var(--mcb-tl-tint) 38%, var(--mcb-tl-edge))' : 'var(--mcb-tl-edge)',
+    tlShadow: shadow === 'none' ? 'none' : `${shadow === 'float' ? '0 20px 52px' : '0 12px 36px'} var(--mcb-tl-shade), inset 0 1px var(--mcb-tl-edge)`,
   };
 }

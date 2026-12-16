@@ -115,6 +115,10 @@ const VALID_ENUMS: Partial<Record<ShareKey, readonly string[]>> = {
   fontPreset: FONT_PRESETS.map((preset) => preset.id),
   monoPreset: MONO_PRESETS.map((preset) => preset.id),
   fontScope: ['chat', 'global'],
+  timelineStyle: ['glass', 'solid'],
+  timelineMode: ['auto', 'color', 'gradient', 'transparent'],
+  timelineBorder: ['none', 'subtle', 'luminous'],
+  timelineShadow: ['none', 'soft', 'float'],
   codeTheme: CODE_THEME_IDS,
 };
 for (const [key, values] of Object.entries(VALID_ENUMS)) addCandidate(key as ShareKey, ...(values ?? []));
@@ -132,6 +136,10 @@ const NUMERIC_EDGES: Partial<Record<ShareKey, readonly number[]>> = {
   fontWeight: [300, 400, 650, 700],
   lineHeight: [0, 1.4, 1.78, 2.1],
   letterSpacing: [0, 0.005, 0.08],
+  timelineOpacity: [0, 40, 70, 100],
+  timelineBlur: [0, 12, 26, 32],
+  timelineSaturate: [100, 145, 160, 200],
+  timelineRadius: [6, 16, 20, 26],
 };
 for (const [key, values] of Object.entries(NUMERIC_EDGES)) addCandidate(key as ShareKey, ...(values ?? []));
 
@@ -139,11 +147,27 @@ addCandidate('customFont', 'LXGW WenKai', 'PingFang SC, serif', '自定义字体
 addCandidate('customMono', 'JetBrains Mono', 'Fira Code');
 addCandidate('customFontUrl', 'https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap');
 addCandidate('bgImageUrl', 'https://example.com/wallpaper.webp?x=1&y=2');
-for (const key of ['bgColor', 'msgAiColor', 'msgAiColor2', 'msgUserColor', 'msgUserColor2'] as const) {
+for (const key of [
+  'bgColor',
+  'msgAiColor',
+  'msgAiColor2',
+  'msgUserColor',
+  'msgUserColor2',
+  'timelineColor',
+  'timelineColor2',
+] as const) {
   addCandidate(key, '#ffffff', '#000000', '#aabbcc', '#123456');
 }
 
-const COLOR_KEYS = new Set<ShareKey>(['bgColor', 'msgAiColor', 'msgAiColor2', 'msgUserColor', 'msgUserColor2']);
+const COLOR_KEYS = new Set<ShareKey>([
+  'bgColor',
+  'msgAiColor',
+  'msgAiColor2',
+  'msgUserColor',
+  'msgUserColor2',
+  'timelineColor',
+  'timelineColor2',
+]);
 const TEXT_KEYS = new Set<ShareKey>(['customFont', 'customMono', 'customFontUrl', 'bgImageUrl']);
 const TEXT_ARB = arb.string({ maxLength: 24 });
 const KEY_ARB = arb.constantFrom(...SHARE_KEYS);
@@ -228,6 +252,17 @@ function kitchenSinkConfig(): MuseConfig {
       letterSpacing: 0.08,
       loadWebFont: false,
       customFontUrl: 'https://example.com/font.css',
+      timelineStyle: 'solid',
+      timelineFollow: true,
+      timelineMode: 'gradient',
+      timelineColor: '#123456',
+      timelineColor2: '#abcdef',
+      timelineOpacity: 40,
+      timelineBlur: 12,
+      timelineSaturate: 160,
+      timelineRadius: 20,
+      timelineBorder: 'luminous',
+      timelineShadow: 'float',
       codeTheme: 'catppuccin-latte',
     },
     SHARE_KEYS,

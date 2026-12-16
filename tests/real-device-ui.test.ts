@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULTS } from '../src/config/defaults';
+import { DEFAULTS, RANGES } from '../src/config/defaults';
 import { hostModalOpen } from '../src/core/overlay';
 import { timelineLayout } from '../src/features/timeline/layout';
-import { NativeSettingsHost } from '../src/ui/native-settings-host';
+import { findNativeSettingsDialog, NativeSettingsHost } from '../src/ui/native-settings-host';
 import { EntryTriggerController } from '../src/ui/entry-trigger';
 import { sanitizeConfigPatch, ALL_CONFIG_KEYS } from '../src/config/defaults';
 import { forAll, arb } from './pbt';
@@ -80,6 +80,28 @@ describe('real-device native settings entry (Rain screenshot labels)', () => {
     expect(surface.querySelector('#mcb-native-nav-btn')).toBeNull();
   });
 
+  it('finds a plain-div modal nested inside a portal wrapper', () => {
+    const { surface } = realSettingsSurface('div', false);
+    const wrap = document.createElement('div');
+    document.body.append(wrap);
+    wrap.append(surface);
+    const host = new NativeSettingsHost({
+      onSelectBeautify: vi.fn(),
+      onDeselectBeautify: vi.fn(),
+      onOpenStandalone: vi.fn(),
+    });
+    expect(host.sync()).toBe(true);
+    expect(surface.querySelector('#mcb-native-nav-btn')).toBeTruthy();
+    host.cleanup();
+  });
+
+  it('never scans the whole document for div/span/p when no host modal exists', () => {
+    document.body.innerHTML = '<div><div>设置</div><div>普通内容</div></div>';
+    const spy = vi.spyOn(Document.prototype, 'querySelectorAll');
+    expect(findNativeSettingsDialog()).toBeNull();
+    expect(spy.mock.calls.some(([sel]) => String(sel).includes('div,span,p'))).toBe(false);
+  });
+
   it('injects for button nav items even when the content column is not a sibling', () => {
     const { surface, nav } = realSettingsSurface('button', true);
     // 内容区挪到 shell 之外：找不到 contentCol 时也必须注入入口（单栏降级），不能整单放弃。
@@ -132,6 +154,8 @@ describe('timeline modal layering and panel geometry', () => {
     )!;
     expect(l.panelWidth).toBeLessThanOrEqual(300);
     expect(l.maxHeight).toBeLessThanOrEqual(480);
+    expect(RANGES.timelineWidth[1]).toBe(300);
+    expect(DEFAULTS.timelineWidth).toBeLessThanOrEqual(300);
     const narrow = timelineLayout({ left: 0, right: 700, top: 0, bottom: 700 }, DEFAULTS, 760)!;
     expect(narrow.panelWidth).toBeLessThanOrEqual(300);
   });

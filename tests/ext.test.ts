@@ -18,6 +18,21 @@ describe('extension protocol & storage mirror (EXT3/EXT5)', () => {
     expect(picked).not.toHaveProperty('customCss');
     expect(picked).not.toHaveProperty('customFontUrl');
     expect(picked).not.toHaveProperty('bgImageUrl');
+    for (const key of [
+      'fontWeight',
+      'timelineStyle',
+      'timelineFollow',
+      'timelineMode',
+      'timelineColor',
+      'timelineColor2',
+      'timelineOpacity',
+      'timelineBlur',
+      'timelineSaturate',
+      'timelineRadius',
+      'timelineBorder',
+      'timelineShadow',
+    ])
+      expect(picked).toHaveProperty(key);
     expect(syncBytes({ updatedAt: 1, cfg: picked })).toBeLessThan(7500);
   });
   it('newer mirror wins for arbitrary timestamps (property)', () => {

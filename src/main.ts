@@ -40,8 +40,11 @@ if (window.top === window.self && (!__MCB_EXT__ || extEnabled())) {
       try { settings = mountSettings(APP_VERSION, config, applyPlugins, runtime.applyAppearance, runtime); }
       catch (e) { // A half-built panel leaves #mcb-root.mcb-v2 behind and every retry returns null; roll back so the next refresh can remount.
         console.warn('[muse-enhance] settings mount failed, will retry', e);
-        document.getElementById('mcb-root')?.classList.remove('mcb-v2');
-        document.getElementById('mcb-settings')?.remove();
+        const root = document.getElementById('mcb-root');
+        root?.classList.remove('mcb-v2', 'mcb-dark', 'mcb-v2-peek', 'mcb-v2-scrubbing');
+        root?.replaceChildren();
+        document.getElementById('mcb-v2-style')?.remove();
+        document.documentElement.classList.remove('mcb-sheet-lock');
         settings = null;
       }
     }

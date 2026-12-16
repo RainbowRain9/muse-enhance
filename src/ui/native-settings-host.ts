@@ -17,7 +17,8 @@ const LOGOUT_RE = /^(退出|退出登录|登出|log\s*out|sign\s*out)$/i;
 const CLOSE_RE = /^(?:关闭(?:设置|弹窗|对话框|窗口)?|(?:close|dismiss)(?: settings| dialog| modal)?|[×✕✖])$/i;
 const SETTINGS_TITLE_RE = /^(?:设置|设定|settings|preferences|偏好设置)$/i;
 const NAV_ITEM = 'button,[role="tab"],[role="menuitem"],[role="button"],a,[tabindex]';
-const TITLE_SELECTOR = 'h1,h2,h3,h4,[role="heading"],[aria-label="设置"],[aria-label="Settings"],div,span,p';
+const TITLE_SELECTOR = 'h1,h2,h3,h4,[role="heading"],[aria-label="设置"],[aria-label="Settings"]';
+const TITLE_LEAF = `${TITLE_SELECTOR},div,span,p`, SHELL = 'main,#__next,#root,#app,[data-hatch-full-page-shell]';
 const EXCL = `${OWN},[data-mcb-gen],[role="log"],[data-message-item]`;
 
 const cleanLabel = (el: Element) => el.textContent?.replace(/\s+/g, ' ').trim() || el.getAttribute('aria-label')?.trim() || '';
@@ -90,9 +91,23 @@ function findHost(dialog: HTMLElement, narrow: boolean): NativeSettingsHostEleme
 
 function hasSettingsTitle(root: HTMLElement): boolean {
   if (SETTINGS_TITLE_RE.test((root.getAttribute('aria-label') || '').trim())) return true;
-  for (const t of root.querySelectorAll<HTMLElement>(TITLE_SELECTOR))
+  for (const t of root.querySelectorAll<HTMLElement>(TITLE_LEAF))
     if (!t.closest(EXCL) && t.childElementCount === 0 && SETTINGS_TITLE_RE.test(cleanLabel(t))) return true;
   return false;
+}
+
+// Role-less host modals (plain div portals) are found only among large visible body-level
+// containers, so sync never scans every div/span/p on the page.
+function overlayCandidates(doc: Document, vw: number, vh: number): HTMLElement[] {
+  const out: HTMLElement[] = [], walk = (el: Element, depth: number): void => {
+    if (!(el instanceof HTMLElement) || depth > 3 || el.closest(EXCL) || el.matches(`${DIALOG},script,style,link,template`)) return;
+    if (!depth && (el.matches(SHELL) || el.querySelector('#hatch-chat-scroll,[data-hatch-full-page-shell]'))) return;
+    if (!isOpenDialog(el)) return;
+    const r = bounds(el), big = !vw || !vh ? r.width >= 300 && r.height >= 280 : r.width >= vw * 0.55 && r.height >= vh * 0.45;
+    if (big) { out.push(el); return; }
+    if (depth < 3) for (const c of el.children) walk(c, depth + 1);
+  };
+  for (const c of doc.body?.children ?? []) walk(c, 0); return out;
 }
 
 let lastDiag = ''; const diag = (m: string) => { if (m !== lastDiag) console.info('[muse-enhance] native', lastDiag = m); };
@@ -104,14 +119,9 @@ export function findNativeSettingsDialog(doc: Document = document): NativeSettin
     if (!isOpenDialog(d)) continue;
     const f = findHost(d, narrow); if (f) { diag(`inject items=${f.nativeItems.length}`); return f; }
   }
-  for (const t of doc.querySelectorAll<HTMLElement>(TITLE_SELECTOR)) {
-    if (t.closest(`${DIALOG},${EXCL}`) || t.childElementCount > 0 || !SETTINGS_TITLE_RE.test(cleanLabel(t))) continue;
-    for (let p = t.parentElement, depth = 0; p && p !== doc.body && depth < 7; p = p.parentElement, depth++) {
-      if (p.closest(EXCL)) break;
-      const r = bounds(p);
-      const full = !vw || !vh ? r.width >= 300 && r.height >= 280 : r.width >= vw * 0.55 && r.height >= vh * 0.45;
-      if (full && isOpenDialog(p)) { const f = findHost(p, narrow); if (f) { diag(`inject items=${f.nativeItems.length}`); return f; } }
-    }
+  for (const p of overlayCandidates(doc, vw, vh)) {
+    if (!hasSettingsTitle(p)) continue;
+    const f = findHost(p, narrow); if (f) { diag(`inject items=${f.nativeItems.length}`); return f; }
   }
   return null;
 }
