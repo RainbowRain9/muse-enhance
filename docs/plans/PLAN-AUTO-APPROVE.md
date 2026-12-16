@@ -36,12 +36,12 @@ AA3 之前零行为变化。AA3 起默认是「只放行可信清单」，可信
 
 ## AA2 审批数据读取（只读不点）
 
-- [ ] **`bridge.js` 移植** — `src/features/auto-approve/data.ts`：`fiberOf` / `currentOf` / `approvalsOfFiber` / `marksOf` / `isPurchaseApproval` / `destinationOf` / `optionMarks` / `markItem` / `markOptions` / `findQueryClient` / `findPending` / `markPending`，外加能力探测（A → B → C，结论缓存）与 `mcb:aa-mark` 同步应答的 token 校验。两处 `decisionOptions` 都读。验收：用手工构造的 fiber 结构（节点上直接挂 `__reactFiber$`）测 `clean` / `anomalous` / 无数据三态；购买字段逐个触发否决；上游 `unreadable.test.js` 等用例搬入。
-- [ ] **扩展桥扩职责** — `ext/bridge.ts` 在路由提示之外增加标注职责，不读配置、不点击；标注只写差量。验收：桥 ↔ 读取方往返测试；稳态重标注 0 次属性变更。
-- [ ] **宿主选择器登记** — `tests/host-selector-contract.test.ts` 登记设计稿 §7.1 的选择器并补卡片 fixture。
-- [ ] **字段核对（真机）** — 对照设计稿 §3，核对两处 `decisionOptions` 的一致性。结论回填设计稿 §3。
+- [x] **`bridge.js` 移植** — `src/features/auto-approve/data.ts`：`fiberOf` / `currentOf` / `approvalsOfFiber` / `marksOf` / `isPurchaseApproval` / `destinationOf` / `optionMarks` / `markItem` / `markOptions` / `findQueryClient` / `findPending` / `markPending`，外加能力探测（A → B → C，结论缓存）与 `mcb:aa-mark` 同步应答的 token 校验。两处 `decisionOptions` 都读。验收：用手工构造的 fiber 结构（节点上直接挂 `__reactFiber$`）测 `clean` / `anomalous` / 无数据三态；购买字段逐个触发否决；上游 `unreadable.test.js` 等用例搬入。（完成 2026-12-16：`tests/auto-approve-data.test.ts` 32 条——上游 purchase 树用例、task-web 选项矩阵、购买字段逐项、探测三态、往返、稳态零写、token 校验、待审列表。两处 `decisionOptions` 经 `decisionOptionsOf` 都读，server 为判定来源、top 只暴露核对，不新增上游没有的否决。`unreadable.test.js` 的防抖与面板豁免属 AA3 扫描流程、popup 提示属 AA6，届时搬入。）
+- [x] **扩展桥扩职责** — `ext/bridge.ts` 在路由提示之外增加标注职责，不读配置、不点击；标注只写差量。验收：桥 ↔ 读取方往返测试；稳态重标注 0 次属性变更。（完成 2026-12-16：调度按规范 observer + rAF，上游 2 秒轮询 / 50ms 防抖不移植；setAttr 收紧为「属性本就不在也不 remove」实现稳态零变更，行为不变。）
+- [x] **宿主选择器登记** — `tests/host-selector-contract.test.ts` 登记设计稿 §7.1 的选择器并补卡片 fixture。（完成 2026-12-16：登记本批进入 src 的三项——`hatch-inline-approval-card`、`data-hatch-approval-surface`、`data-hatch-background-approval-surface`，fixture 补聊天卡与后台横幅；§7.1 其余选择器随 AA3 的 card.ts / click.ts 进入 src 时逐项登记。）
+- [ ] **字段核对（真机）** — 对照设计稿 §3，核对两处 `decisionOptions` 的一致性。结论回填设计稿 §3。（待真机：需要一张真实待审批卡；AA3 真机验收时顺带做，或页面上自然出现审批卡时由 Rain 配合只读查看。）
 
-> **AA2 验收**：全部门禁全绿；数据层在任何配置下都不调用 `.click()`。
+> **AA2 验收**：全部门禁全绿；数据层在任何配置下都不调用 `.click()`。（2026-12-16：32 条新测试 + 全量门禁全绿；canary 覆盖 data.ts 零 `.click(`。）
 
 ---
 
