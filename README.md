@@ -6,6 +6,7 @@
 ![浅色与深色主题下的 Muse 对话页](docs/assets/readme/hero.png)
 -->
 
+- **在线演示**：[https://rainbowrain9.github.io/muse-enhance/](https://rainbowrain9.github.io/muse-enhance/)（每次发版自动更新，无需安装脚本）
 - **安装**：[点这里装最新版](https://github.com/RainbowRain9/muse-enhance/releases/latest/download/muse-enhance.user.js)，需要浏览器里已有 Tampermonkey、ScriptCat 或 Violentmonkey
 - **上手**：[使用教程](./docs/USER_GUIDE.md)
 - **更新**：[更新日志](./CHANGELOG.md) · [全部版本](https://github.com/RainbowRain9/muse-enhance/releases)
@@ -223,6 +224,7 @@ Release 里的另一个包 `enhance-for-muse-chrome-edge-store-v*.zip` 是商店
 pnpm install
 pnpm build        # 生成 dist/muse-enhance.user.js
 pnpm verify       # 类型检查 + 单元测试 + 构建 + 脚本头检查
+pnpm build:demo   # 组装 GitHub Pages 演示站到 dist-demo/（需先 pnpm build）
 pnpm check:budget # 检查产物体积和源码行数
 ```
 

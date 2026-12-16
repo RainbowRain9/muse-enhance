@@ -33,6 +33,7 @@
     "verify": "pnpm typecheck && pnpm lint && pnpm test && pnpm build && pnpm check:meta && pnpm build:web && pnpm check:web && pnpm build:ext && pnpm build:ext:store && pnpm check:ext",
     "build:ext": "node scripts/build-ext.mjs",
     "build:ext:store": "VITE_EXT_STORE_SUBSET=1 node scripts/build-ext.mjs",
+    "build:demo": "node scripts/build-demo.mjs",
     "check:ext": "node scripts/check-ext.mjs"
   },
   "devDependencies": {

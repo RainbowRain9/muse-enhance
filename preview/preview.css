@@ -1,0 +1,458 @@
+/* Preview-only glue: Muse's own CSS chunks do the heavy lifting. */
+html, body { height: 100%; overflow: hidden; }
+
+.preview-composer-layer { left: 312px; right: 0; bottom: 16px; }
+.preview-avatar-host {
+  left: calc(312px + (100% - 312px) / 2);
+  transform: translateX(-50%) translateY(12px);
+}
+.preview-avatar {
+  display: flex; align-items: center; justify-content: center;
+  color: #fff; font: 700 24px/1 var(--font-optimistic-text), system-ui, sans-serif;
+  background: radial-gradient(circle at 30% 25%, #a5b4fc 0, #7c3aed 48%, #4f46e5 100%);
+}
+.preview-avatar-mark { font: inherit; }
+
+.preview-mobile-top {
+  display: none;
+  position: fixed; top: 0; left: 0; right: 0; height: 60px; z-index: 30;
+  background: var(--bg-primary);
+  align-items: center; justify-content: center;
+}
+.preview-mobile-layer { position: absolute; inset: 0; }
+.preview-mobile-btn {
+  position: absolute; top: 12px; width: 36px; height: 36px; padding: 0;
+  border: 0; border-radius: 999px; cursor: pointer;
+  background: var(--fill-blur-thick); color: var(--text-primary);
+  box-shadow: var(--shadow-elevation-1, 0 1px 3px rgba(0,0,0,.12));
+  display: grid; place-items: center; font-size: 16px;
+}
+.preview-mobile-menu { left: 12px; }
+.preview-mobile-gift { right: 12px; }
+.preview-mobile-avatar {
+  position: absolute; left: 50%; top: 6px; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  font: 500 11px/1.2 var(--font-optimistic-text), system-ui, sans-serif; color: var(--text-primary);
+}
+.preview-mobile-avatar .preview-avatar-mark {
+  width: 46px; height: 46px; border-radius: 50%;
+  display: grid; place-items: center; color: #fff; font-size: 20px; font-weight: 700;
+  background: radial-gradient(circle at 30% 25%, #a5b4fc 0, #7c3aed 48%, #4f46e5 100%);
+  box-shadow: 0 0 6px 0 rgba(0,0,0,.03), 0 6px 30px 0 rgba(0,0,0,.07);
+}
+.preview-mobile-avatar > span:last-child {
+  background: var(--fill-primary); border-radius: 9px; padding: 1px 8px;
+  box-shadow: var(--shadow-elevation-1, 0 1px 3px rgba(0,0,0,.1));
+}
+
+#preview-settings-menu {
+  position: fixed; left: 64px; bottom: 14px; z-index: 60;
+}
+#preview-settings-menu [role="menuitem"] { cursor: pointer; }
+
+@media (max-width: 767px) {
+  .preview-composer-layer { left: 0; }
+  .preview-avatar-host { display: none; }
+  [data-testid="hatch-chat-trailing-controls"] { display: none; }
+  .preview-mobile-top { display: flex; }
+  .preview-settings-dialog {
+    width: calc(100vw - 24px) !important;
+    max-width: calc(100vw - 24px) !important;
+    height: min(620px, calc(100dvh - 96px)) !important;
+  }
+  .preview-settings-dialog .min-w-\[500px\] { min-width: 0 !important; }
+  #preview-settings-menu { left: 12px; bottom: 12px; }
+}
+
+@media (max-width: 767px) {
+  .preview-mobile-tabbar { display: flex; }
+  .preview-composer-layer { bottom: calc(60px + 10px + env(safe-area-inset-bottom, 0px)); }
+  [data-hatch-chat-scroll-affordance] {
+    height: calc(58px + 16px + 60px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+}
+
+/* classic Muse avatar image */
+.preview-avatar { background: #fff; }
+.preview-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.preview-mobile-avatar .preview-avatar-mark {
+  object-fit: cover; background: #fff; display: block;
+  width: 46px; height: 46px; border-radius: 50%;
+  box-shadow: 0 0 6px 0 rgba(0,0,0,.03), 0 6px 30px 0 rgba(0,0,0,.07);
+}
+
+/* right status panel */
+.preview-status-panel { width: 360px; flex: 0 0 360px; }
+.preview-status-panel[hidden] { display: none; }
+html.preview-panel-open .preview-composer-layer { right: 360px; }
+html.preview-panel-open .preview-avatar-host { left: calc(312px + (100% - 312px - 360px) / 2); }
+.preview-panel-tabs button { cursor: pointer; }
+.preview-collapsible { cursor: pointer; }
+.preview-task-row { cursor: pointer; }
+
+/* active space */
+.preview-space-active [data-hatch-dock-artifact-icon-surface] {
+  background: var(--fill-secondary);
+  box-shadow: inset 0 0 0 1.5px var(--hatch-accent-border);
+}
+
+/* float menus / toast / shortcuts */
+.preview-float-menu { position: fixed; }
+.preview-float-menu [role="menuitem"] { cursor: pointer; }
+#preview-toast {
+  position: fixed; left: 50%; bottom: 92px; transform: translate(-50%, 8px);
+  z-index: 95; padding: 8px 14px; border-radius: 999px;
+  background: var(--fill-inverted); color: var(--text-on-inverted);
+  font: 500 13px/1.4 var(--font-optimistic-text), system-ui, sans-serif;
+  box-shadow: 0 8px 24px rgba(0,0,0,.18); opacity: 0; pointer-events: none;
+  transition: opacity .16s ease, transform .16s ease;
+}
+#preview-toast.is-open { opacity: 1; transform: translate(-50%, 0); }
+.preview-icon-btn {
+  width: 28px; height: 28px; padding: 0; border: 0; border-radius: 999px;
+  background: transparent; color: var(--text-secondary); display: grid; place-items: center; cursor: pointer;
+}
+.preview-icon-btn:hover { background: var(--fill-secondary-elevated); }
+
+/* dock system view overlay */
+.preview-view[hidden] { display: none; }
+html.preview-view-open .preview-composer-layer { display: none !important; }
+html.preview-view-open #mcb-timeline { display: none !important; }
+
+/* mobile drawer + status panel */
+.preview-sidebar-scrim {
+  position: fixed; inset: 0; z-index: 55; background: rgba(0, 0, 0, 0.4);
+  opacity: 0; pointer-events: none; transition: opacity .16s ease;
+}
+.preview-sidebar-scrim.is-open { opacity: 1; pointer-events: auto; }
+
+@media (max-width: 767px) {
+  /* Phone chat drawer: the desktop nav column (dock + side panel) becomes the drawer; the dock
+     section is hidden inside it, leaving search / 主聊天 / 旁聊 rows like the Muse app. */
+  html.preview-sidebar-open .absolute.start-0.top-0.bottom-0.hidden.flex-col {
+    display: flex; position: fixed; inset: 0 auto 0 0; z-index: 60;
+    width: min(74vw, 320px); background: transparent;
+  }
+  html.preview-sidebar-open .absolute.start-0.top-0.bottom-0.hidden.flex-col [data-hatch-dock-avatar-slot],
+  html.preview-sidebar-open .absolute.start-0.top-0.bottom-0.hidden.flex-col [data-hatch-dock-rail],
+  html.preview-sidebar-open .absolute.start-0.top-0.bottom-0.hidden.flex-col [data-testid="hatch-spaces-dock-overflow-panel"] { display: none !important; }
+  html.preview-sidebar-open .absolute.start-0.top-0.bottom-0.hidden.flex-col [data-testid="hatch-side-chats-panel-shell"],
+  html.preview-sidebar-open .absolute.start-0.top-0.bottom-0.hidden.flex-col .relative.h-full.overflow-hidden,
+  html.preview-sidebar-open .absolute.start-0.top-0.bottom-0.hidden.flex-col [data-testid="hatch-side-chats-panel-sliding-surface"] { width: 100% !important; }
+  /* Thread rows always show their time + "…" on touch (Muse's touch:inline). */
+  html.preview-sidebar-open [data-testid="hatch-side-chats-panel-shell"] .group\/nav-row .ms-\[3px\],
+  html.preview-sidebar-open [data-testid="hatch-side-chats-panel-shell"] .group\/nav-row .touch\:inline { display: flex !important; }
+  /* Roomier phone drawer: taller search pill, headers and rows than the desktop panel. */
+  html.preview-sidebar-open [data-testid="hatch-side-chats-panel-shell"] .group\/nav-row { height: 52px; border-radius: 16px; }
+  html.preview-sidebar-open [data-testid="hatch-side-chats-panel-shell"] .group\/nav-row p { font-size: 15px; }
+  html.preview-sidebar-open [data-testid="hatch-side-chats-panel-shell"] [data-testid="hatch-chat-search-field"] { height: 48px; }
+  html.preview-sidebar-open [data-testid="hatch-side-chats-panel-shell"] .group\/nav-section { min-height: 48px; }
+  /* Avatar/name opens a bottom sheet on phones (like the real app): no avatar hero, straight to the icon tabs. */
+  .preview-status-panel {
+    position: fixed; inset: auto 0 0 0; z-index: 65; width: 100%; flex: none;
+    height: min(80dvh, 720px);
+    background: var(--bg-primary);
+    border-radius: 24px 24px 0 0;
+    overflow: hidden;
+    box-shadow: 0 -12px 40px rgba(0, 0, 0, .2);
+    animation: preview-sheet-in .3s cubic-bezier(.4, 0, .2, 1);
+  }
+  .preview-status-panel::before {
+    content: ''; position: absolute; left: 50%; top: 8px; z-index: 30;
+    width: 36px; height: 4px; transform: translateX(-50%);
+    border-radius: 999px; background: var(--fill-secondary);
+  }
+  .preview-status-panel [data-hatch-status-panel-card="true"] { border-inline-start: 0; }
+  .preview-status-panel div:has(> div > [data-hatch-status-sidebar-avatar="true"]) { display: none; }
+  .preview-status-panel .relative.flex.min-h-0.min-w-0.flex-1.flex-col { padding-top: 14px; }
+  /* segmented icon tabs: thin dividers between the four segments */
+  .preview-status-panel .preview-panel-tabs button + button { border-left: 1px solid var(--fill-divider); }
+  /* no ✕ on the phone sheet: tap the page above it (transparent catcher) to close */
+  .preview-status-panel [data-testid="hatch-status-panel-close-toolbar"] { display: none; }
+  .preview-status-scrim { position: fixed; inset: 0; z-index: 64; background: transparent; }
+  html.preview-panel-open .preview-composer-layer { right: 0; }
+  .preview-status-panel .min-w-\[312px\] { min-width: 0; }
+  .preview-status-panel [data-hatch-status-panel-sliding-surface] { width: 100% !important; }
+}
+
+/* Phone bottom sheets: 标签页/空间 menu, reached from the floating ≡ above the composer. */
+.preview-sheet-scrim {
+  position: fixed; inset: 0; z-index: 68; background: var(--fill-dialog-overlay);
+  opacity: 0; pointer-events: none; transition: opacity .2s ease;
+}
+.preview-sheet-scrim.is-open { opacity: 1; pointer-events: auto; }
+/* Bottom tab bar: icon-only, six slots, exactly the real Muse phone bar. */
+.preview-mobile-tabbar {
+  display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 32;
+  height: calc(60px + env(safe-area-inset-bottom, 0px));
+  padding: 6px 8px env(safe-area-inset-bottom, 0px);
+  background: var(--bg-primary);
+  border-top: 1px solid var(--fill-divider);
+  align-items: stretch; justify-content: space-around;
+}
+.preview-tab-item {
+  flex: 1 1 0; min-width: 0; border: 0; background: transparent; padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--text-secondary); cursor: pointer; border-radius: 12px;
+}
+.preview-tab-item:hover { color: var(--text-primary); }
+.preview-tab-item.is-active { color: var(--text-primary); }
+@media (max-width: 767px) { .preview-mobile-tabbar { display: flex; } }
+.preview-mobile-sheet {
+  position: fixed; inset: auto 0 0 0; z-index: 70; max-height: 86dvh; overflow-y: auto;
+  background: var(--bg-primary); border-radius: 24px 24px 0 0;
+  padding: 6px 18px calc(18px + env(safe-area-inset-bottom, 0px));
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, .2);
+  transform: translateY(100%); transition: transform .3s cubic-bezier(.4, 0, .2, 1);
+}
+.preview-mobile-sheet.is-open { transform: none; }
+.preview-mobile-sheet::before {
+  content: ''; display: block; width: 36px; height: 4px; margin: 6px auto 12px;
+  border-radius: 999px; background: var(--fill-secondary);
+}
+.preview-sheet-title-sm { color: var(--text-secondary); font-size: 13px; font-weight: 500; padding: 10px 4px 6px; }
+.preview-sheet-row {
+  position: relative; display: flex; width: 100%; align-items: center; gap: 16px;
+  min-height: 52px; padding: 4px 6px; border: 0; background: transparent; border-radius: 14px;
+  color: var(--text-primary); text-align: left; cursor: pointer;
+}
+.preview-sheet-row:hover { background: var(--fill-secondary); }
+.preview-sheet-row.is-active { color: var(--hatch-accent, #3db8bf); }
+.preview-sheet-ic { display: inline-flex; width: 26px; flex: none; justify-content: center; }
+.preview-sheet-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 450; }
+.preview-sheet-more { display: inline-flex; flex: none; color: var(--text-secondary); padding: 6px; border-radius: 999px; }
+.preview-sheet-more:hover { background: var(--fill-secondary); }
+.preview-sheet-sep { height: 1px; margin: 10px 0; background: var(--fill-divider); }
+@media (max-width: 767px) {
+  /* Settings as a bottom sheet: full-width list first, drill into content on tap. */
+  .preview-settings-dialog {
+    left: 0 !important; right: 0; top: auto !important; bottom: 0;
+    transform: none !important; translate: none !important;
+    width: 100vw !important; max-width: 100vw !important;
+    height: min(88dvh, 760px) !important;
+    border-radius: 20px 20px 0 0;
+  }
+  .preview-settings-dialog::before {
+    content: ''; position: absolute; left: 50%; top: 8px; z-index: 30;
+    width: 36px; height: 4px; transform: translateX(-50%);
+    border-radius: 999px; background: var(--fill-secondary);
+  }
+  /* List mode: nav column full-width, content hidden. */
+  .preview-settings-dialog .min-w-\[500px\] { display: none; }
+  .preview-settings-dialog .w-56 { width: 100% !important; }
+  .preview-settings-dialog .w-56 .min-h-0.min-w-0.flex.flex-col { width: 100%; }
+  html.preview-settings-drill .preview-settings-dialog .min-w-\[500px\] { display: flex; }
+  html.preview-settings-drill .preview-settings-dialog > div > div > .w-56,
+  html.preview-settings-drill .preview-settings-dialog .squircle-32 .w-56 { display: none; }
+  .preview-settings-dialog .w-56 button[data-active],
+  .preview-settings-dialog .w-56 .mcb-native-nav-btn {
+    position: relative; height: 52px; border-radius: 14px;
+    font-size: 15px; font-weight: 450;
+  }
+  .preview-settings-dialog .w-56 button[data-active]::after,
+  .preview-settings-dialog .w-56 .mcb-native-nav-btn::after {
+    content: ''; position: absolute; right: 10px; top: 50%; width: 8px; height: 8px;
+    border-right: 1.6px solid var(--text-secondary); border-bottom: 1.6px solid var(--text-secondary);
+    transform: translateY(-50%) rotate(-45deg);
+  }
+  .preview-settings-dialog .w-56 { padding-bottom: 8px; }
+  .preview-settings-dialog[data-state="open"] { animation: preview-sheet-in .3s cubic-bezier(.4, 0, .2, 1); }
+  @keyframes preview-sheet-in { from { transform: translateY(100%); } }
+}
+
+/* status panel avatar block height so the "已连接" line never clips */
+.preview-status-panel [data-hatch-status-sidebar-avatar="true"],
+.preview-status-panel [data-hatch-status-sidebar-avatar="true"] .group\/status-avatar {
+  height: 188px; min-height: 188px;
+}
+
+/* file preview right panel */
+.preview-file-panel { width: 480px; flex: 0 0 480px; }
+html.preview-file-open .preview-composer-layer { right: 480px; }
+html.preview-file-open .preview-avatar-host { left: calc(312px + (100% - 312px - 480px) / 2); }
+[data-mcb-file-card],
+[data-preview-file] { cursor: pointer; }
+.preview-file-panel .prose { max-width: 100%; }
+html.preview-view-open .preview-avatar-host { display: none; }
+
+/* system page views */
+.preview-view { background: var(--bg-primary); }
+.preview-page-search {
+  display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px;
+  border-radius: 999px; border: 1px solid var(--fill-divider);
+  background: var(--fill-blur-thick); box-shadow: var(--shadow-elevation-1);
+}
+.preview-page-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text-primary); font: inherit; }
+
+@media (max-width: 767px) {
+  .preview-file-panel {
+    position: fixed; inset: 0; z-index: 66; width: 100%; flex: none;
+    background: var(--bg-primary);
+  }
+  html.preview-file-open .preview-composer-layer { right: 0; }
+}
+
+
+/* Preview overlays must stay opaque even when Muse Enhance's background mode clears host containers.
+   We do NOT use data-mcb-bg-card here: md-preview treats that attribute as chat/composer and would skip
+   the file preview's markdown. Override the clear rules by higher specificity instead. */
+.preview-view, .preview-file-panel { background: var(--bg-primary) !important; background-image: none !important; }
+html.mcb-bg-on #preview-page-view,
+html.mcb-bg-on #preview-page-view[data-mcb-bg-clear="1"],
+html.mcb-bg-on #preview-file-panel,
+html.mcb-bg-on #preview-file-panel[data-mcb-bg-clear="1"] {
+  background-color: var(--bg-primary) !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html.mcb-bg-on #preview-page-view [data-mcb-bg-clear="1"],
+html.mcb-bg-on #preview-file-panel [data-mcb-bg-clear="1"] {
+  background-color: var(--fill-primary) !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* ---- sidebar collapse + right-side page panels + search palette ---- */
+html {
+  --preview-side-w: 312px;
+  --preview-right-w: 0px;
+  --preview-side-page-w: clamp(440px, 42vw, 620px);
+}
+html.preview-sidebar-collapsed { --preview-side-w: 72px; }
+html.preview-panel-open { --preview-right-w: 360px; }
+html.preview-file-open { --preview-right-w: 480px; }
+html.preview-side-page-open { --preview-right-w: var(--preview-side-page-w); }
+.preview-composer-layer,
+html.preview-panel-open .preview-composer-layer,
+html.preview-file-open .preview-composer-layer,
+html.preview-side-page-open .preview-composer-layer {
+  left: var(--preview-side-w);
+  right: var(--preview-right-w);
+}
+.preview-avatar-host,
+html.preview-panel-open .preview-avatar-host,
+html.preview-file-open .preview-avatar-host,
+html.preview-side-page-open .preview-avatar-host {
+  left: calc(var(--preview-side-w) + (100% - var(--preview-side-w) - var(--preview-right-w)) / 2);
+}
+@media (min-width: 768px) {
+  html.preview-sidebar-collapsed [data-testid="hatch-side-chats-panel-shell"] { display: none !important; }
+  html.preview-sidebar-collapsed [data-hatch-pane-frame] { margin-inline-start: 72px !important; }
+}
+/* Collapsed sidebar: Muse's leading header controls (back to main chat + chat switcher pill) live in the
+   chat column's top overlay, 12px from the pane edge, exactly where the real page renders them. */
+#preview-leading-controls { display: none; }
+html.preview-sidebar-collapsed #preview-leading-controls { display: flex; }
+#preview-chat-back { display: contents; }
+#preview-chat-back[hidden] { display: none; }
+@media (max-width: 767px) { #preview-leading-controls { display: none !important; } }
+
+.preview-side-page-panel {
+  width: var(--preview-side-page-w);
+  flex: 0 0 var(--preview-side-page-w);
+}
+.preview-side-page-panel .preview-page-body { padding-bottom: 24px; }
+/* Shared panel chrome: maximize pinned to the panel's top-left corner, out of the title row;
+   the left edge carries a Muse-style drag strip for resizing, double-click resets. */
+.preview-panel-pin { position: absolute; left: 12px; top: 12px; z-index: 30; }
+.preview-panel-resize {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 10px; z-index: 40;
+  cursor: ew-resize; touch-action: none;
+}
+.preview-panel-resize::after {
+  content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 2px;
+  background: transparent; transition: background-color .15s ease;
+}
+.preview-panel-resize:hover::after,
+.preview-panel-resize[data-dragging]::after { background: var(--hatch-accent, #3db8bf); }
+.preview-panel-max { position: absolute; inset: 0; z-index: 30; width: auto !important; flex: 0 0 auto !important; }
+html.preview-panel-max .preview-composer-layer { right: 0 !important; }
+html.preview-panel-max .preview-avatar-host { opacity: 0; pointer-events: none; }
+@media (max-width: 767px) { .preview-panel-resize { display: none; } }
+
+.preview-search-overlay {
+  position: fixed; inset: 0; z-index: 80;
+  display: flex; align-items: center; justify-content: center;
+  padding: 16px;
+  background: var(--fill-dialog-overlay);
+}
+.preview-search-palette {
+  width: min(512px, calc(100vw - 32px));
+  max-height: min(360px, calc(100vh - 140px));
+  display: flex; flex-direction: column; overflow: hidden;
+  border-radius: 20px; border: 1px solid var(--fill-divider);
+  background: var(--fill-blur-thick) !important;
+  box-shadow: 0 16px 56px rgba(0,0,0,.18), var(--shadow-elevation-1);
+  -webkit-backdrop-filter: blur(36px) saturate(1.4); backdrop-filter: blur(36px) saturate(1.4);
+}
+.preview-search-row {
+  display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 16px;
+  border-bottom: 1px solid var(--fill-divider); flex: none;
+}
+.preview-search-row input {
+  flex: 1; min-width: 0; border: 0; outline: 0; background: transparent;
+  color: var(--text-primary); font: inherit; font-size: 16px;
+}
+.preview-search-row input::placeholder { color: var(--text-tertiary); }
+.preview-search-list { overflow-y: auto; padding: 6px 8px 10px; }
+.preview-search-label { padding: 8px 8px 6px; font-size: 12px; color: var(--text-secondary); }
+.preview-search-item-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 8px;
+  border: 0; border-radius: 12px; background: transparent; text-align: left; cursor: pointer; color: var(--text-primary);
+}
+.preview-search-item-row:hover, .preview-search-item-row:focus-visible { background: var(--fill-secondary-elevated); outline: none; }
+.preview-search-item-icon {
+  width: 30px; height: 30px; border-radius: 999px; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--fill-secondary); color: var(--text-secondary);
+}
+.preview-search-item-main { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.preview-search-item-title { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.preview-search-item-sub { font-size: 12px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.preview-search-item-time { font-size: 11px; color: var(--text-tertiary); flex: none; white-space: nowrap; }
+
+@media (max-width: 767px) {
+  html { --preview-side-w: 0px; --preview-right-w: 0px; }
+  .preview-composer-layer,
+  html.preview-panel-open .preview-composer-layer,
+  html.preview-file-open .preview-composer-layer,
+  html.preview-side-page-open .preview-composer-layer { left: 0; right: 0; }
+  .preview-avatar-host,
+  html.preview-panel-open .preview-avatar-host,
+  html.preview-file-open .preview-avatar-host,
+  html.preview-side-page-open .preview-avatar-host { display: none; }
+}
+
+
+/* right side page panel stays opaque under background mode */
+html.mcb-bg-on #preview-side-page-panel,
+html.mcb-bg-on #preview-side-page-panel[data-mcb-bg-clear="1"] {
+  background-color: var(--bg-primary) !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html.mcb-bg-on #preview-side-page-panel [data-mcb-bg-clear="1"] {
+  background-color: var(--fill-primary) !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+
+/* route pages full-screen/split layout, menu layering, lightbox */
+.preview-float-menu { z-index: 220; }
+html { --preview-side-page-w: clamp(440px, 54vw, 1009px); }
+@media (min-width: 768px) {
+  html.preview-route-page [data-testid="hatch-side-chats-panel-shell"] { display: none !important; }
+  html.preview-route-page [data-hatch-pane-frame] { margin-inline-start: 72px !important; }
+}
+.preview-lightbox .preview-icon-btn { background: rgba(255,255,255,.92); color: #111; }
+.preview-lightbox .preview-icon-btn:hover { background: #fff; }
+.preview-view .preview-side-page-panel { background: var(--bg-primary) !important; }
+
+/* file preview cards open the right-hand preview panel */
+[data-mcb-file-card],
+[data-preview-file] { cursor: pointer; }

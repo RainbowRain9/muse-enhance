@@ -78,6 +78,27 @@ describe('release gate (batch 2 T1 / supply chain)', () => {
     expect(release).toMatch(/^permissions: \{\}$/m);
     expect(release).toMatch(/jobs:\s*\n\s*release:[\s\S]*?permissions:\s*\n\s*contents: write/);
   });
+
+  it('publishes the preview demo to GitHub Pages after every successful release', () => {
+    expect(release).toMatch(/deploy-demo:[\s\S]*needs: release/);
+    expect(release).toMatch(
+      /deploy-demo:[\s\S]*permissions:\s*\n\s*contents: read\s*\n\s*pages: write\s*\n\s*id-token: write/,
+    );
+    expect(release).toContain('environment:\n      name: github-pages');
+    expect(release).toMatch(/run: pnpm build\s*\n\s*- name: Build GitHub Pages demo site\s*\n\s*run: pnpm build:demo/);
+    expect(release).toContain('actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0');
+    expect(release).toContain('actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0');
+    expect(release).toMatch(/upload-pages-artifact@[\s\S]*?path: dist-demo/);
+    expect(release).toContain('actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1');
+    expect(pkg.scripts['build:demo']).toBe('node scripts/build-demo.mjs');
+    expect(existsSync('scripts/build-demo.mjs')).toBe(true);
+    const demo = read('scripts/build-demo.mjs');
+    expect(demo).toContain(
+      "const PUBLIC_FILES = ['index.html', 'preview.css', 'app.js', 'conversations.js', 'route-pages.js'];",
+    );
+    expect(demo).toContain('muse-enhance.user.js');
+    expect(demo).toContain('.nojekyll');
+  });
 });
 
 describe('verify chain and dependabot (batch 2 T2 / L)', () => {

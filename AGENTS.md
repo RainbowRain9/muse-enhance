@@ -13,9 +13,11 @@
 - `ext/`：Chrome / Edge 扩展版（MV3）源码：`content.ts` 注入入口与共装守卫、`sw.ts` Service Worker（右键菜单 / 快捷键 / badge）、`popup` 控制中心、`options` / `welcome` 页、`protocol.ts` 消息与状态类型契约、`approval` 审批助手（页面内 `approval-content`）、`storage-mirror.ts` chrome.storage 镜像；由 `scripts/build-ext.mjs` 构建到 `dist-ext/`，商店子集版以 `VITE_EXT_STORE_SUBSET=1` 构建到 `dist-ext-store/`（两者均已 gitignore）。
 - `tests/`：Vitest + happy-dom 单元测试、属性测试（`pbt.ts` / `bugs-property.test.ts`）、不变量形式化验证（`invariants.test.ts`）与性能基准（`performance.test.ts`）。
 - `.github/workflows/ci.yml`：push `main` 与 PR 时自动执行 `pnpm verify` + `pnpm check:budget`（只读权限）。
-- `.github/workflows/release.yml`：推送 `v*` 标签（或手动指定 tag）时断言 tag 与 `package.json` 版本一致且指向构建 HEAD，执行 `pnpm verify` + `pnpm check:budget` 后发布 GitHub Release 产物与 sha256 校验和；覆盖已有资产须手动显式确认。**Release notes 必须来自 `CHANGELOG.md` 对应版本段落**，由 `scripts/extract-changelog.mjs` 按 tag 自动截取（段落缺失/为空/重复时发版失败），禁止空 notes、手写简略 notes 或 `--generate-notes`（Rain 2026-12-15 定）。
+- `.github/workflows/release.yml`：推送 `v*` 标签（或手动指定 tag）时断言 tag 与 `package.json` 版本一致且指向构建 HEAD，执行 `pnpm verify` + `pnpm check:budget` 后发布 GitHub Release 产物与 sha256 校验和；覆盖已有资产须手动显式确认。**Release notes 必须来自 `CHANGELOG.md` 对应版本段落**，由 `scripts/extract-changelog.mjs` 按 tag 自动截取（段落缺失/为空/重复时发版失败），禁止空 notes、手写简略 notes 或 `--generate-notes`（Rain 2026-12-15 定）。同一工作流的 `deploy-demo` job 在 release 成功后运行 `pnpm build` + `pnpm build:demo`，把 `preview/` 静态演示站经 `actions/upload-pages-artifact` / `actions/deploy-pages` 发布到 GitHub Pages（仓库设置 Pages Source 需为 GitHub Actions）。
+- `preview/`：Muse 聊天页高保真静态副本与对话式说明书演示（`index.html` + `app.js` + `conversations.js` + `route-pages.js` + `preview.css` + `assets/`）；`pnpm build:demo` 用 `scripts/build-demo.mjs` 将其与当前构建的 `dist/muse-enhance.user.js`（原样，不改动动效偏好）组装到 `dist-demo/`。本地联调仍用 `node preview/sync-build.mjs` 生成被 `.gitignore` 忽略的 `preview/muse-enhance.test.js`。
 - `scripts/check.mjs`：仓库自有元数据门禁（源自 scriptcat-userscript skill 的检查器，另加头部字段精确断言），`pnpm check:meta` 走此文件。
 - `scripts/build-ext.mjs` / `scripts/check-ext.mjs`：扩展双包（完整版 / 商店子集版）构建与产物断言（manifest 字段、权限、入口文件、store 子集裁剪项），`pnpm build:ext*` 与 `pnpm check:ext` 走此二文件。
+- `scripts/build-demo.mjs`：组装 GitHub Pages 演示站到 `dist-demo/`（只复制公开白名单文件与 `assets/`，脚本版本号改为当前 `package.json.version`，并附带 `.nojekyll` 与未修改的发布用 userscript）。
 - `scripts/extract-changelog.mjs`：发版时按 tag 从 `CHANGELOG.md` 截取对应版本段落作为 Release notes（段落缺失 / 为空 / 重复即发版失败）。
 - `biome.jsonc`：Biome lint + format 配置。`src/` 只跑 lint 门禁、不参与格式化——紧凑单行风格是 §2.4 行数预算的载体，格式化会让 src 行数翻倍、击穿全部行数门禁；`tests/` / `ext/` / `scripts/` / 根配置同时受 lint 与 format 门禁。
 - `CHANGELOG.md`：面向用户的版本更新日志（按 Keep a Changelog 分点排版，每次发版或合入用户可见改动须同步更新）。
@@ -43,6 +45,7 @@ pnpm format        # Biome 写入式格式化（tests / ext / scripts / 根配�
 pnpm test          # 运行 Vitest 单元测试
 pnpm check:meta    # 用 scripts/check.mjs 精确断言构建产物的 UserScript Header 字段与 @grant
 pnpm verify        # 依次执行 typecheck + lint + test + build + check:meta + build:web + check:web + build:ext + build:ext:store + check:ext
+pnpm build:demo    # 组装 GitHub Pages 演示站到 dist-demo/（需先 pnpm build）
 pnpm check:budget  # 产物 / gzip / 源码行数预算（verify 之外单独跑，CI 与 release 均执行）
 ```
 

@@ -8,6 +8,8 @@ dist/
 dist-ext/
 dist-ext-store/
 dist-ext-zip/
+dist-demo/
+preview/muse-enhance.test.js
 coverage/
 .vite/
 *.tsbuildinfo
