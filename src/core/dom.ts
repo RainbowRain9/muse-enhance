@@ -37,7 +37,7 @@ export function afterExit(el: HTMLElement, hide: () => void): void {
   const last = Math.max(0, ...own().map((a) => Number(a.effect?.getComputedTiming().endTime)).filter(Number.isFinite));
   // Only a surface marked closed may be hidden: an reopened one must never be tucked away by a stale call.
   if (el.dataset.state !== 'closed') return;
-  if (!(last > 0)) return hide();
+  if (!(last > 0)) { hide(); return; }
   let timer = 0;
   const done = () => { clearTimeout(timer); for (const ev of ['animationend', 'animationcancel']) el.removeEventListener(ev, onEnd); if (el.dataset.state === 'closed') hide(); };
   const onEnd = (e: Event) => { if (e.target === el && (e.type === 'animationcancel' || !own().length)) done(); };
@@ -86,7 +86,7 @@ export function shouldSuppressScrollAnchor({ scrollTop, scrollHeight, clientHeig
 
 export function syncScrollAnchor(scrollEl: HTMLElement | null, prev: HTMLElement | null, scrollingDown = false): HTMLElement | null {
   if (prev && prev !== scrollEl) prev.removeAttribute('data-mcb-no-anchor');
-  if (!scrollEl || !scrollEl.isConnected) return null;
+  if (!scrollEl?.isConnected) return null;
   const suppress = shouldSuppressScrollAnchor({
     scrollTop: scrollEl.scrollTop, scrollHeight: scrollEl.scrollHeight, clientHeight: scrollEl.clientHeight,
     reversed: isReversedScroll(scrollEl), scrollingDown,

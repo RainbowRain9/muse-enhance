@@ -31,9 +31,7 @@ describe('core utils', () => {
   });
 
   it('quotes multi-word or CJK font names and appends fallback', () => {
-    expect(formatFontFamily('LXGW WenKai, 得意黑', 'serif')).toBe(
-      '"LXGW WenKai", "得意黑", serif',
-    );
+    expect(formatFontFamily('LXGW WenKai, 得意黑', 'serif')).toBe('"LXGW WenKai", "得意黑", serif');
     expect(formatFontFamily('Inter, sans-serif', 'serif')).toBe('Inter, sans-serif');
     expect(formatFontFamily('', 'sans-serif')).toBe('');
   });

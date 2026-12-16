@@ -7,7 +7,9 @@ import { STORE_KEY } from '../src/config/defaults';
  */
 const menuCommands = new Map<string, () => void>();
 vi.mock('$', () => ({
-  GM_registerMenuCommand: vi.fn((title: string, run: () => void) => { menuCommands.set(title, run); }),
+  GM_registerMenuCommand: vi.fn((title: string, run: () => void) => {
+    menuCommands.set(title, run);
+  }),
 }));
 
 const skeleton = `
@@ -31,8 +33,12 @@ it('registers the full GM menu and each command drives the booted app', async ()
   // unsafeWindow 指向与 window 不同的宿主对象：其 history 必须被 hook，路由事件派发回脚本侧 window。
   const hostLocation = { href: 'https://muse.ai/chat/1' };
   const hostHistory = {
-    pushState: (_state: unknown, _title: string, url: string) => { hostLocation.href = `https://muse.ai${url}`; },
-    replaceState: (_state: unknown, _title: string, url: string) => { hostLocation.href = `https://muse.ai${url}`; },
+    pushState: (_state: unknown, _title: string, url: string) => {
+      hostLocation.href = `https://muse.ai${url}`;
+    },
+    replaceState: (_state: unknown, _title: string, url: string) => {
+      hostLocation.href = `https://muse.ai${url}`;
+    },
   };
   (globalThis as { unsafeWindow?: unknown }).unsafeWindow = { history: hostHistory, location: hostLocation };
   let routeEvents = 0;
@@ -41,8 +47,14 @@ it('registers the full GM menu and each command drives the booted app', async ()
   await import('../src/main');
 
   expect([...menuCommands.keys()]).toEqual([
-    '打开美化设置 (Alt+,)', '外观主题 (Alt+B)', '气泡材质 (Alt+M)', '字体排版 (Alt+F)',
-    'Markdown (Alt+P)', '切换聊天宽度 (Alt+W)', '开关 Timeline 目录 (Alt+T)', '安全模式：紧急停用自定义 CSS',
+    '打开美化设置 (Alt+,)',
+    '外观主题 (Alt+B)',
+    '气泡材质 (Alt+M)',
+    '字体排版 (Alt+F)',
+    'Markdown (Alt+P)',
+    '切换聊天宽度 (Alt+W)',
+    '开关 Timeline 目录 (Alt+T)',
+    '安全模式：紧急停用自定义 CSS',
   ]);
   const settings = document.getElementById('mcb-settings')!;
   expect(settings.hidden).toBe(true);

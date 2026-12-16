@@ -60,7 +60,9 @@ export const arb = {
   bool(): Arb<boolean> {
     return {
       generate: (rng) => rng.bool(),
-      shrink: function* (v) { if (v) yield false; },
+      shrink: function* (v) {
+        if (v) yield false;
+      },
     };
   },
 
@@ -133,7 +135,10 @@ export const arb = {
       generate: (rng) => arbs[rng.int(0, arbs.length - 1)].generate(rng),
       shrink: function* (v) {
         for (const a of arbs) {
-          for (const s of a.shrink(v)) { yield s; break; }
+          for (const s of a.shrink(v)) {
+            yield s;
+            break;
+          }
         }
       },
     };
@@ -239,6 +244,7 @@ export interface PropertyOptions {
 
 export function forAll<T>(
   generator: Arb<T>,
+  // biome-ignore lint/suspicious/noConfusingVoidType: `| void` 有意同时接受表达式体与块体（返回 void）的谓词
   predicate: (value: T) => boolean | void,
   opts: PropertyOptions = {},
 ): void {
@@ -286,7 +292,7 @@ export function forAll<T>(
     const detail = lastErr instanceof Error ? lastErr.message : String(lastErr);
     throw new Error(
       `Property failed after ${run + 1} runs (seed=${seed}${Number.isFinite(envSeed) ? `, PBT_SEED=${envSeed}` : ''}, replay with PBT_SEED=${Number.isFinite(envSeed) ? envSeed : seed ^ (opts.seed ?? 0x5eed1234)}, shrunk ${shrunkSteps}x).\n` +
-      `Counterexample: ${JSON.stringify(smallest)}\nReason: ${detail}`,
+        `Counterexample: ${JSON.stringify(smallest)}\nReason: ${detail}`,
     );
   }
 }

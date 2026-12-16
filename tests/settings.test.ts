@@ -60,7 +60,10 @@ describe('config JSON export / import', () => {
     expect(normalizeEntryMode(undefined)).toBe('native');
   });
 
-  it.each([['rail', 'native'], ['both', 'topbar']])('migrates %s from storage and JSON', (old, expected) => {
+  it.each([
+    ['rail', 'native'],
+    ['both', 'topbar'],
+  ])('migrates %s from storage and JSON', (old, expected) => {
     const json = JSON.stringify({ entryMode: old, width: 1320 });
     localStorage.setItem(STORE_KEY, json);
     expect(loadConfig()).toMatchObject({ entryMode: expected, width: 1320 });
@@ -126,7 +129,11 @@ function createBaseScriptDom(): void {
   `;
 }
 
-function appendNativeMuseSettingsDialog(): { dialog: HTMLElement; nativeGeneralBtn: HTMLButtonElement; nativeCloseBtn: HTMLButtonElement } {
+function appendNativeMuseSettingsDialog(): {
+  dialog: HTMLElement;
+  nativeGeneralBtn: HTMLButtonElement;
+  nativeCloseBtn: HTMLButtonElement;
+} {
   const dialog = document.createElement('div');
   dialog.setAttribute('role', 'dialog');
   dialog.setAttribute('aria-modal', 'true');
@@ -193,8 +200,7 @@ describe('Font propagation and blocking-overlay entry triggers', () => {
     const dialog = document.createElement('div');
     dialog.setAttribute('role', 'dialog');
     dialog.style.position = 'fixed';
-    vi.spyOn(dialog, 'getBoundingClientRect')
-      .mockReturnValue(new DOMRect(0, 0, window.innerWidth, window.innerHeight));
+    vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, window.innerWidth, window.innerHeight));
     document.body.appendChild(dialog);
     return dialog;
   }
@@ -399,7 +405,8 @@ describe('Stage 3: six-column workspace', () => {
   const TAB_ORDER = ['appearance', 'bubbles', 'typography', 'markdown', 'layout', 'general'];
   const tabBtn = (id: string) => document.querySelector<HTMLButtonElement>(`.mcb-v2-tab-btn[data-v2-tab="${id}"]`)!;
   const panel = (id: string) => document.querySelector<HTMLElement>(`.mcb-v2-panel[data-v2-panel="${id}"]`)!;
-  const shownPanels = () => [...document.querySelectorAll<HTMLElement>('.mcb-v2-panel')].filter((p) => !p.hidden).map((p) => p.dataset.v2Panel);
+  const shownPanels = () =>
+    [...document.querySelectorAll<HTMLElement>('.mcb-v2-panel')].filter((p) => !p.hidden).map((p) => p.dataset.v2Panel);
   const alt = (code: string, extra: KeyboardEventInit = {}) => {
     const event = new KeyboardEvent('keydown', { altKey: true, code, bubbles: true, cancelable: true, ...extra });
     document.dispatchEvent(event);
@@ -408,8 +415,12 @@ describe('Stage 3: six-column workspace', () => {
 
   it('renders six columns in order and shows exactly one panel per tab', () => {
     const handle = mountSettings('0.19.1')!;
-    expect([...document.querySelectorAll<HTMLElement>('.mcb-v2-tab-btn')].map((b) => b.dataset.v2Tab)).toEqual(TAB_ORDER);
-    expect([...document.querySelectorAll<HTMLElement>('.mcb-v2-panel')].map((p) => p.dataset.v2Panel)).toEqual(TAB_ORDER);
+    expect([...document.querySelectorAll<HTMLElement>('.mcb-v2-tab-btn')].map((b) => b.dataset.v2Tab)).toEqual(
+      TAB_ORDER,
+    );
+    expect([...document.querySelectorAll<HTMLElement>('.mcb-v2-panel')].map((p) => p.dataset.v2Panel)).toEqual(
+      TAB_ORDER,
+    );
     expect(shownPanels()).toEqual(['appearance']);
     const subtitles = new Set<string>();
     for (const id of TAB_ORDER) {
@@ -423,18 +434,52 @@ describe('Stage 3: six-column workspace', () => {
     }
     expect(subtitles.size).toBe(6);
     // Pre-split ids land on the column that now owns their content.
-    handle.switchTab('phycat'); expect(shownPanels()).toEqual(['markdown']);
-    handle.switchTab('msg'); expect(shownPanels()).toEqual(['bubbles']);
-    handle.switchTab('font'); expect(shownPanels()).toEqual(['typography']);
+    handle.switchTab('phycat');
+    expect(shownPanels()).toEqual(['markdown']);
+    handle.switchTab('msg');
+    expect(shownPanels()).toEqual(['bubbles']);
+    handle.switchTab('font');
+    expect(shownPanels()).toEqual(['typography']);
   });
 
   it('keeps typography and Markdown content in their own columns', () => {
     mountSettings('0.19.1');
-    const typography = ['#mcb-preview-text', '#mcb-font-preset', '#mcb-mono-preset', '#mcb-fontsize-range', '#mcb-lh-range', '#mcb-ls-range', '#mcb-scope-seg', '#mcb-webfont-toggle', '#mcb-polish-toggle', '#mcb-font-reset'];
-    const markdown = ['#mcb-phy-toggle', '#mcb-phy-themes', '#mcb-phy-custom-select', '#mcb-phy-import-text', '#mcb-phy-h1', '#mcb-phy-h2', '#mcb-phy-callout', '#mcb-phy-reset', '#mcb-code-enable', '#mcb-code-fold-after', '#mcb-md-preview-phycat', '#mcb-md-preview-width'];
-    for (const id of typography) { expect(panel('typography').querySelector(id), id).not.toBeNull(); expect(panel('markdown').querySelector(id), id).toBeNull(); }
-    for (const id of markdown) { expect(panel('markdown').querySelector(id), id).not.toBeNull(); expect(panel('typography').querySelector(id), id).toBeNull(); }
-    for (const id of [...typography, ...markdown]) expect(document.querySelectorAll(`#mcb-settings ${id}`), id).toHaveLength(1);
+    const typography = [
+      '#mcb-preview-text',
+      '#mcb-font-preset',
+      '#mcb-mono-preset',
+      '#mcb-fontsize-range',
+      '#mcb-lh-range',
+      '#mcb-ls-range',
+      '#mcb-scope-seg',
+      '#mcb-webfont-toggle',
+      '#mcb-polish-toggle',
+      '#mcb-font-reset',
+    ];
+    const markdown = [
+      '#mcb-phy-toggle',
+      '#mcb-phy-themes',
+      '#mcb-phy-custom-select',
+      '#mcb-phy-import-text',
+      '#mcb-phy-h1',
+      '#mcb-phy-h2',
+      '#mcb-phy-callout',
+      '#mcb-phy-reset',
+      '#mcb-code-enable',
+      '#mcb-code-fold-after',
+      '#mcb-md-preview-phycat',
+      '#mcb-md-preview-width',
+    ];
+    for (const id of typography) {
+      expect(panel('typography').querySelector(id), id).not.toBeNull();
+      expect(panel('markdown').querySelector(id), id).toBeNull();
+    }
+    for (const id of markdown) {
+      expect(panel('markdown').querySelector(id), id).not.toBeNull();
+      expect(panel('typography').querySelector(id), id).toBeNull();
+    }
+    for (const id of [...typography, ...markdown])
+      expect(document.querySelectorAll(`#mcb-settings ${id}`), id).toHaveLength(1);
     const titles = (id: string) => [...panel(id).querySelectorAll('.mcb-v2-group-title')].map((t) => t.textContent);
     expect(titles('typography')).toEqual(['字体与阅读间距', '基础视觉增强']);
     expect(titles('markdown')).toEqual(['Phycat 风格与配色', '标题、高亮与 Callout', '代码块', '文件预览 Markdown']);
@@ -449,7 +494,9 @@ describe('Stage 3: six-column workspace', () => {
     expect(card.querySelector('strong')!.textContent).toBe('强调色加粗');
     expect(card.querySelector('mark:not([data-mcb-hl])')!.textContent).toBe('荧光高亮');
     expect(card.querySelector('em')!.textContent).toBe('波浪斜体');
-    expect([...card.querySelectorAll('mark[data-mcb-hl]')].map((m) => [m.getAttribute('data-mcb-hl'), m.textContent])).toEqual(Object.entries(HL_EMOJI));
+    expect(
+      [...card.querySelectorAll('mark[data-mcb-hl]')].map((m) => [m.getAttribute('data-mcb-hl'), m.textContent]),
+    ).toEqual(Object.entries(HL_EMOJI));
     expect(card.querySelector('.mcb-phy-pv-co')!.textContent).toContain('[!type]');
     // The Phycat heading rules are scoped to [data-mcb-md-phy], so the card is painted exactly like the chat.
     expect(runtimeCss).toMatch(/html\.mcb-phycat-heading :is\(\[data-message-item\],\[data-mcb-md-phy\]\) h2 \{/);
@@ -461,7 +508,8 @@ describe('Stage 3: six-column workspace', () => {
     const settings = document.getElementById('mcb-settings')!;
     expect(settings.hidden).toBe(true);
     // Plain keys and other modifiers never touch the panel.
-    for (const extra of [{}, { ctrlKey: true }, { metaKey: true }]) document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP', bubbles: true, cancelable: true, ...extra }));
+    for (const extra of [{}, { ctrlKey: true }, { metaKey: true }])
+      document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP', bubbles: true, cancelable: true, ...extra }));
     expect(settings.hidden).toBe(true);
 
     expect(alt('KeyF').defaultPrevented).toBe(true);
@@ -480,8 +528,10 @@ describe('Stage 3: six-column workspace', () => {
     expect(alt('KeyF').defaultPrevented).toBe(true);
     expect(handle.getActiveTab()).toBe('typography');
     // The earlier Alt+B / Alt+M routes keep working next to them.
-    alt('KeyB'); expect(handle.getActiveTab()).toBe('appearance');
-    alt('KeyM'); expect(handle.getActiveTab()).toBe('bubbles');
+    alt('KeyB');
+    expect(handle.getActiveTab()).toBe('appearance');
+    alt('KeyM');
+    expect(handle.getActiveTab()).toBe('bubbles');
     const kbd = panel('general').querySelector('.mcb-v2-kbd-grid')!.textContent!;
     expect(kbd).toContain('字体排版Alt+F');
     expect(kbd).toContain('MarkdownAlt+P');
@@ -508,12 +558,21 @@ describe('Stage 3: six-column workspace', () => {
   it('creates, updates, exports and deletes a custom Phycat palette from the Markdown column', async () => {
     const cfg = { ...DEFAULTS };
     mountSettings('0.19.1', cfg);
-    const copied: string[] = [], clip = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
-    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => { copied.push(text); } } });
+    const copied: string[] = [],
+      clip = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async (text: string) => {
+          copied.push(text);
+        },
+      },
+    });
     let answer = true;
     vi.stubGlobal('confirm', () => answer);
     try {
-      const inMd = <T extends HTMLElement = HTMLButtonElement>(selector: string) => panel('markdown').querySelector<T>(selector)!;
+      const inMd = <T extends HTMLElement = HTMLButtonElement>(selector: string) =>
+        panel('markdown').querySelector<T>(selector)!;
       const text = () => inMd<HTMLTextAreaElement>('#mcb-phy-import-text');
       const message = () => inMd('.mcb-v2-io-msg').textContent;
       const select = () => inMd<HTMLSelectElement>('#mcb-phy-custom-select');
@@ -530,7 +589,11 @@ describe('Stage 3: six-column workspace', () => {
       expect(loadCustomPhycatPalettes()).toEqual([]);
 
       // Create from a dual-mode document and apply it.
-      text().value = JSON.stringify({ 'phycat-colors@@primary-color@@light': '#112233', 'phycat-colors@@primary-color@@dark': '#ddeeff', unrelated: 1 });
+      text().value = JSON.stringify({
+        'phycat-colors@@primary-color@@light': '#112233',
+        'phycat-colors@@primary-color@@dark': '#ddeeff',
+        unrelated: 1,
+      });
       inMd('#mcb-phy-import-apply').click();
       const [rec] = loadCustomPhycatPalettes();
       expect(rec).toMatchObject({ label: '配色 1', light: { primary: '#112233' }, dark: { primary: '#ddeeff' } });
@@ -542,7 +605,10 @@ describe('Stage 3: six-column workspace', () => {
       expect(inMd('[data-phy-theme].is-active')).toBeNull();
 
       // 补入 merges into the selected palette instead of creating a second one.
-      text().value = JSON.stringify({ 'phycat-colors@@secondary-color@@light': '#445566', 'phycat-colors@@primary-color@@dark': 'nope' });
+      text().value = JSON.stringify({
+        'phycat-colors@@secondary-color@@light': '#445566',
+        'phycat-colors@@primary-color@@dark': 'nope',
+      });
       inMd('#mcb-phy-import-update').click();
       expect(loadCustomPhycatPalettes()).toHaveLength(1);
       expect(loadCustomPhycatPalettes()[0].light).toEqual({ primary: '#112233', secondary: '#445566' });
@@ -552,7 +618,9 @@ describe('Stage 3: six-column workspace', () => {
       inMd('#mcb-phy-custom-export').click();
       await vi.waitFor(() => expect(message()).toBe('已复制配色 JSON'));
       expect(JSON.parse(copied[0])).toEqual({
-        'phycat-colors@@primary-color@@light': '#112233', 'phycat-colors@@secondary-color@@light': '#445566', 'phycat-colors@@primary-color@@dark': '#ddeeff',
+        'phycat-colors@@primary-color@@light': '#112233',
+        'phycat-colors@@secondary-color@@light': '#445566',
+        'phycat-colors@@primary-color@@dark': '#ddeeff',
       });
 
       // Deleting asks first; declining keeps the palette.
@@ -578,7 +646,8 @@ describe('Stage 3: six-column workspace', () => {
       expect(inMd('#mcb-phy-palettes').hidden).toBe(false);
       expect(inMd('#mcb-phy-h1').closest('section')!.hidden).toBe(false);
     } finally {
-      if (clip) Object.defineProperty(navigator, 'clipboard', clip); else delete (navigator as { clipboard?: unknown }).clipboard;
+      if (clip) Object.defineProperty(navigator, 'clipboard', clip);
+      else delete (navigator as { clipboard?: unknown }).clipboard;
       vi.unstubAllGlobals();
     }
   });
@@ -588,7 +657,10 @@ describe('Stage 3: six-column workspace', () => {
     /** Body of a rule or at-rule found by `marker`, brace-matched so nested blocks stay intact. */
     const block = (marker: RegExp) => {
       const open = css.indexOf('{', marker.exec(css)!.index);
-      for (let depth = 0, i = open; i < css.length; i++) { if (css[i] === '{') depth++; else if (css[i] === '}' && --depth === 0) return css.slice(open + 1, i); }
+      for (let depth = 0, i = open; i < css.length; i++) {
+        if (css[i] === '{') depth++;
+        else if (css[i] === '}' && --depth === 0) return css.slice(open + 1, i);
+      }
       return '';
     };
     // Six equal columns on wide surfaces; a no-wrap capsule below 520 whose labels are never squeezed or cut.
@@ -596,7 +668,9 @@ describe('Stage 3: six-column workspace', () => {
     expect(css).not.toMatch(/repeat\(5,/);
     expect(block(/\.mcb-v2-tab-btn \{[^}]*white-space/)).toMatch(/white-space: nowrap/);
     const capsule = block(/@container \(max-width: 520px\)/);
-    expect(capsule).toMatch(/\.mcb-v2-top-tabs \{[^}]*overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none/);
+    expect(capsule).toMatch(
+      /\.mcb-v2-top-tabs \{[^}]*overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none/,
+    );
     expect(capsule).toMatch(/\.mcb-v2-tab-btn \{[^}]*flex: 0 0 auto; min-width: 64px; border-radius: 999px/);
     // Icons drop out at 641px already, so six cells keep their labels one step before the capsule.
     expect(block(/@container \(max-width: 640px\)/)).toMatch(/\.mcb-v2-tab-btn svg \{ display: none; \}/);
@@ -606,7 +680,9 @@ describe('Stage 3: six-column workspace', () => {
     expect(embedded).toMatch(/width: 100%/);
     expect(embedded).not.toMatch(/background|border/);
     expect(block(/#mcb-settings:not\(\[hidden\]\) \{/)).toMatch(/background: #0000; border: 0;/);
-    expect(block(/#mcb-settings:not\(\.mcb-v2-embedded\) \{/)).toMatch(/background: var\(--v2-bg\); border: 1px solid var\(--mcb-border\)/);
+    expect(block(/#mcb-settings:not\(\.mcb-v2-embedded\) \{/)).toMatch(
+      /background: var\(--v2-bg\); border: 1px solid var\(--mcb-border\)/,
+    );
 
     // Accent tokens are injected by resolveAccentTokens; no stylesheet ships a static copy.
     expect(css).not.toMatch(/--v2-active-(?:ring|bg|fg)\s*:/);
@@ -624,12 +700,17 @@ describe('Stage 3: six-column workspace', () => {
       // The selection ring is state-gated: resting theme cards and code theme tiles keep the neutral border and only tint it on hover.
       /#mcb-settings :is\(\.mcb-theme-card,\.mcb-code-theme-tile,\.mcb-btn\)\.is-active \{ color: var\(--mcb-fg\); border-color: var\(--v2-active-ring\); box-shadow: 0 0 0 1\.5px var\(--v2-active-ring\); \}/,
       /#mcb-settings :is\(\.mcb-theme-card,\.mcb-code-theme-tile\):not\(\.is-active\):hover \{ border-color: color-mix\(in srgb, var\(--v2-active-ring\) 34%, var\(--mcb-border\)\); \}/,
-    ]) expect(css).toMatch(re);
+    ])
+      expect(css).toMatch(re);
 
     // One radius, one 1px border and one secondary-text scale for cards and inputs.
     expect(css).toMatch(/\.mcb-msg-preset,\.mcb-preview,\.mcb-theme-card\) \{ border-radius: var\(--v2-radius\); \}/);
-    expect(css).toMatch(/\.mcb-theme-card,\.mcb-v2-peek-btn,\.mcb-v2-top-tabs,\.mcb-btn,\.mcb-code-theme-tile,\.mcb-v2-theme-banner,\.mcb-v2-theme-banner-btn\), #mcb-settings :is\(select,textarea,input\[type="text"\],input\[type="color"\],\.mcb-seg\) \{ border: 1px solid var\(--mcb-border\); \}/);
-    expect(block(/\.mcb-v2-tab-sub,\.mcb-theme-slot-note,\.mcb-theme-desc\), #mcb-settings summary \{/)).toMatch(/color: var\(--mcb-muted\); font-size: 11\.5px;/);
+    expect(css).toMatch(
+      /\.mcb-theme-card,\.mcb-v2-peek-btn,\.mcb-v2-top-tabs,\.mcb-btn,\.mcb-code-theme-tile,\.mcb-v2-theme-banner,\.mcb-v2-theme-banner-btn\), #mcb-settings :is\(select,textarea,input\[type="text"\],input\[type="color"\],\.mcb-seg\) \{ border: 1px solid var\(--mcb-border\); \}/,
+    );
+    expect(block(/\.mcb-v2-tab-sub,\.mcb-theme-slot-note,\.mcb-theme-desc\), #mcb-settings summary \{/)).toMatch(
+      /color: var\(--mcb-muted\); font-size: 11\.5px;/,
+    );
     // Dividers are a single translucent hairline per tone.
     expect([...css.matchAll(/--v2-divider: (#[0-9a-f]{8})/g)].map((m) => m[1])).toEqual(['#14182014', '#ffffff1a']);
   });

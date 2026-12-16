@@ -43,10 +43,11 @@ const REGISTERED: Record<string, string> = {
 
 const extractHostTokens = (): Set<string> => {
   const tokens = new Set<string>();
-  const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name);
-    return entry.isDirectory() ? walk(path) : /\.(ts|css)$/.test(entry.name) ? [path] : [];
-  });
+  const walk = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const path = join(dir, entry.name);
+      return entry.isDirectory() ? walk(path) : /\.(ts|css)$/.test(entry.name) ? [path] : [];
+    });
   for (const file of walk('src')) {
     const source = readFileSync(file, 'utf8');
     for (const m of source.matchAll(/data-(?:hatch|message|pel|radix)-[a-z0-9-]+/g)) tokens.add(m[0]);

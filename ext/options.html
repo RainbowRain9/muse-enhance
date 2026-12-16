@@ -2,8 +2,8 @@
 <style>body{max-width:720px;margin:40px auto;padding:0 20px;font:15px/1.65 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}textarea{width:100%;min-height:120px}button{padding:8px 14px;border-radius:9px;border:1px solid #ccc;background:#fff;cursor:pointer}section{border-top:1px solid #ddd;padding:18px 0}</style></head>
 <body><h1>Enhance for Muse</h1><p>非官方扩展，与 Anthropic / Muse 官方无关。完整美化设置在 Muse 页面内面板（Alt+,）；配置迁移用页面内的分享码 / JSON 导入导出。</p>
 <section><h2>审批助手可信清单</h2><p>每行一个域名。助手只核对并给建议，命中也不会自动放行；最后点击永远由你决定。</p>
-<textarea id="trusted" placeholder="example.com"></textarea><p><button id="save-trusted">保存清单</button> <span id="msg"></span></p></section>
+<textarea id="trusted" placeholder="example.com"></textarea><p><button type="button" id="save-trusted">保存清单</button> <span id="msg"></span></p></section>
 <section><h2>审批审计（仅本机）</h2><p id="audit-summary">—</p>
-<button id="export-audit">导出审计 JSON</button> <button id="clear-audit">清空审计</button></section>
+<button type="button" id="export-audit">导出审计 JSON</button> <button type="button" id="clear-audit">清空审计</button></section>
 <section><h2>诊断</h2><pre id="diag"></pre></section>
 <script type="module" src="./options.ts"></script></body></html>

@@ -32,7 +32,7 @@ export const TOKEN_KEYS = new Set('width bgOverlay bgToneOverlay bgBlur msgAiOpa
  * argument names the continuous key being scrubbed; no argument means a full (structural) commit. */
 export function fields<T extends Partial<MuseConfig>>(cfg: T, commit: (key?: string, settle?: boolean) => void) {
   const syncers: (() => void)[] = [], values = cfg as Record<string, unknown>;
-  const sync = () => syncers.forEach(fn => fn());
+  const sync = () => syncers.forEach(fn => { fn(); });
   const check = (id: string, key: Keys<T, boolean>, label: string, save: (v: boolean) => void = () => commit()) => {
     const row = el(`<div class="mcb-row"><label for="${id}">${label}</label><input id="${id}" type="checkbox"></div>`);
     const input = row.querySelector('input')!;

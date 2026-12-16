@@ -94,7 +94,7 @@ export function loadRuntimeHints(): RuntimeHints {
 }
 export const saveRuntimeHints = (patch: RuntimeHints) => { writeJson(HINTS_KEY, { ...loadRuntimeHints(), ...patch }); };
 
-async function withBgStore<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T> | void): Promise<T> {
+async function withBgStore<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T> | undefined): Promise<T> {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
     if (typeof indexedDB === 'undefined') return reject(new Error('IndexedDB unavailable'));
     const req = indexedDB.open(BG_DB, 1);

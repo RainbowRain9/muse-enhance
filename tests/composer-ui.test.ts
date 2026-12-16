@@ -15,13 +15,26 @@ import runtimeCss from '../src/runtime/style.css?inline';
 import { arb, forAll } from './pbt';
 
 const rect = (left: number, top: number, width: number, height: number): DOMRect =>
-  ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+  ({
+    left,
+    top,
+    width,
+    height,
+    right: left + width,
+    bottom: top + height,
+    x: left,
+    y: top,
+    toJSON: () => ({}),
+  }) as DOMRect;
 const mockRect = (el: Element, r: DOMRect) =>
   Object.defineProperty(el, 'getBoundingClientRect', { configurable: true, value: () => r });
 
 /** Selector text of every rule that sets `prop` from the given custom property. */
 const rulesFor = (prop: string, varName: string): string =>
-  runtimeCss.split('}').filter((r) => r.includes(`${prop}: var(${varName})`)).join('}');
+  runtimeCss
+    .split('}')
+    .filter((r) => r.includes(`${prop}: var(${varName})`))
+    .join('}');
 
 describe('composer placeholder layer geometry', () => {
   it('typesets editor, its paragraph and placeholder pseudo with identical geometry', () => {
@@ -40,7 +53,10 @@ describe('composer placeholder layer geometry', () => {
       expect(rule, `${prop} covers data-placeholder`).toContain('data-placeholder');
     }
     // Font family likewise reaches the placeholder pseudo, not just the editor box.
-    const fontRule = runtimeCss.split('}').filter((r) => r.includes('font-family: var(--mcb-font-body)')).join('}');
+    const fontRule = runtimeCss
+      .split('}')
+      .filter((r) => r.includes('font-family: var(--mcb-font-body)'))
+      .join('}');
     expect(fontRule).toMatch(/::before/);
   });
 
@@ -55,7 +71,10 @@ describe('composer placeholder layer geometry', () => {
     ] as const) {
       expect(rulesFor(prop, varName), `${prop} covers marked composer card`).toContain('[data-mcb-bg-card="1"]');
     }
-    const fontRule = runtimeCss.split('}').filter((r) => r.includes('font-family: var(--mcb-font-body)')).join('}');
+    const fontRule = runtimeCss
+      .split('}')
+      .filter((r) => r.includes('font-family: var(--mcb-font-body)'))
+      .join('}');
     expect(fontRule).toContain('[data-mcb-bg-card="1"]');
   });
 
@@ -82,11 +101,22 @@ describe('composer placeholder layer geometry', () => {
     forAll(
       arb.record({
         prop: arb.constantFrom('font-size', 'line-height', 'letter-spacing'),
-        layer: arb.constantFrom('textarea', '[contenteditable="true"]', '[contenteditable="true"] > p', '[data-placeholder]::before'),
+        layer: arb.constantFrom(
+          'textarea',
+          '[contenteditable="true"]',
+          '[contenteditable="true"] > p',
+          '[data-placeholder]::before',
+        ),
         scope: arb.constantFrom('[data-hatch-chat-column]', '[data-mcb-bg-card="1"]'),
       }),
       ({ prop, layer, scope }) => {
-        const varName = ({ 'font-size': '--mcb-font-size', 'line-height': '--mcb-line-height', 'letter-spacing': '--mcb-letter-spacing' } as Record<string, string>)[prop]!;
+        const varName = (
+          {
+            'font-size': '--mcb-font-size',
+            'line-height': '--mcb-line-height',
+            'letter-spacing': '--mcb-letter-spacing',
+          } as Record<string, string>
+        )[prop]!;
         const rule = rulesFor(prop, varName);
         expect(rule).toContain(scope);
         expect(rule).toContain(layer);
@@ -147,7 +177,10 @@ describe('composer send button theming', () => {
   it('property: exactly the send candidate is marked for any label/geometry mix', () => {
     forAll(
       arb.record({
-        labelled: arb.bool(), micLabelled: arb.bool(), sendX: arb.int(700, 850), micX: arb.int(600, 690),
+        labelled: arb.bool(),
+        micLabelled: arb.bool(),
+        sendX: arb.int(700, 850),
+        micX: arb.int(600, 690),
         disabled: arb.bool(),
       }),
       ({ labelled, micLabelled, sendX, micX, disabled }) => {
@@ -164,7 +197,10 @@ describe('composer send button theming', () => {
   });
 
   it('themes the marked button with accent, hover, focus and disabled states', () => {
-    const rule = runtimeCss.split('}').filter((r) => r.includes('[data-mcb-send')).join('}');
+    const rule = runtimeCss
+      .split('}')
+      .filter((r) => r.includes('[data-mcb-send'))
+      .join('}');
     expect(rule).toContain('var(--mcb-accent)');
     expect(rule).toContain(':hover');
     expect(rule).toContain(':focus-visible');

@@ -42,9 +42,10 @@ describe('CI gate (batch 2 T1)', () => {
 
 describe('release gate (batch 2 T1 / supply chain)', () => {
   it('checks out the requested tag and asserts it equals v + package.json version at HEAD', () => {
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: 断言的是 workflow 原文，${{ }} 是 GitHub Actions 字面语法
     expect(release).toContain('ref: ${{ inputs.tag || github.ref }}');
     expect(release).toContain('fetch-depth: 0');
-    expect(release).toContain('require(\'./package.json\').version');
+    expect(release).toContain("require('./package.json').version");
     expect(release).toContain('if [ "$TAG_NAME" != "v$version" ]');
     expect(release).toContain('git rev-list -n 1 "$TAG_NAME"');
     expect(release).toContain('git rev-parse HEAD');
@@ -80,9 +81,9 @@ describe('release gate (batch 2 T1 / supply chain)', () => {
 });
 
 describe('verify chain and dependabot (batch 2 T2 / L)', () => {
-  it('verify covers typecheck, tests, both builds, exact meta and the web smoke in order', () => {
+  it('verify covers typecheck, lint, tests, both builds, exact meta and the web smoke in order', () => {
     expect(pkg.scripts.verify).toBe(
-      'pnpm typecheck && pnpm test && pnpm build && pnpm check:meta && pnpm build:web && pnpm check:web && pnpm build:ext && pnpm build:ext:store && pnpm check:ext',
+      'pnpm typecheck && pnpm lint && pnpm test && pnpm build && pnpm check:meta && pnpm build:web && pnpm check:web && pnpm build:ext && pnpm build:ext:store && pnpm check:ext',
     );
     // check:meta 走仓库自有脚本，不再硬依赖 vendored skill 内部路径；skill 原文件保留。
     expect(pkg.scripts['check:meta']).toBe('node scripts/check.mjs dist/muse-enhance.user.js');

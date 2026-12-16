@@ -23,7 +23,7 @@ function syncTone(next: boolean) {
 
 function flush(): void {
   if (frame) { cancelAnimationFrame(frame); frame = 0; }
-  if (rescan) { rescan = false; for (const p of blocks.keys()) dirty.add(p); document.querySelectorAll<HTMLPreElement>(MESSAGE_PRE).forEach((p) => dirty.add(p)); }
+  if (rescan) { rescan = false; for (const p of blocks.keys()) dirty.add(p); document.querySelectorAll<HTMLPreElement>(MESSAGE_PRE).forEach((p) => { dirty.add(p); }); }
   for (const pre of dirty) {
     let b = blocks.get(pre);
     if (!eligible(pre)) { if (b) { ro?.unobserve(pre); b.dispose(); blocks.delete(pre); } continue; }
@@ -33,7 +33,7 @@ function flush(): void {
   dirty.clear();
 }
 const schedule = () => { if (!frame) frame = requestAnimationFrame(flush); };
-const refreshMsg = (el: Element) => el.closest(MESSAGE)?.querySelectorAll<HTMLPreElement>('pre').forEach((p) => dirty.add(p));
+const refreshMsg = (el: Element) => { el.closest(MESSAGE)?.querySelectorAll<HTMLPreElement>('pre').forEach((p) => { dirty.add(p); }); };
 
 function changed(rs: MutationRecord[]): void {
   // A pure page tone change need not trigger onAppearance. Check once per batch before any rescan exits early.

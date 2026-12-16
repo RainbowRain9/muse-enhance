@@ -27,7 +27,10 @@ const setViewport = (width: number, height: number): void => {
 };
 
 const mockRect = (el: Element, x: number, y: number, width: number, height: number): void => {
-  Object.defineProperty(el, 'getBoundingClientRect', { configurable: true, value: () => new DOMRect(x, y, width, height) });
+  Object.defineProperty(el, 'getBoundingClientRect', {
+    configurable: true,
+    value: () => new DOMRect(x, y, width, height),
+  });
 };
 
 const q = <T extends Element = HTMLElement>(selector: string): T => document.querySelector<T>(selector)!;

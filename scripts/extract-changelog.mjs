@@ -45,7 +45,7 @@ export function extractChangelogSection(markdown, rawVersion) {
     .replace(/^---\s*\n/, '')
     .replace(/\n\s*---\s*$/, '')
     .trim();
-  if (!body || !body.split('\n').some((l) => l.trim() && !l.trim().startsWith('#'))) {
+  if (!body?.split('\n').some((l) => l.trim() && !l.trim().startsWith('#'))) {
     throw new Error(`extract-changelog: CHANGELOG [${version}] 段落为空，拒绝生成空 Release notes`);
   }
   return `${body}\n`;

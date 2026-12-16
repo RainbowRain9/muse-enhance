@@ -2,12 +2,22 @@ import { isMuseUrl } from './protocol';
 // Service worker: menus, command forwarding, badge. Holds no business state.
 const send = async (tabId: number | undefined, msg: unknown) => {
   if (tabId == null) return;
-  try { await chrome.tabs.sendMessage(tabId, msg); } catch {}
+  try {
+    await chrome.tabs.sendMessage(tabId, msg);
+  } catch {}
 };
 chrome.runtime.onInstalled.addListener(async (d) => {
   await chrome.contextMenus.removeAll().catch(() => {});
-  for (const [id, title] of [['open-settings', '打开美化设置'], ['safe-mode', '安全模式：停用自定义 CSS']] as const)
-    chrome.contextMenus.create({ id, title, contexts: ['page'], documentUrlPatterns: ['https://muse.ai/*', 'https://museai.com/*'] });
+  for (const [id, title] of [
+    ['open-settings', '打开美化设置'],
+    ['safe-mode', '安全模式：停用自定义 CSS'],
+  ] as const)
+    chrome.contextMenus.create({
+      id,
+      title,
+      contexts: ['page'],
+      documentUrlPatterns: ['https://muse.ai/*', 'https://museai.com/*'],
+    });
   if (d.reason === 'install') await chrome.tabs.create({ url: chrome.runtime.getURL('welcome.html') }).catch(() => {});
 });
 chrome.contextMenus.onClicked.addListener((info, tab) => {
@@ -31,6 +41,9 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
   }
 });
 const clearIfForeign = (tabId: number, url?: string) => {
-  if (!isMuseUrl(url)) { void chrome.action.setBadgeText({ tabId, text: '' }); void chrome.action.setTitle({ tabId, title: 'Enhance for Muse（在 Muse 页面使用）' }); }
+  if (!isMuseUrl(url)) {
+    void chrome.action.setBadgeText({ tabId, text: '' });
+    void chrome.action.setTitle({ tabId, title: 'Enhance for Muse（在 Muse 页面使用）' });
+  }
 };
 chrome.tabs.onUpdated.addListener((id, _info, tab) => clearIfForeign(id, tab?.url));

@@ -156,21 +156,42 @@ describe('auto code theme', () => {
           if (!isPhycatColor(value)) failures.push(`${label}.${key}=${String(value)}`);
         }
         const phy = resolvePhycatPalette(cfg, dark);
-        expect(palette).toMatchObject({ bg: phy['code-block-bg'], head: phy['code-block-header-bg'], kw: phy['code-keyword'], ink: phy['code-normal'] });
+        expect(palette).toMatchObject({
+          bg: phy['code-block-bg'],
+          head: phy['code-block-header-bg'],
+          kw: phy['code-keyword'],
+          ink: phy['code-normal'],
+        });
         const state = codeThemeState(cfg);
         if (state.id !== 'auto') failures.push(`${label}: state.id=${state.id}`);
-        if (JSON.stringify(state.light) !== JSON.stringify(resolveCodeTheme(cfg, false))) failures.push(`${label}: state.light mismatch`);
-        if (JSON.stringify(state.dark) !== JSON.stringify(resolveCodeTheme(cfg, true))) failures.push(`${label}: state.dark mismatch`);
+        if (JSON.stringify(state.light) !== JSON.stringify(resolveCodeTheme(cfg, false)))
+          failures.push(`${label}: state.light mismatch`);
+        if (JSON.stringify(state.dark) !== JSON.stringify(resolveCodeTheme(cfg, true)))
+          failures.push(`${label}: state.dark mismatch`);
       }
     }
     expect(failures).toEqual([]);
   });
 
   it('links imported code colors in auto, but never overrides a manual theme', () => {
-    const rec = upsertCustomPhycatPalette({ label: 'Demo', light: { 'code-block-bg': '#123', 'code-block-header-bg': 'rgba(0,0,0,.1)', 'code-keyword': 'hsl(200 80% 50%)', 'code-important': '#abc' }, dark: { 'code-string': '#af3' } })!;
+    const rec = upsertCustomPhycatPalette({
+      label: 'Demo',
+      light: {
+        'code-block-bg': '#123',
+        'code-block-header-bg': 'rgba(0,0,0,.1)',
+        'code-keyword': 'hsl(200 80% 50%)',
+        'code-important': '#abc',
+      },
+      dark: { 'code-string': '#af3' },
+    })!;
     const cfg = { ...DEFAULTS, phycatCustomId: rec.id };
     const state = codeThemeState(cfg);
-    expect(state.light).toMatchObject({ bg: '#123', head: 'rgba(0,0,0,.1)', kw: 'hsl(200 80% 50%)', important: '#abc' });
+    expect(state.light).toMatchObject({
+      bg: '#123',
+      head: 'rgba(0,0,0,.1)',
+      kw: 'hsl(200 80% 50%)',
+      important: '#abc',
+    });
     expect(state.dark.str).toBe('#af3');
     const { pre, block } = mountBlock('<pre class="shiki"><code><span style="color:#c678dd">const</span></code></pre>');
     block.update(cfg, state);
@@ -207,9 +228,13 @@ describe('auto code theme', () => {
     for (const dark of [false, true]) {
       const cfg: CodeThemeConfig = { ...DEFAULTS, codeTheme: 'auto', activeThemeId: 'claude', msgAiColor: '#999999' };
       const palette = resolveCodeTheme(cfg, dark);
-      if (!palette) { failures.push(`${dark ? 'dark' : 'light'}: no palette`); continue; }
+      if (!palette) {
+        failures.push(`${dark ? 'dark' : 'light'}: no palette`);
+        continue;
+      }
       const ratio = wcagContrast(hexToRgb(palette.ink), hexToRgb(palette.bg));
-      if (ratio < 4.5) failures.push(`${dark ? 'dark' : 'light'} ${palette.ink} on ${palette.bg} = ${ratio.toFixed(2)}:1`);
+      if (ratio < 4.5)
+        failures.push(`${dark ? 'dark' : 'light'} ${palette.ink} on ${palette.bg} = ${ratio.toFixed(2)}:1`);
     }
     expect(failures).toEqual([]);
   });
@@ -218,11 +243,12 @@ describe('auto code theme', () => {
 describe('Shiki inline token mapping', () => {
   it('reclassifies mounted tokens on root-only tone changes without touching toolbar state', async () => {
     const root = document.documentElement;
-    document.body.innerHTML = '<article data-message-item><pre class="shiki"><code><span style="--shiki-light:#c678dd;--shiki-dark:#98c379">x</span></code></pre></article>';
+    document.body.innerHTML =
+      '<article data-message-item><pre class="shiki"><code><span style="--shiki-light:#c678dd;--shiki-dark:#98c379">x</span></code></pre></article>';
     const span = document.querySelector('code span')!;
     const ctx = { getConfig: () => ({ ...DEFAULTS }), isDark: () => root.classList.contains('mcb-dark') };
     const changes: MutationRecord[] = [];
-    const writes = new MutationObserver(batch => changes.push(...batch));
+    const writes = new MutationObserver((batch) => changes.push(...batch));
     try {
       codeBlockPlugin.init!(ctx);
       await tick();
@@ -238,7 +264,9 @@ describe('Shiki inline token mapping', () => {
       expect(document.querySelector('.mcb-code-bar')).toBe(bar);
       expect([...changes, ...writes.takeRecords()]).toEqual([]);
     } finally {
-      writes.disconnect(); codeBlockPlugin.dispose!(); root.classList.remove('mcb-dark');
+      writes.disconnect();
+      codeBlockPlugin.dispose!();
+      root.classList.remove('mcb-dark');
     }
   });
 
@@ -348,7 +376,7 @@ describe('theme switching', () => {
   it('marks pre and bar, keeps one style element, and clears inline tokens back to auto', () => {
     const { pre, block } = mountBlock(
       '<pre><code><span style="--shiki-light:#c678dd;--shiki-dark:#98c379">const</span>' +
-      '<span style="color:#d19a66">42</span></code></pre>',
+        '<span style="color:#d19a66">42</span></code></pre>',
     );
     const fixed = fixedConfig('one-dark');
     block.update(fixed, codeThemeState(fixed));
@@ -395,7 +423,9 @@ describe('theme switching', () => {
 
     const cfg = { ...DEFAULTS, codeTheme: 'auto' as CodeThemeId };
     const { controls, sync } = createCodeBlockControls(cfg, () => {});
-    const preview = controls.querySelector<HTMLElement>('.mcb-code-theme-tile[data-code-theme="auto"] .mcb-code-theme-preview')!;
+    const preview = controls.querySelector<HTMLElement>(
+      '.mcb-code-theme-tile[data-code-theme="auto"] .mcb-code-theme-preview',
+    )!;
     const initialBg = preview.style.background;
 
     document.documentElement.classList.add('mcb-dark');
@@ -417,7 +447,8 @@ describe('property: token color classification', () => {
         const first = classifyTokenColor(hex);
         const second = classifyTokenColor(hex);
         if (first !== null && !valid.has(first)) throw new Error(`invalid token ${String(first)} for ${hex}`);
-        if (second !== first) throw new Error(`non-deterministic result for ${hex}: ${String(first)} vs ${String(second)}`);
+        if (second !== first)
+          throw new Error(`non-deterministic result for ${hex}: ${String(first)} vs ${String(second)}`);
       },
       { runs: 500, seed: 0x51c0de },
     );

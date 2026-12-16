@@ -1,0 +1,86 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "files": {
+    "includes": [
+      "src/**/*",
+      "ext/**/*",
+      "scripts/**/*",
+      "tests/**/*",
+      "*.ts",
+      "*.json",
+      "!docs/**"
+    ]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 120
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single",
+      "jsxQuoteStyle": "single",
+      "semicolons": "always",
+      "arrowParentheses": "always",
+      "trailingCommas": "all",
+      "bracketSpacing": true
+    }
+  },
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": "off"
+      }
+    }
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "recommended": true,
+      "style": {
+        // 紧凑的赋值入表达式（`a && (b = c)`、`while ((x = y))`）是本仓库刻意的单行风格，
+        // 热路径上为风格重写有回归风险。
+        "noNonNullAssertion": "off",
+        "useTemplate": "off"
+      },
+      "suspicious": {
+        "noAssignInExpressions": "off"
+      }
+    }
+  },
+  "overrides": [
+    {
+      // src/ 受体积预算治理：紧凑单行风格就是行数预算的载体（spec §2.4 单文件 450 有效行），
+      // 参与格式化会把 src 行数翻倍、击穿全部行数门禁。src 只跑 lint 门禁，不格式化。
+      "includes": ["src/**/*"],
+      "formatter": { "enabled": false }
+    },
+    {
+      // 环境声明，处处 any 是本意。
+      "includes": ["ext/chrome.d.ts"],
+      "linter": { "enabled": false }
+    },
+    {
+      // 油猴 CSS 必须压过宿主样式：!important 成体系；选择器先后即层叠意图（happy-dom 级联测试守护）；
+      // vh → dvh / lvh 的重复声明是渐进增强回退，删前留后是本意。
+      "includes": ["**/*.css"],
+      "linter": {
+        "rules": {
+          "complexity": { "noImportantStyles": "off" },
+          "style": { "noDescendingSpecificity": "off" },
+          "suspicious": { "noDuplicateProperties": "off" }
+        }
+      }
+    },
+    {
+      "includes": ["tests/**/*"],
+      "linter": {
+        "rules": {
+          "suspicious": { "noExplicitAny": "off" },
+          "style": { "noNonNullAssertion": "off" }
+        }
+      }
+    }
+  ]
+}

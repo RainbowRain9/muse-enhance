@@ -87,7 +87,9 @@ describe('custom CSS injection slot', () => {
     const cfg = makeConfig({ customCssEnabled: true, customCss: oversized });
 
     let runtime!: RuntimeHandle;
-    expect(() => { runtime = boot(cfg); }).not.toThrow();
+    expect(() => {
+      runtime = boot(cfg);
+    }).not.toThrow();
 
     const slot = customSlot();
     expect(slot).not.toBeNull();
@@ -159,7 +161,7 @@ describe('custom CSS textContent safety (PBT)', () => {
     removeCustomCss();
     const headBefore = document.head.childElementCount;
     const bodyBefore = document.body.childElementCount;
-    const chars = 'abcXYZ019 <>\"\'{}\n\t;:&/*\\=-_!@#%()[]`~+,.中文';
+    const chars = 'abcXYZ019 <>"\'{}\n\t;:&/*\\=-_!@#%()[]`~+,.中文';
 
     forAll(
       arb.string({ maxLength: 180, chars }),
@@ -174,7 +176,8 @@ describe('custom CSS textContent safety (PBT)', () => {
         if (document.head.childElementCount !== headBefore + 1) throw new Error('extra nodes created in <head>');
         if (document.body.childElementCount !== bodyBefore) throw new Error('extra nodes created in <body>');
         if (slot.children.length !== 0) throw new Error('CSS text was parsed into child elements');
-        if (slot.childNodes.length !== (css ? 1 : 0)) throw new Error(`unexpected childNodes: ${slot.childNodes.length}`);
+        if (slot.childNodes.length !== (css ? 1 : 0))
+          throw new Error(`unexpected childNodes: ${slot.childNodes.length}`);
         return true;
       },
       { runs: 150, seed: 0xc55c55 },

@@ -16,16 +16,26 @@ declare namespace chrome {
     const onActivated: { addListener(fn: (info: any) => void): void };
   }
   namespace storage {
-    interface Area { get(keys?: any): Promise<any>; set(items: any): Promise<void>; remove(keys: any): Promise<void> }
-    const local: Area; const sync: Area;
+    interface Area {
+      get(keys?: any): Promise<any>;
+      set(items: any): Promise<void>;
+      remove(keys: any): Promise<void>;
+    }
+    const local: Area;
+    const sync: Area;
     const onChanged: { addListener(fn: (changes: any, area: string) => void): void };
   }
   namespace action {
-    function setBadgeText(p: any): Promise<void>; function setBadgeBackgroundColor(p: any): Promise<void>; function setTitle(p: any): Promise<void>;
+    function setBadgeText(p: any): Promise<void>;
+    function setBadgeBackgroundColor(p: any): Promise<void>;
+    function setTitle(p: any): Promise<void>;
   }
   namespace contextMenus {
-    function create(p: any): void; function removeAll(): Promise<void>;
+    function create(p: any): void;
+    function removeAll(): Promise<void>;
     const onClicked: { addListener(fn: (info: any, tab?: any) => void): void };
   }
-  namespace commands { const onCommand: { addListener(fn: (cmd: string, tab?: any) => void): void } }
+  namespace commands {
+    const onCommand: { addListener(fn: (cmd: string, tab?: any) => void): void };
+  }
 }

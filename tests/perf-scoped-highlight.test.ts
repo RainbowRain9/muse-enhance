@@ -21,23 +21,35 @@ function countVisits(fn: () => void): number {
     if (!proto) continue;
     const d = Object.getOwnPropertyDescriptor(proto, prop)!;
     descs.push([proto, prop, d]);
-    Object.defineProperty(proto, prop, { ...d, get() { n++; return d.get!.call(this); } });
+    Object.defineProperty(proto, prop, {
+      ...d,
+      get() {
+        n++;
+        return d.get!.call(this);
+      },
+    });
   }
-  try { fn(); } finally { for (const [p, k, d] of descs) Object.defineProperty(p, k, d); }
+  try {
+    fn();
+  } finally {
+    for (const [p, k, d] of descs) Object.defineProperty(p, k, d);
+  }
   return n;
 }
 
-const rowHtml = (paras: string[]) =>
-  `<div data-message-item="1">${paras.map((p) => `<p>${p}</p>`).join('')}</div>`;
+const rowHtml = (paras: string[]) => `<div data-message-item="1">${paras.map((p) => `<p>${p}</p>`).join('')}</div>`;
 
 describe('scoped highlight rescan', () => {
   it('appending to the last of 600 paragraphs visits O(block) nodes, not O(row)', () => {
-    document.body.innerHTML = rowHtml(Array.from({ length: 600 }, (_, i) => `第${i}段普通文本 ==未闭合重点 继续填充文字内容。`));
+    document.body.innerHTML = rowHtml(
+      Array.from({ length: 600 }, (_, i) => `第${i}段普通文本 ==未闭合重点 继续填充文字内容。`),
+    );
     const row = document.querySelector('[data-message-item]')!;
     enhancePhycat(cfg, [row]);
     const lastP = row.lastElementChild as HTMLElement;
     const text = lastP.firstChild as Text;
-    let scoped = 0, full = 0;
+    let scoped = 0,
+      full = 0;
     for (let k = 0; k < 20; k++) {
       text.nodeValue += '增';
       scoped += countVisits(() => enhancePhycat(cfg, [row], new Map([[row, [lastP]]])));
@@ -60,32 +72,54 @@ describe('scoped highlight rescan', () => {
   });
 
   it('property: scoped streaming equals whole-row streaming at arbitrary split points', () => {
-    const pieces = ['普通文本', '==重点==', '==🔴红色==', '==<strong>粗体</strong>==', 'a == b', '===三等===', '结尾==未闭合'];
-    forAll(arb.record({
-      seedParas: arb.int(1, 6), cutSeed: arb.int(0, 9999), pick: arb.int(0, pieces.length - 1),
-    }), ({ seedParas, cutSeed, pick }) => {
-      const paras = Array.from({ length: seedParas }, (_, i) => `第${i}段 ${pieces[(pick + i) % pieces.length]}`);
-      const stream = `流式 ${pieces[pick]} 继续 ${pieces[(pick + 3) % pieces.length]}`;
-      const mk = () => {
-        const host = document.createElement('div');
-        host.innerHTML = rowHtml([...paras, '']);
-        document.body.append(host);
-        return host.firstElementChild as HTMLElement;
-      };
-      const scopedRow = mk(), fullRow = mk();
-      enhancePhycat(cfg, [scopedRow]); enhancePhycat(cfg, [fullRow]);
-      // Deterministic pseudo-random cut points from cutSeed.
-      let s = cutSeed + 1; const rnd = () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648;
-      const cuts = [...new Set(Array.from({ length: 5 }, () => Math.floor(rnd() * stream.length)))].sort((a, b) => a - b);
-      for (const end of [...cuts, stream.length]) {
-        const sp = scopedRow.lastElementChild as HTMLElement, fp = fullRow.lastElementChild as HTMLElement;
-        sp.textContent = stream.slice(0, end); fp.textContent = stream.slice(0, end);
-        enhancePhycat(cfg, [scopedRow], new Map([[scopedRow, [sp]]]));
+    const pieces = [
+      '普通文本',
+      '==重点==',
+      '==🔴红色==',
+      '==<strong>粗体</strong>==',
+      'a == b',
+      '===三等===',
+      '结尾==未闭合',
+    ];
+    forAll(
+      arb.record({
+        seedParas: arb.int(1, 6),
+        cutSeed: arb.int(0, 9999),
+        pick: arb.int(0, pieces.length - 1),
+      }),
+      ({ seedParas, cutSeed, pick }) => {
+        const paras = Array.from({ length: seedParas }, (_, i) => `第${i}段 ${pieces[(pick + i) % pieces.length]}`);
+        const stream = `流式 ${pieces[pick]} 继续 ${pieces[(pick + 3) % pieces.length]}`;
+        const mk = () => {
+          const host = document.createElement('div');
+          host.innerHTML = rowHtml([...paras, '']);
+          document.body.append(host);
+          return host.firstElementChild as HTMLElement;
+        };
+        const scopedRow = mk(),
+          fullRow = mk();
+        enhancePhycat(cfg, [scopedRow]);
         enhancePhycat(cfg, [fullRow]);
-        expect(sp.innerHTML).toBe(fp.innerHTML);
-      }
-      expect(scopedRow.innerHTML).toBe(fullRow.innerHTML);
-      scopedRow.parentElement!.remove(); fullRow.parentElement!.remove();
-    }, { runs: 40 });
+        // Deterministic pseudo-random cut points from cutSeed.
+        let s = cutSeed + 1;
+        const rnd = () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648;
+        const cuts = [...new Set(Array.from({ length: 5 }, () => Math.floor(rnd() * stream.length)))].sort(
+          (a, b) => a - b,
+        );
+        for (const end of [...cuts, stream.length]) {
+          const sp = scopedRow.lastElementChild as HTMLElement,
+            fp = fullRow.lastElementChild as HTMLElement;
+          sp.textContent = stream.slice(0, end);
+          fp.textContent = stream.slice(0, end);
+          enhancePhycat(cfg, [scopedRow], new Map([[scopedRow, [sp]]]));
+          enhancePhycat(cfg, [fullRow]);
+          expect(sp.innerHTML).toBe(fp.innerHTML);
+        }
+        expect(scopedRow.innerHTML).toBe(fullRow.innerHTML);
+        scopedRow.parentElement!.remove();
+        fullRow.parentElement!.remove();
+      },
+      { runs: 40 },
+    );
   });
 });

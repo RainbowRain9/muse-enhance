@@ -35,7 +35,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Verify (typecheck, test, build, meta, web smoke)
+      - name: Verify (typecheck, test, build, meta, web + ext smoke)
         run: pnpm verify
 
       - name: Enforce userscript and source budgets

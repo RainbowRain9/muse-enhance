@@ -19,7 +19,14 @@ import type { MuseConfig } from '../src/types/config';
 
 function rect(left: number, top: number, width: number, height: number): DOMRect {
   return {
-    left, top, width, height, right: left + width, bottom: top + height, x: left, y: top,
+    left,
+    top,
+    width,
+    height,
+    right: left + width,
+    bottom: top + height,
+    x: left,
+    y: top,
     toJSON: () => ({}),
   } as DOMRect;
 }
@@ -34,8 +41,9 @@ function makeMessageRow(i: number): HTMLElement {
   row.style.opacity = '1';
   const bubble = document.createElement('div');
   bubble.style.cssText = 'border-radius:14px;background-color:#ffffff;opacity:1';
-  bubble.innerHTML = `<p>Message #${i}: benchmark ==highlight ${i}== body content here.</p>`
-    + (i % 5 === 0 ? '<blockquote><p>[!tip] Note\nDetails</p></blockquote>' : '');
+  bubble.innerHTML =
+    `<p>Message #${i}: benchmark ==highlight ${i}== body content here.</p>` +
+    (i % 5 === 0 ? '<blockquote><p>[!tip] Note\nDetails</p></blockquote>' : '');
   const actions = document.createElement('div');
   actions.style.display = 'none';
   actions.innerHTML = '<button aria-label="回复">↩</button><button aria-label="更多">…</button>';
@@ -118,23 +126,53 @@ describe('Performance Benchmarks (100x+ Speedup & Zero-Latency Switch)', () => {
     // Operation-count gate: count DOM queries for a full rescan vs one incremental append.
     const countQueries = (fn: () => void): number => {
       let n = 0;
-      const elQsa = Element.prototype.querySelectorAll, elQs = Element.prototype.querySelector;
-      const docQsa = document.querySelectorAll, docQs = document.querySelector;
-      Element.prototype.querySelectorAll = function (this: Element, sel: string) { n++; return elQsa.call(this, sel); } as typeof elQsa;
-      Element.prototype.querySelector = function (this: Element, sel: string) { n++; return elQs.call(this, sel); } as typeof elQs;
-      document.querySelectorAll = ((sel: string) => { n++; return docQsa.call(document, sel); }) as typeof docQsa;
-      document.querySelector = ((sel: string) => { n++; return docQs.call(document, sel); }) as typeof docQs;
-      try { fn(); } finally {
-        Element.prototype.querySelectorAll = elQsa; Element.prototype.querySelector = elQs;
-        document.querySelectorAll = docQsa; document.querySelector = docQs;
+      const elQsa = Element.prototype.querySelectorAll,
+        elQs = Element.prototype.querySelector;
+      const docQsa = document.querySelectorAll,
+        docQs = document.querySelector;
+      Element.prototype.querySelectorAll = function (this: Element, sel: string) {
+        n++;
+        return elQsa.call(this, sel);
+      } as typeof elQsa;
+      Element.prototype.querySelector = function (this: Element, sel: string) {
+        n++;
+        return elQs.call(this, sel);
+      } as typeof elQs;
+      document.querySelectorAll = ((sel: string) => {
+        n++;
+        return docQsa.call(document, sel);
+      }) as typeof docQsa;
+      document.querySelector = ((sel: string) => {
+        n++;
+        return docQs.call(document, sel);
+      }) as typeof docQs;
+      try {
+        fn();
+      } finally {
+        Element.prototype.querySelectorAll = elQsa;
+        Element.prototype.querySelector = elQs;
+        document.querySelectorAll = docQsa;
+        document.querySelector = docQs;
       }
       return n;
     };
-    const fullRow = makeMessageRow(300); scroll.appendChild(fullRow);
-    const fullOps = countQueries(() => { engine.markActionBars(); engine.markMessageSurfaces(); enhancePhycat(cfg); });
-    const incRow = makeMessageRow(400); scroll.appendChild(incRow);
-    const incOps = countQueries(() => { engine.markActionBars([incRow]); engine.markMessageSurfaces([incRow]); enhancePhycat(cfg, [incRow]); });
-    console.info(`[Bench] 200-msg append ops: incremental=${incOps} vs full-rescan=${fullOps} (${(fullOps / Math.max(incOps, 1)).toFixed(1)}x fewer queries)`);
+    const fullRow = makeMessageRow(300);
+    scroll.appendChild(fullRow);
+    const fullOps = countQueries(() => {
+      engine.markActionBars();
+      engine.markMessageSurfaces();
+      enhancePhycat(cfg);
+    });
+    const incRow = makeMessageRow(400);
+    scroll.appendChild(incRow);
+    const incOps = countQueries(() => {
+      engine.markActionBars([incRow]);
+      engine.markMessageSurfaces([incRow]);
+      enhancePhycat(cfg, [incRow]);
+    });
+    console.info(
+      `[Bench] 200-msg append ops: incremental=${incOps} vs full-rescan=${fullOps} (${(fullOps / Math.max(incOps, 1)).toFixed(1)}x fewer queries)`,
+    );
     expect(incOps).toBeGreaterThan(0);
     expect(fullOps / incOps).toBeGreaterThan(50);
     engine.dispose();
@@ -166,21 +204,41 @@ describe('Performance Benchmarks (100x+ Speedup & Zero-Latency Switch)', () => {
     await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
 
     // Operation-count gate (wall clock only logged): plain batches must not rescan the long row.
-    let qsa = 0, cs = 0;
-    const elQsa = Element.prototype.querySelectorAll, docQsa = document.querySelectorAll, origCs = window.getComputedStyle;
-    const elQs = Element.prototype.querySelector, docQs = document.querySelector;
-    Element.prototype.querySelectorAll = function (this: Element, sel: string) { qsa++; return elQsa.call(this, sel); } as typeof elQsa;
-    Element.prototype.querySelector = function (this: Element, sel: string) { qsa++; return elQs.call(this, sel); } as typeof elQs;
-    document.querySelectorAll = ((sel: string) => { qsa++; return docQsa.call(document, sel); }) as typeof docQsa;
-    document.querySelector = ((sel: string) => { qsa++; return docQs.call(document, sel); }) as typeof docQs;
-    window.getComputedStyle = ((el: Element, pseudo?: string | null) => { cs++; return origCs.call(window, el, pseudo); }) as typeof origCs;
+    let qsa = 0,
+      cs = 0;
+    const elQsa = Element.prototype.querySelectorAll,
+      docQsa = document.querySelectorAll,
+      origCs = window.getComputedStyle;
+    const elQs = Element.prototype.querySelector,
+      docQs = document.querySelector;
+    Element.prototype.querySelectorAll = function (this: Element, sel: string) {
+      qsa++;
+      return elQsa.call(this, sel);
+    } as typeof elQsa;
+    Element.prototype.querySelector = function (this: Element, sel: string) {
+      qsa++;
+      return elQs.call(this, sel);
+    } as typeof elQs;
+    document.querySelectorAll = ((sel: string) => {
+      qsa++;
+      return docQsa.call(document, sel);
+    }) as typeof docQsa;
+    document.querySelector = ((sel: string) => {
+      qsa++;
+      return docQs.call(document, sel);
+    }) as typeof docQs;
+    window.getComputedStyle = ((el: Element, pseudo?: string | null) => {
+      cs++;
+      return origCs.call(window, el, pseudo);
+    }) as typeof origCs;
     const t0 = performance.now();
     try {
       for (let i = 0; i < 100; i++) {
         const p = document.createElement('p');
         p.textContent = `流式批次 ${i} 的普通文本增量。`;
         bubble.append(p);
-        await Promise.resolve(); await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
       }
     } finally {
       Element.prototype.querySelectorAll = elQsa;
@@ -190,7 +248,9 @@ describe('Performance Benchmarks (100x+ Speedup & Zero-Latency Switch)', () => {
       window.getComputedStyle = origCs;
     }
     const elapsed = performance.now() - t0;
-    console.info(`[Bench] long-row streaming 100 batches: qsa=${qsa} getComputedStyle=${cs} wall=${elapsed.toFixed(1)}ms (auxiliary)`);
+    console.info(
+      `[Bench] long-row streaming 100 batches: qsa=${qsa} getComputedStyle=${cs} wall=${elapsed.toFixed(1)}ms (auxiliary)`,
+    );
     expect(cs).toBe(0);
     expect(qsa).toBeLessThanOrEqual(200); // <=2 added-node checks per batch regardless of the 300-paragraph row
 
@@ -198,7 +258,8 @@ describe('Performance Benchmarks (100x+ Speedup & Zero-Latency Switch)', () => {
     const bq = document.createElement('blockquote');
     bq.innerHTML = '<p>[!warning] 长行末尾的提示框</p>';
     bubble.append(bq);
-    await Promise.resolve(); await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
     expect(bq.classList.contains('mcb-callout')).toBe(true);
   });
 });

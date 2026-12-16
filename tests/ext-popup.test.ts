@@ -4,18 +4,32 @@ import { describe, expect, it, vi } from 'vitest';
 
 const html = readFileSync(resolve(process.cwd(), 'ext/popup.html'), 'utf8');
 const body = html.match(/<body>([\s\S]*)<\/body>/)![1].replace(/<script[\s\S]*?<\/script>/, '');
-const state = { enabled: true, safeMode: false, themeMode: 'auto', activeThemeId: 'claude', timeline: true, dark: false, accent: '#c15f3c', themes: [{ id: 'claude', label: 'Claude' }] };
+const state = {
+  enabled: true,
+  safeMode: false,
+  themeMode: 'auto',
+  activeThemeId: 'claude',
+  timeline: true,
+  dark: false,
+  accent: '#c15f3c',
+  themes: [{ id: 'claude', label: 'Claude' }],
+};
 
 async function boot(reply: unknown, stateReply: unknown = state) {
   vi.resetModules();
   document.body.innerHTML = body;
   const close = vi.fn();
   vi.stubGlobal('close', close);
-  const sendMessage = vi.fn(async (_id: number, msg: { type: string }) => msg.type === 'getState' ? stateReply : reply);
-  vi.stubGlobal('chrome', { tabs: {
-    query: async () => [{ id: 7, url: 'https://muse.ai/chat' }],
-    sendMessage, create: vi.fn(),
-  } });
+  const sendMessage = vi.fn(async (_id: number, msg: { type: string }) =>
+    msg.type === 'getState' ? stateReply : reply,
+  );
+  vi.stubGlobal('chrome', {
+    tabs: {
+      query: async () => [{ id: 7, url: 'https://muse.ai/chat' }],
+      sendMessage,
+      create: vi.fn(),
+    },
+  });
   await import('../ext/popup');
   await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith(7, { type: 'getState' }));
   return { close, sendMessage };

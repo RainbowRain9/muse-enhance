@@ -160,29 +160,21 @@ describe('classifyAction', () => {
 
 describe('explainApproval', () => {
   it('可信命中只影响解释，不产生放行动作字段', () => {
-    const result = explainApproval(
-      { domain: 'example.com', actionText: '结账付款', seenAt: 1 },
-      ['example.com'],
-    );
+    const result = explainApproval({ domain: 'example.com', actionText: '结账付款', seenAt: 1 }, ['example.com']);
     expect(result.trusted).toBe(true);
     expect(result.risk).toBe('high');
     expect(result.actionLabel).toBe('结账付款');
     expect(result.advice).toContain('可信清单');
     expect(result.advice).toContain('亲自');
     // 字段集精确锁定：无 allow/autoApprove/action/decision 等决定字段。
-    expect(Object.keys(result).sort()).toEqual(
-      ['actionLabel', 'advice', 'domain', 'risk', 'trusted'].sort(),
-    );
+    expect(Object.keys(result).sort()).toEqual(['actionLabel', 'advice', 'domain', 'risk', 'trusted'].sort());
     for (const key of Object.keys(result)) {
       expect(key).not.toMatch(/allow|approve|auto|action$|decision|click/i);
     }
   });
 
   it('已知服务归类但不在清单 → 不可信并明示已知≠可信', () => {
-    const result = explainApproval(
-      { domain: 'accounts.google.com', actionText: '访问站点', seenAt: 1 },
-      [],
-    );
+    const result = explainApproval({ domain: 'accounts.google.com', actionText: '访问站点', seenAt: 1 }, []);
     expect(result.knownService).toBe('Google');
     expect(result.trusted).toBe(false);
     expect(result.advice).toContain('不等于可信');
@@ -198,9 +190,7 @@ describe('explainApproval', () => {
   });
 
   it('未知域名不可信；非法域名不回显原文且建议勿放行', () => {
-    const unknown = explainApproval({ domain: 'random-site.example', actionText: '发帖', seenAt: 1 }, [
-      'example.com',
-    ]);
+    const unknown = explainApproval({ domain: 'random-site.example', actionText: '发帖', seenAt: 1 }, ['example.com']);
     expect(unknown.trusted).toBe(false);
     expect(unknown.domain).toBe('random-site.example');
 
@@ -238,9 +228,7 @@ describe('审计 appendAudit / summarize', () => {
     expect(appendAudit(list, entry({ seenAt: 4 }), Number.NaN)).toHaveLength(4);
     expect(appendAudit(list, entry({ seenAt: 4 }), 'x')).toHaveLength(4);
     const huge = Array.from({ length: MAX_AUDIT_CAP + 5 }, (_, i) => entry({ seenAt: i + 1 }));
-    expect(appendAudit(huge, entry({ seenAt: 99999 }), Number.MAX_SAFE_INTEGER)).toHaveLength(
-      MAX_AUDIT_CAP,
-    );
+    expect(appendAudit(huge, entry({ seenAt: 99999 }), Number.MAX_SAFE_INTEGER)).toHaveLength(MAX_AUDIT_CAP);
     expect(DEFAULT_AUDIT_CAP).toBeLessThanOrEqual(MAX_AUDIT_CAP);
   });
 

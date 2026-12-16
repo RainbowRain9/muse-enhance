@@ -102,10 +102,20 @@ describe('theme bundles', () => {
       const bundle = getBuiltInTheme(id)!;
       expect(bundle).toBeDefined();
       expect(bundle.light).toMatchObject({
-        bgMode: 'color', bgColor: lightBg, bgScope: 'global', msgAiMode: 'transparent', msgAiOpacity: 0, phycatTheme,
+        bgMode: 'color',
+        bgColor: lightBg,
+        bgScope: 'global',
+        msgAiMode: 'transparent',
+        msgAiOpacity: 0,
+        phycatTheme,
       });
       expect(bundle.dark).toMatchObject({
-        bgMode: 'color', bgColor: darkBg, bgScope: 'global', msgAiMode: 'transparent', msgAiOpacity: 0, phycatTheme,
+        bgMode: 'color',
+        bgColor: darkBg,
+        bgScope: 'global',
+        msgAiMode: 'transparent',
+        msgAiOpacity: 0,
+        phycatTheme,
       });
       expect(themePreview(bundle.light, 'light').aiFrameless).toBe(true);
       expect(themePreview(bundle.dark, 'dark').aiFrameless).toBe(true);
@@ -116,7 +126,13 @@ describe('theme bundles', () => {
     const cfg = { ...DEFAULTS };
     const claude = getBuiltInTheme('claude')!;
     applyBuiltInTheme(cfg, claude, 'light');
-    expect(cfg).toMatchObject({ activeThemeId: 'claude', bgColor: '#faf9f5', msgUserColor: '#ece7dc', msgPreset: 'minimal', msgAiMode: 'transparent' });
+    expect(cfg).toMatchObject({
+      activeThemeId: 'claude',
+      bgColor: '#faf9f5',
+      msgUserColor: '#ece7dc',
+      msgPreset: 'minimal',
+      msgAiMode: 'transparent',
+    });
 
     // 叠加正交磨砂材质：保留 Claude 配色与绑定状态
     applyMaterialOverlay(cfg, 'frosted');
@@ -162,14 +178,24 @@ describe('theme bundles', () => {
     const aurora = getBuiltInTheme('aurora-glass')!;
     pushThemeBackup(cfg);
     applyBuiltInTheme(cfg, aurora, 'light');
-    expect(cfg).toMatchObject({ bgPreset: 'aurora-mist', msgPreset: 'crystal', fontSize: 15, phycatTheme: 'sky', activeThemeId: 'aurora-glass' });
+    expect(cfg).toMatchObject({
+      bgPreset: 'aurora-mist',
+      msgPreset: 'crystal',
+      fontSize: 15,
+      phycatTheme: 'sky',
+      activeThemeId: 'aurora-glass',
+    });
     expect(findActiveTheme(cfg, [], 'light')).toBe('aurora-glass');
 
     const backup = popThemeBackup()!;
     expect(backup.patch.bgPreset).toBe(DEFAULTS.bgPreset);
     applyThemePatch(cfg, backup.patch);
     cfg.activeThemeId = backup.activeThemeId || '';
-    expect(cfg).toMatchObject({ bgPreset: DEFAULTS.bgPreset, msgPreset: DEFAULTS.msgPreset, fontSize: DEFAULTS.fontSize });
+    expect(cfg).toMatchObject({
+      bgPreset: DEFAULTS.bgPreset,
+      msgPreset: DEFAULTS.msgPreset,
+      fontSize: DEFAULTS.fontSize,
+    });
     expect(findActiveTheme(cfg)).toBe('default');
 
     pushThemeBackup(cfg);
@@ -195,7 +221,9 @@ describe('theme bundles', () => {
     expect(loadThemeBackups()).toHaveLength(2);
 
     // 恢复按钮必须把导入前的 CSS 源码与启用状态一起还原。
-    cfg.customCss = '.new { color: #222; }'; cfg.customCssEnabled = false; cfg.customCssLive = false;
+    cfg.customCss = '.new { color: #222; }';
+    cfg.customCssEnabled = false;
+    cfg.customCssLive = false;
     const controls = createThemeBundleControls(cfg, vi.fn(), () => false);
     document.body.append(controls.controls);
     document.querySelector<HTMLButtonElement>('#mcb-theme-restore')!.click();
@@ -213,11 +241,16 @@ describe('theme bundles', () => {
     removeCustomTheme(saved.id);
     expect(loadCustomThemes()).toHaveLength(0);
 
-    localStorage.setItem(CUSTOM_KEY, JSON.stringify([{
-      id: 'bad',
-      label: '越界主题',
-      patch: { bgBlur: 999, bgOverlay: -20, msgAiColor: 'not-a-color', phycatTheme: 'nope', bgMode: 'preset' },
-    }]));
+    localStorage.setItem(
+      CUSTOM_KEY,
+      JSON.stringify([
+        {
+          id: 'bad',
+          label: '越界主题',
+          patch: { bgBlur: 999, bgOverlay: -20, msgAiColor: 'not-a-color', phycatTheme: 'nope', bgMode: 'preset' },
+        },
+      ]),
+    );
     const sanitized = loadCustomThemes()[0];
     expect(sanitized.light).toMatchObject({ bgBlur: 24, bgOverlay: 0, msgAiColor: '#ffffff', bgMode: 'preset' });
     expect('phycatTheme' in sanitized.light!).toBe(false);
@@ -242,15 +275,46 @@ describe('theme bundles', () => {
 
   it('migrates legacy { patch, tone } records into deterministic single slots', () => {
     seedCustomThemes([
-      { id: 'old-light', label: ' 旧浅色 ', createdAt: '2025-01-02T03:04:05.000Z', tone: 'light', patch: { bgMode: 'color', bgColor: '#faf9f5' } },
-      { id: 'old-dark', label: '旧深色', createdAt: '2025-01-03T03:04:05.000Z', tone: 'dark', patch: { bgMode: 'color', bgColor: '#14161a' } },
-      { id: 'derived-dark', label: '标注浅色但底色深', createdAt: '2025-01-04T03:04:05.000Z', tone: 'light', patch: { bgMode: 'color', bgColor: '#14161a' } },
-      { id: 'off-dark', label: '关闭背景深色', createdAt: '2025-01-05T03:04:05.000Z', tone: 'dark', patch: { bgMode: 'off', bgBlur: 8 } },
+      {
+        id: 'old-light',
+        label: ' 旧浅色 ',
+        createdAt: '2025-01-02T03:04:05.000Z',
+        tone: 'light',
+        patch: { bgMode: 'color', bgColor: '#faf9f5' },
+      },
+      {
+        id: 'old-dark',
+        label: '旧深色',
+        createdAt: '2025-01-03T03:04:05.000Z',
+        tone: 'dark',
+        patch: { bgMode: 'color', bgColor: '#14161a' },
+      },
+      {
+        id: 'derived-dark',
+        label: '标注浅色但底色深',
+        createdAt: '2025-01-04T03:04:05.000Z',
+        tone: 'light',
+        patch: { bgMode: 'color', bgColor: '#14161a' },
+      },
+      {
+        id: 'off-dark',
+        label: '关闭背景深色',
+        createdAt: '2025-01-05T03:04:05.000Z',
+        tone: 'dark',
+        patch: { bgMode: 'off', bgBlur: 8 },
+      },
       { id: 'empty', label: '空补丁', tone: 'light', patch: {} },
       { id: 'dup', label: '重复一', createdAt: '2025-01-06T03:04:05.000Z', tone: 'light', patch: { bgBlur: 4 } },
       { id: 'dup', label: '重复二', createdAt: '2025-01-07T03:04:05.000Z', tone: 'light', patch: { bgBlur: 5 } },
       { id: 'claude', label: '冒名内置', createdAt: '2025-01-08T03:04:05.000Z', tone: 'light', patch: { bgBlur: 6 } },
-      { id: 'bad-fallback', label: '坏回退', createdAt: '2025-01-09T03:04:05.000Z', tone: 'light', patch: { bgBlur: 7 }, fallbackThemeId: 'missing' },
+      {
+        id: 'bad-fallback',
+        label: '坏回退',
+        createdAt: '2025-01-09T03:04:05.000Z',
+        tone: 'light',
+        patch: { bgBlur: 7 },
+        fallbackThemeId: 'missing',
+      },
       { id: 'no-created', label: '无时间', tone: 'light', patch: { bgBlur: 9 } },
     ]);
     const rawBefore = localStorage.getItem(CUSTOM_KEY);
@@ -308,13 +372,15 @@ describe('theme bundles', () => {
   });
 
   it('caps custom themes at 24 and keeps only non-empty slots from new-format records', () => {
-    seedCustomThemes(Array.from({ length: 30 }, (_, index) => ({
-      id: `seed-${index}`,
-      label: `种子 ${index}`,
-      createdAt: `2025-02-${String((index % 28) + 1).padStart(2, '0')}T00:00:00.000Z`,
-      tone: index % 2 === 0 ? 'light' : 'dark',
-      patch: { bgMode: 'color', bgColor: index % 2 === 0 ? '#f0f0f0' : '#101010' },
-    })));
+    seedCustomThemes(
+      Array.from({ length: 30 }, (_, index) => ({
+        id: `seed-${index}`,
+        label: `种子 ${index}`,
+        createdAt: `2025-02-${String((index % 28) + 1).padStart(2, '0')}T00:00:00.000Z`,
+        tone: index % 2 === 0 ? 'light' : 'dark',
+        patch: { bgMode: 'color', bgColor: index % 2 === 0 ? '#f0f0f0' : '#101010' },
+      })),
+    );
     const capped = loadCustomThemes();
     expect(capped).toHaveLength(24);
     expect(capped[0].id).toBe('seed-0');
@@ -366,13 +432,22 @@ describe('theme bundles', () => {
     const missing = makeCustom({ id: 'fallback-missing', light: { bgBlur: 3 }, fallbackThemeId: 'missing' });
     expect(resolveCustomThemePatch(missing, 'dark')).toEqual(themePatch(DEFAULTS));
 
-    const danglingCustom = makeCustom({ id: 'fallback-custom', light: { bgBlur: 3 }, fallbackThemeId: 'another-custom' });
+    const danglingCustom = makeCustom({
+      id: 'fallback-custom',
+      light: { bgBlur: 3 },
+      fallbackThemeId: 'another-custom',
+    });
     expect(resolveCustomThemePatch(danglingCustom, 'dark')).toEqual(themePatch(DEFAULTS));
 
     const noFallback = makeCustom({ id: 'fallback-none', light: { bgBlur: 3 } });
     expect(resolveCustomThemePatch(noFallback, 'dark')).toEqual(getBuiltInTheme('default')!.dark);
 
-    const dual = makeCustom({ id: 'fallback-dual', light: { bgBlur: 3 }, dark: { bgBlur: 5 }, fallbackThemeId: 'claude' });
+    const dual = makeCustom({
+      id: 'fallback-dual',
+      light: { bgBlur: 3 },
+      dark: { bgBlur: 5 },
+      fallbackThemeId: 'claude',
+    });
     const claude = getBuiltInTheme('claude')!;
     expect(resolveCustomThemePatch(dual, 'light')).toEqual({ ...claude.light, ...dual.light });
     expect(resolveCustomThemePatch(dual, 'dark')).toEqual({ ...claude.dark, ...dual.dark });
@@ -426,8 +501,12 @@ describe('theme bundles', () => {
     expect(cfg.activeThemeId).toBe(theme.id);
     expect(sameThemePatch(cfg, claude.dark)).toBe(true);
     expect(cfg).toMatchObject({
-      bgColor: '#262624', fontPreset: 'noto-serif', fontSize: 15.5,
-      msgPreset: 'minimal', msgRadius: 14, msgAiColor: '#2d2c29',
+      bgColor: '#262624',
+      fontPreset: 'noto-serif',
+      fontSize: 15.5,
+      msgPreset: 'minimal',
+      msgRadius: 14,
+      msgAiColor: '#2d2c29',
     });
   });
 
@@ -480,7 +559,8 @@ describe('theme bundles', () => {
   });
 
   it('keeps the chosen preset as the other tone of a variant saved after unbinding edits, across a reload', () => {
-    const claude = getBuiltInTheme('claude')!, gemini = getBuiltInTheme('gemini')!;
+    const claude = getBuiltInTheme('claude')!,
+      gemini = getBuiltInTheme('gemini')!;
     const cfg: MuseConfig = { ...DEFAULTS };
     applyBuiltInTheme(cfg, claude, 'light');
     // 反例：只换一次 AI 气泡色就解绑；旧实现另存后深色回退到「原版增强」。
@@ -494,7 +574,8 @@ describe('theme bundles', () => {
 
     // 对称：深色微调另存后，浅色沿用该预设的浅色。
     applyBuiltInTheme(cfg, gemini, 'dark');
-    cfg.phycatTheme = 'forest'; clearStaleActiveTheme(cfg, 'dark');
+    cfg.phycatTheme = 'forest';
+    clearStaleActiveTheme(cfg, 'dark');
     const night = addCustomTheme('我的 Gemini', cfg, 'dark');
     expect(night.fallbackThemeId).toBe('gemini');
     expect(night.light).toBeUndefined();
@@ -502,25 +583,30 @@ describe('theme bundles', () => {
 
     // 旧配置没有来源记录时，仍以当时绑定的主题为准。
     const legacy: MuseConfig = { ...DEFAULTS };
-    applyBuiltInTheme(legacy, claude, 'light'); legacy.themeOriginId = '';
+    applyBuiltInTheme(legacy, claude, 'light');
+    legacy.themeOriginId = '';
     expect(addCustomTheme('旧配置', legacy, 'light').fallbackThemeId).toBe('claude');
   });
 
   it('lets a variant inherit what its custom source shows on the other tone, slot included', () => {
-    const tokyo = getBuiltInTheme('tokyo-night')!, cfg: MuseConfig = { ...DEFAULTS };
+    const tokyo = getBuiltInTheme('tokyo-night')!,
+      cfg: MuseConfig = { ...DEFAULTS };
     applyBuiltInTheme(cfg, tokyo, 'light');
     const single = addCustomTheme('单槽来源', cfg, 'light');
     applyThemeEntry(cfg, single, 'light');
-    cfg.msgAiColor = '#abcdef'; clearStaleActiveTheme(cfg, 'light');
+    cfg.msgAiColor = '#abcdef';
+    clearStaleActiveTheme(cfg, 'light');
     const fromSingle = addCustomTheme('单槽的变体', cfg, 'light');
     expect(fromSingle).toMatchObject({ fallbackThemeId: 'tokyo-night' });
     expect(fromSingle.dark).toBeUndefined();
 
     // 来源自己调过深色槽：变体带走这一槽，只靠 fallbackThemeId 回不到它。
-    applyThemeEntry(cfg, single, 'dark'); cfg.msgRadius = 9;
+    applyThemeEntry(cfg, single, 'dark');
+    cfg.msgRadius = 9;
     const dual = updateCustomThemeSlot(single.id, cfg, 'dark')!;
     applyThemeEntry(cfg, dual, 'light');
-    cfg.msgAiColor = '#123456'; clearStaleActiveTheme(cfg, 'light');
+    cfg.msgAiColor = '#123456';
+    clearStaleActiveTheme(cfg, 'light');
     const fromDual = addCustomTheme('双槽的变体', cfg, 'light');
     expect(fromDual).toMatchObject({ fallbackThemeId: 'tokyo-night', dark: dual.dark });
     expect(resolveCustomThemePatch(fromDual, 'dark')).toEqual({ ...tokyo.dark, ...dual.dark });
@@ -566,8 +652,22 @@ describe('theme bundles', () => {
     const materialOnly = makeCustom({
       id: 'material-only',
       label: '仅材质不同',
-      light: customSlot({ msgPreset: 'frosted', msgAiOpacity: 64, msgBlur: 16, msgSaturate: 140, msgBorder: 'subtle', msgShadow: 'soft' }),
-      dark: customSlot({ msgPreset: 'crystal', msgAiOpacity: 42, msgBlur: 24, msgSaturate: 168, msgBorder: 'luminous', msgShadow: 'float' }),
+      light: customSlot({
+        msgPreset: 'frosted',
+        msgAiOpacity: 64,
+        msgBlur: 16,
+        msgSaturate: 140,
+        msgBorder: 'subtle',
+        msgShadow: 'soft',
+      }),
+      dark: customSlot({
+        msgPreset: 'crystal',
+        msgAiOpacity: 42,
+        msgBlur: 24,
+        msgSaturate: 168,
+        msgBorder: 'luminous',
+        msgShadow: 'float',
+      }),
     });
     const cfg2: MuseConfig = { ...DEFAULTS };
     applyCustomTheme(cfg2, materialOnly, 'light');
@@ -638,8 +738,12 @@ describe('theme bundles', () => {
   it('applies saved custom slots verbatim so non-canonical material values survive add and update', () => {
     const cfg: MuseConfig = {
       ...DEFAULTS,
-      msgPreset: 'frosted', msgAiOpacity: 86, msgBlur: 16, msgSaturate: 130,
-      msgBorder: 'subtle', msgShadow: 'soft',
+      msgPreset: 'frosted',
+      msgAiOpacity: 86,
+      msgBlur: 16,
+      msgSaturate: 130,
+      msgBorder: 'subtle',
+      msgShadow: 'soft',
     };
     const created = addCustomTheme('材质幂等', cfg, 'light');
     applyThemeEntry(cfg, created, 'light', false);
@@ -726,12 +830,21 @@ describe('theme bundles', () => {
     const baseCustom = makeCustom({ id: 'base-custom', label: '默认同款', light: { ...themePatch(DEFAULTS) } });
     expect(findActiveTheme({ ...DEFAULTS }, [baseCustom])).toBe('default');
 
-    const darkOnly = makeCustom({ id: 'dark-only-custom', label: '仅深槽', dark: { bgBlur: 6 }, fallbackThemeId: 'default' });
+    const darkOnly = makeCustom({
+      id: 'dark-only-custom',
+      label: '仅深槽',
+      dark: { bgBlur: 6 },
+      fallbackThemeId: 'default',
+    });
     expect(findActiveTheme({ ...DEFAULTS }, [darkOnly])).toBe('default');
 
     const cfg: MuseConfig = { ...DEFAULTS };
     applyThemePatch(cfg, getBuiltInTheme('claude')!.light);
-    const claudeTwin = makeCustom({ id: 'claude-twin', label: 'Claude 同款', light: { ...getBuiltInTheme('claude')!.light } });
+    const claudeTwin = makeCustom({
+      id: 'claude-twin',
+      label: 'Claude 同款',
+      light: { ...getBuiltInTheme('claude')!.light },
+    });
     expect(findActiveTheme(cfg, [claudeTwin])).toBe('claude');
 
     cfg.activeThemeId = claudeTwin.id;
@@ -805,7 +918,9 @@ describe('theme bundle controls', () => {
     expect(cfg.bgColor).toBe('#ffffff');
     expect(loadCustomThemes()).toHaveLength(1);
 
-    const restoredCustom = document.querySelector<HTMLElement>('.mcb-theme-card-wrap .mcb-theme-del')!.closest<HTMLElement>('.mcb-theme-card-wrap')!;
+    const restoredCustom = document
+      .querySelector<HTMLElement>('.mcb-theme-card-wrap .mcb-theme-del')!
+      .closest<HTMLElement>('.mcb-theme-card-wrap')!;
     const del = restoredCustom.querySelector<HTMLButtonElement>('.mcb-theme-del')!;
     del.click();
     expect(loadCustomThemes()).toHaveLength(1);
@@ -902,7 +1017,8 @@ describe('theme bundle controls', () => {
   });
 
   it('restores the origin with a backup and re-points it to the inherited preset when the source theme is deleted', () => {
-    const cfg: MuseConfig = { ...DEFAULTS }, claude = getBuiltInTheme('claude')!;
+    const cfg: MuseConfig = { ...DEFAULTS },
+      claude = getBuiltInTheme('claude')!;
     applyBuiltInTheme(cfg, claude, 'light');
     const controls = createThemeBundleControls(cfg, vi.fn(), () => false);
     document.body.append(controls.controls);
@@ -911,7 +1027,8 @@ describe('theme bundle controls', () => {
     expect(cfg.themeOriginId).toBe('gemini');
 
     // 调色解绑后恢复备份：外观与来源一起回到切换前。
-    cfg.msgAiColor = '#123456'; controls.sync();
+    cfg.msgAiColor = '#123456';
+    controls.sync();
     expect(cfg.activeThemeId).toBe('');
     document.querySelector<HTMLButtonElement>('#mcb-theme-restore')!.click();
     expect(cfg).toMatchObject({ themeOriginId: 'claude', msgAiColor: claude.light.msgAiColor });
@@ -922,9 +1039,11 @@ describe('theme bundle controls', () => {
     document.querySelector<HTMLInputElement>('#mcb-theme-name')!.value = '来源';
     document.querySelector<HTMLButtonElement>('#mcb-theme-save-ok')!.click();
     expect(cfg.themeOriginId).toBe(loadCustomThemes()[0].id);
-    cfg.msgAiColor = '#123456'; controls.sync();
+    cfg.msgAiColor = '#123456';
+    controls.sync();
     const del = document.querySelector<HTMLButtonElement>('.mcb-theme-del')!;
-    del.click(); del.click();
+    del.click();
+    del.click();
     expect(cfg.themeOriginId).toBe('claude');
     expect(addCustomTheme('删除后另存', cfg, 'light').fallbackThemeId).toBe('claude');
   });
@@ -946,7 +1065,11 @@ describe('theme bundle controls', () => {
     cfg.bgColor = DEFAULTS.bgColor;
     controls.sync();
     expect(cfg.activeThemeId).toBe('');
-    expect(document.querySelector<HTMLButtonElement>(`.mcb-theme-card[data-theme-id="${saved.id}"]`)!.classList.contains('is-active')).toBe(false);
+    expect(
+      document
+        .querySelector<HTMLButtonElement>(`.mcb-theme-card[data-theme-id="${saved.id}"]`)!
+        .classList.contains('is-active'),
+    ).toBe(false);
   });
 
   it('updates the selected dark slot from the form without touching the light slot or canonicalizing materials', () => {

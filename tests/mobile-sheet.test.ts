@@ -88,9 +88,13 @@ describe('phone bottom-sheet styles', () => {
     expect(phone).toMatch(/padding-bottom:\s*env\(safe-area-inset-bottom\)/);
     expect(phone).toMatch(/transform:\s*none/);
     // Muse's native Sheet motion: the phone only supplies the start transform and its 500ms / 300ms durations.
-    expect(phone).toMatch(/#mcb-settings:not\(\.mcb-v2-embedded\)\s*\{[^}]*--v2-from:\s*translateY\(100%\)[^}]*--v2-in:\s*\.5s[^}]*--v2-out:\s*\.3s/);
+    expect(phone).toMatch(
+      /#mcb-settings:not\(\.mcb-v2-embedded\)\s*\{[^}]*--v2-from:\s*translateY\(100%\)[^}]*--v2-in:\s*\.5s[^}]*--v2-out:\s*\.3s/,
+    );
     expect(phone).not.toMatch(/animation:\s*none/);
-    expect(phone).toMatch(/#mcb-root\.mcb-v2-peek #mcb-settings:not\(\.mcb-v2-embedded\)\s*\{[^}]*--v2-from:\s*translateY\(100%\)/);
+    expect(phone).toMatch(
+      /#mcb-root\.mcb-v2-peek #mcb-settings:not\(\.mcb-v2-embedded\)\s*\{[^}]*--v2-from:\s*translateY\(100%\)/,
+    );
     expect(phone).toMatch(/height:\s*46vh/);
     expect(phone).toMatch(/height:\s*46dvh/);
     expect(phone).toMatch(/mcb-v2-scrubbing[^{]*\{[^}]*opacity:\s*\.86/);
@@ -104,16 +108,27 @@ describe('phone bottom-sheet styles', () => {
   it('wraps Tab and Shift+Tab within the modal and restores the clicked opener on backdrop close', () => {
     mount();
     const opener = document.getElementById('mcb-trigger-fallback')!;
-    opener.focus(); opener.click();
+    opener.focus();
+    opener.click();
     expect(document.activeElement?.id).toBe('mcb-v2-close');
     expect(injectedCss()).toMatch(/html\.mcb-sheet-lock body\s*\{[^}]*overflow:\s*hidden !important/);
     expect(injectedCss()).toMatch(/#mcb-backdrop\s*\{[^}]*touch-action:\s*none/);
-    const first = document.getElementById('mcb-v2-peek-btn')!, last = document.getElementById('mcb-bg-reset')!;
-    for (const [from, to] of [[first, last], [last, first]]) {
+    const first = document.getElementById('mcb-v2-peek-btn')!,
+      last = document.getElementById('mcb-bg-reset')!;
+    for (const [from, to] of [
+      [first, last],
+      [last, first],
+    ]) {
       from.focus();
-      const event = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: from === first, cancelable: true, bubbles: true });
+      const event = new KeyboardEvent('keydown', {
+        key: 'Tab',
+        shiftKey: from === first,
+        cancelable: true,
+        bubbles: true,
+      });
       from.dispatchEvent(event);
-      expect(event.defaultPrevented).toBe(true); expect(document.activeElement?.id).toBe(to.id);
+      expect(event.defaultPrevented).toBe(true);
+      expect(document.activeElement?.id).toBe(to.id);
     }
     document.getElementById('mcb-backdrop')!.click();
     expect(document.activeElement?.id).toBe(opener.id);
@@ -158,7 +173,7 @@ describe('phone bottom-sheet styles', () => {
 });
 
 describe('narrow entry triggers', () => {
-  it('renders a 36px circular topbar icon (Muse\'s own top-bar button size) with a hidden label while leaving inline coordinates alone', () => {
+  it("renders a 36px circular topbar icon (Muse's own top-bar button size) with a hidden label while leaving inline coordinates alone", () => {
     const call = document.createElement('button');
     call.type = 'button';
     call.setAttribute('aria-label', '语音通话');
@@ -193,7 +208,9 @@ describe('narrow entry triggers', () => {
     expect(h.getTriggerTarget()).toBe('floating');
 
     const phone = cssBlock(injectedCss(), PHONE_640);
-    expect(phone).toMatch(/#mcb-root #mcb-trigger-fallback\s*\{[^}]*inset:\s*max\(10px,\s*env\(safe-area-inset-top\)\)\s+max\(10px,\s*env\(safe-area-inset-right\)\)\s+auto\s+auto/);
+    expect(phone).toMatch(
+      /#mcb-root #mcb-trigger-fallback\s*\{[^}]*inset:\s*max\(10px,\s*env\(safe-area-inset-top\)\)\s+max\(10px,\s*env\(safe-area-inset-right\)\)\s+auto\s+auto/,
+    );
     expect(phone).not.toMatch(/margin-(top|right):\s*env\(safe-area/);
     // Inline top/right already include the measured insets; a second CSS offset is a collision.
     document.documentElement.style.setProperty('--mcb-safe-top', '47px');
@@ -224,7 +241,9 @@ describe('phone tab strip and touch controls', () => {
     expect(tabs).toMatch(/\.mcb-v2-tab-btn\s*\{[^}]*flex:\s*(?:0 0 auto|none)/);
     expect(tabs).toMatch(/\.mcb-v2-tab-btn\s*\{[^}]*min-width:\s*64px/);
     // Icons drop out one step earlier (<=640) so six equal cells keep their labels.
-    expect(cssBlock(injectedCss(), /@container\s*\(\s*(?:max-width\s*:\s*640px|width\s*<=\s*640px)\s*\)/)).toMatch(/\.mcb-v2-tab-btn svg\s*\{[^}]*display:\s*none/);
+    expect(cssBlock(injectedCss(), /@container\s*\(\s*(?:max-width\s*:\s*640px|width\s*<=\s*640px)\s*\)/)).toMatch(
+      /\.mcb-v2-tab-btn svg\s*\{[^}]*display:\s*none/,
+    );
   });
 
   it('enlarges range thumbs, button targets and text fields for coarse pointers', () => {
@@ -233,9 +252,13 @@ describe('phone tab strip and touch controls', () => {
     expect(coarse).not.toBe('');
     expect(coarse).toMatch(/#mcb-settings button\s*\{[^}]*min-height:\s*44px/);
     expect(coarse).toMatch(/#mcb-settings :is\(\.mcb-v2-close-btn,\.mcb-theme-del\)\s*\{[^}]*min-width:\s*44px/);
-    expect(coarse).toMatch(/input\[type=["']?range["']?\]::-webkit-slider-thumb\s*\{[^}]*width:\s*22px[^}]*height:\s*22px/);
+    expect(coarse).toMatch(
+      /input\[type=["']?range["']?\]::-webkit-slider-thumb\s*\{[^}]*width:\s*22px[^}]*height:\s*22px/,
+    );
     expect(coarse).toMatch(/input\[type=["']?range["']?\]::-moz-range-thumb\s*\{[^}]*width:\s*22px[^}]*height:\s*22px/);
-    expect(coarse).toMatch(/#mcb-settings :is\(input\[type=["']?text["']?\],select,textarea\)\s*\{[^}]*font-size:\s*16px/);
+    expect(coarse).toMatch(
+      /#mcb-settings :is\(input\[type=["']?text["']?\],select,textarea\)\s*\{[^}]*font-size:\s*16px/,
+    );
     expect(coarse).toMatch(/\.mcb-v2-kbd-grid\s*\{[^}]*opacity:\s*\.55/);
   });
 });

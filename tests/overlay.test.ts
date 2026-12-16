@@ -1,9 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  findBlockingOverlay,
-  isBlockingOverlayOpen,
-  isElementOccluded,
-} from '../src/core/overlay';
+import { findBlockingOverlay, isBlockingOverlayOpen, isElementOccluded } from '../src/core/overlay';
 
 function mockRect(el: Element, width: number, height: number, left = 0, top = 0): void {
   vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(new DOMRect(left, top, width, height));

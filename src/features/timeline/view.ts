@@ -231,7 +231,7 @@ export class TimelineView {
     });
     for (const row of oldMid.slice(reuse)) { row.tick.remove(); row.item.remove(); }
     const suffix = this.rows.slice(oldLen - s);
-    if (texts.length !== oldLen) suffix.forEach((row, k) => this.setRow(row, texts.length - s + k, texts[texts.length - s + k]));
+    if (texts.length !== oldLen) suffix.forEach((row, k) => { this.setRow(row, texts.length - s + k, texts[texts.length - s + k]); });
     this.titles = texts; this.searches = searches; this.rows = [...this.rows.slice(0, p), ...mid, ...suffix];
     this.matches += mid.reduce((n, _, k) => n + (this.filterRow(p + k) ? 1 : 0), 0); this.syncCount();
   }

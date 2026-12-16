@@ -8,7 +8,8 @@ let vw = 1024;
 let vh = 768;
 
 const setViewport = (width: number, height = 844): void => {
-  vw = width; vh = height;
+  vw = width;
+  vh = height;
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
   Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
 };
@@ -19,7 +20,8 @@ const rect = (el: Element, x: number, y: number, width: number, height: number):
 
 function button(label: string, attrs: Record<string, string> = {}): HTMLButtonElement {
   const b = document.createElement('button');
-  b.type = 'button'; b.textContent = label;
+  b.type = 'button';
+  b.textContent = label;
   for (const [k, v] of Object.entries(attrs)) b.setAttribute(k, v);
   return b;
 }
@@ -33,10 +35,19 @@ function makeRoot(): HTMLElement {
 
 const LABELS = ['通用', '浏览器', '连接器', '法律信息'];
 
-function singleColumnSurface(role: 'dialog' | 'page'): { surface: HTMLElement; list: HTMLElement; close?: HTMLButtonElement } {
+function singleColumnSurface(role: 'dialog' | 'page'): {
+  surface: HTMLElement;
+  list: HTMLElement;
+  close?: HTMLButtonElement;
+} {
   const surface = document.createElement('div');
-  if (role === 'dialog') { surface.setAttribute('role', 'dialog'); surface.setAttribute('aria-modal', 'true'); surface.setAttribute('aria-label', '设置'); }
-  const head = document.createElement('h2'); head.textContent = '设置';
+  if (role === 'dialog') {
+    surface.setAttribute('role', 'dialog');
+    surface.setAttribute('aria-modal', 'true');
+    surface.setAttribute('aria-label', '设置');
+  }
+  const head = document.createElement('h2');
+  head.textContent = '设置';
   const list = document.createElement('div');
   list.className = 'native-single-list';
   list.append(...LABELS.map((l) => button(l)));
@@ -57,7 +68,12 @@ function singleColumnSurface(role: 'dialog' | 'page'): { surface: HTMLElement; l
   return { surface, list, close };
 }
 
-function dualColumnSurface(): { dialog: HTMLElement; nav: HTMLElement; content: HTMLElement; close: HTMLButtonElement } {
+function dualColumnSurface(): {
+  dialog: HTMLElement;
+  nav: HTMLElement;
+  content: HTMLElement;
+  close: HTMLButtonElement;
+} {
   const dialog = document.createElement('div');
   dialog.setAttribute('role', 'dialog');
   dialog.setAttribute('aria-modal', 'true');
@@ -86,7 +102,8 @@ beforeEach(() => {
   localStorage.clear();
   document.head.innerHTML = '';
   document.body.innerHTML = '';
-  vw = 1024; vh = 768;
+  vw = 1024;
+  vh = 768;
   setViewport(1024, 768);
 });
 
@@ -98,14 +115,19 @@ afterEach(() => {
 
 describe('single-column / fullscreen native settings host', () => {
   it('keeps delayed native focus restoration inside a modal but permits it during Peek', async () => {
-    setViewport(390); const opener = button('设置'); document.body.append(opener);
+    setViewport(390);
+    const opener = button('设置');
+    document.body.append(opener);
     const { list, close } = singleColumnSurface('dialog');
     close!.addEventListener('click', () => requestAnimationFrame(() => opener.focus()));
     const ui = mountSettings('test', { ...DEFAULTS })!;
     list.querySelector<HTMLButtonElement>('#mcb-native-nav-btn')!.click();
     await new Promise(requestAnimationFrame);
     expect(document.activeElement?.id).toBe('mcb-v2-close');
-    ui.setPeek(true); opener.focus(); expect(document.activeElement).toBe(opener); ui.close();
+    ui.setPeek(true);
+    opener.focus();
+    expect(document.activeElement).toBe(opener);
+    ui.close();
   });
 
   it('detects a mobile single-column dialog, injects exactly one beautify item, and opens the standalone drawer after closing the native layer', () => {
@@ -175,7 +197,8 @@ describe('single-column / fullscreen native settings host', () => {
     setViewport(1280, 800);
     const dialog = document.createElement('div');
     dialog.setAttribute('role', 'dialog');
-    dialog.innerHTML = '<h2>设置</h2><div class="native-single-list"></div><div class="native-single-body"><section>原生设置内容</section><button type="button">通知设置</button></div><button type="button" aria-label="关闭">×</button>';
+    dialog.innerHTML =
+      '<h2>设置</h2><div class="native-single-list"></div><div class="native-single-body"><section>原生设置内容</section><button type="button">通知设置</button></div><button type="button" aria-label="关闭">×</button>';
     const list = dialog.querySelector<HTMLElement>('.native-single-list')!;
     list.append(...LABELS.map((l) => button(l)));
     dialog.querySelector<HTMLButtonElement>('[aria-label="关闭"]')!.addEventListener('click', () => dialog.remove());
@@ -210,7 +233,11 @@ describe('single-column / fullscreen native settings host', () => {
     setViewport(390, 844);
     const { surface, list } = singleColumnSurface('dialog');
     const onDeselect = vi.fn();
-    const host = new NativeSettingsHost({ onSelectBeautify: vi.fn(), onDeselectBeautify: onDeselect, onOpenStandalone: vi.fn() });
+    const host = new NativeSettingsHost({
+      onSelectBeautify: vi.fn(),
+      onDeselectBeautify: onDeselect,
+      onOpenStandalone: vi.fn(),
+    });
     host.sync();
     const firstTab = list.querySelector('#mcb-native-nav-btn')!;
 
@@ -298,14 +325,20 @@ describe('single-column / fullscreen native settings host', () => {
 
 describe('narrow entry trigger fallback', () => {
   it('[review] updates the actual search obstruction after moving or removing the field without a resize', async () => {
-    setViewport(390); const field = document.createElement('div'); field.setAttribute('role', 'textbox');
-    document.body.append(field); rect(field, 0, 12, 170, 32);
+    setViewport(390);
+    const field = document.createElement('div');
+    field.setAttribute('role', 'textbox');
+    document.body.append(field);
+    rect(field, 0, 12, 170, 32);
     mountSettings('test', { ...DEFAULTS });
     const btn = document.getElementById('mcb-trigger-fallback')!;
-    expect(btn.hidden).toBe(false); expect(btn.style.top).toBe('10px');
-    rect(field, 0, 12, 390, 32); field.style.width = '100%';
+    expect(btn.hidden).toBe(false);
+    expect(btn.style.top).toBe('10px');
+    rect(field, 0, 12, 390, 32);
+    field.style.width = '100%';
     await vi.waitFor(() => expect(parseFloat(btn.style.top)).toBeGreaterThanOrEqual(44));
-    field.remove(); await vi.waitFor(() => expect(btn.style.top).toBe('10px'));
+    field.remove();
+    await vi.waitFor(() => expect(btn.style.top).toBe('10px'));
     expect(btn.hidden).toBe(false);
   });
 
@@ -338,7 +371,11 @@ describe('narrow entry trigger fallback', () => {
     document.body.append(call, neighbour);
     rect(call, 300, 12, 32, 32);
     rect(neighbour, 342, 12, 32, 32);
-    const ctrl = new EntryTriggerController({ root: document.getElementById('mcb-root')!, getMode: () => 'topbar', onToggle: vi.fn() });
+    const ctrl = new EntryTriggerController({
+      root: document.getElementById('mcb-root')!,
+      getMode: () => 'topbar',
+      onToggle: vi.fn(),
+    });
     ctrl.update();
     const topbar = document.getElementById('mcb-trigger-topbar') as HTMLButtonElement;
     expect(topbar.hidden).toBe(false);
@@ -351,25 +388,46 @@ describe('narrow entry trigger fallback', () => {
   });
 
   /** Inline top/right/size of a placed trigger as a viewport rect. */
-  const placed = (btn: HTMLElement) => new DOMRect(vw - parseFloat(btn.style.right) - parseFloat(btn.style.width), parseFloat(btn.style.top), parseFloat(btn.style.width), parseFloat(btn.style.height));
-  const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  const placed = (btn: HTMLElement) =>
+    new DOMRect(
+      vw - parseFloat(btn.style.right) - parseFloat(btn.style.width),
+      parseFloat(btn.style.top),
+      parseFloat(btn.style.width),
+      parseFloat(btn.style.height),
+    );
+  const overlaps = (a: DOMRect, b: DOMRect) =>
+    a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
   /** Muse's phone top bar (markup verified against the live DOM): menu button, a centred avatar, the invite ("礼物") icon. */
   function phoneTopBar(gift: HTMLElement, giftX = vw - 12 - 36) {
-    const menu = button('', { 'aria-label': '菜单' }), avatar = document.createElement('div'), layer = document.createElement('a');
-    avatar.setAttribute('role', 'button'); avatar.setAttribute('aria-label', 'Kain'); layer.href = '#';
+    const menu = button('', { 'aria-label': '菜单' }),
+      avatar = document.createElement('div'),
+      layer = document.createElement('a');
+    avatar.setAttribute('role', 'button');
+    avatar.setAttribute('aria-label', 'Kain');
+    layer.href = '#';
     document.body.append(layer, menu, avatar, gift);
     // A 40px status-bar inset, an 88px header and a full-width click layer behind the three controls.
-    rect(layer, 0, 40, vw, 88); rect(menu, 12, 46, 36, 36); rect(avatar, vw / 2 - 28, 34, 56, 56); rect(gift, giftX, 46, 36, 36);
+    rect(layer, 0, 40, vw, 88);
+    rect(menu, 12, 46, 36, 36);
+    rect(avatar, vw / 2 - 28, 34, 56, 56);
+    rect(gift, giftX, 46, 36, 36);
     return { menu, avatar, layer, gift };
   }
 
   it('sits beside the unlabelled gift icon even when a header-wide click layer covers the top bar', () => {
-    setViewport(390, 844); makeRoot();
-    const bar = phoneTopBar(button('')), onToggle = vi.fn();
-    const ctrl = new EntryTriggerController({ root: document.getElementById('mcb-root')!, getMode: () => 'native', onToggle });
+    setViewport(390, 844);
+    makeRoot();
+    const bar = phoneTopBar(button('')),
+      onToggle = vi.fn();
+    const ctrl = new EntryTriggerController({
+      root: document.getElementById('mcb-root')!,
+      getMode: () => 'native',
+      onToggle,
+    });
     ctrl.update();
-    const topbar = document.getElementById('mcb-trigger-topbar') as HTMLButtonElement, box = placed(topbar);
+    const topbar = document.getElementById('mcb-trigger-topbar') as HTMLButtonElement,
+      box = placed(topbar);
     expect(topbar.hidden).toBe(false);
     expect(ctrl.getActiveTarget()).toBe('topbar');
     // Same size and vertical center as the 36px gift button, 8px to its left: side by side instead of below it.
@@ -384,11 +442,21 @@ describe('narrow entry trigger fallback', () => {
   });
 
   it('recognises the labelled invite control wherever it sits, ahead of an unlabelled icon on the edge', () => {
-    setViewport(390, 844); makeRoot();
+    setViewport(390, 844);
+    makeRoot();
     // aria-label="邀请" data-testid="hatch-invite-friends-button"; a further icon keeps it 44px off the right edge.
-    const bar = phoneTopBar(button('', { 'aria-label': '邀请', 'data-testid': 'hatch-invite-friends-button' }), 390 - 12 - 36 - 44);
-    const edgeIcon = button(''); rect(edgeIcon, 390 - 12 - 36, 46, 36, 36); document.body.appendChild(edgeIcon);
-    const ctrl = new EntryTriggerController({ root: document.getElementById('mcb-root')!, getMode: () => 'native', onToggle: vi.fn() });
+    const bar = phoneTopBar(
+      button('', { 'aria-label': '邀请', 'data-testid': 'hatch-invite-friends-button' }),
+      390 - 12 - 36 - 44,
+    );
+    const edgeIcon = button('');
+    rect(edgeIcon, 390 - 12 - 36, 46, 36, 36);
+    document.body.appendChild(edgeIcon);
+    const ctrl = new EntryTriggerController({
+      root: document.getElementById('mcb-root')!,
+      getMode: () => 'native',
+      onToggle: vi.fn(),
+    });
     ctrl.update();
     const topbar = document.getElementById('mcb-trigger-topbar') as HTMLButtonElement;
     expect(topbar.hidden).toBe(false);
@@ -396,10 +464,15 @@ describe('narrow entry trigger fallback', () => {
     expect(placed(topbar).right).toBe(bar.gift.getBoundingClientRect().left - 8);
   });
 
-  it('ignores an unlabelled icon that does not hug the top bar\'s right edge', () => {
-    setViewport(390, 844); makeRoot();
+  it("ignores an unlabelled icon that does not hug the top bar's right edge", () => {
+    setViewport(390, 844);
+    makeRoot();
     phoneTopBar(button(''), 200);
-    const ctrl = new EntryTriggerController({ root: document.getElementById('mcb-root')!, getMode: () => 'native', onToggle: vi.fn() });
+    const ctrl = new EntryTriggerController({
+      root: document.getElementById('mcb-root')!,
+      getMode: () => 'native',
+      onToggle: vi.fn(),
+    });
     ctrl.update();
     expect(document.getElementById('mcb-trigger-topbar')!.hidden).toBe(true);
     expect(document.getElementById('mcb-trigger-fallback')!.hidden).toBe(false);
@@ -416,7 +489,11 @@ describe('narrow entry trigger fallback', () => {
     rect(call, 300, 12, 32, 32);
     rect(left, 258, 12, 32, 32);
     rect(right, 342, 12, 32, 32);
-    const ctrl = new EntryTriggerController({ root: document.getElementById('mcb-root')!, getMode: () => 'topbar', onToggle: vi.fn() });
+    const ctrl = new EntryTriggerController({
+      root: document.getElementById('mcb-root')!,
+      getMode: () => 'topbar',
+      onToggle: vi.fn(),
+    });
     ctrl.update();
     expect(document.getElementById('mcb-trigger-topbar')!.hidden).toBe(true);
     expect(document.getElementById('mcb-trigger-fallback')!.hidden).toBe(false);
@@ -426,7 +503,11 @@ describe('narrow entry trigger fallback', () => {
   it('caches the topbar scan across streaming refreshes and rescans only after invalidation or resize', () => {
     setViewport(390, 844);
     makeRoot();
-    const ctrl = new EntryTriggerController({ root: document.getElementById('mcb-root')!, getMode: () => 'floating', onToggle: vi.fn() });
+    const ctrl = new EntryTriggerController({
+      root: document.getElementById('mcb-root')!,
+      getMode: () => 'floating',
+      onToggle: vi.fn(),
+    });
     const spy = vi.spyOn(document, 'querySelectorAll');
     const scans = () => spy.mock.calls.filter(([sel]) => String(sel).includes('button')).length;
     ctrl.update();
@@ -471,7 +552,11 @@ describe('narrow entry trigger fallback', () => {
     expect(topbar.style.top).toBe('20px');
 
     const floatingRoot = makeRoot();
-    const floatingCtrl = new EntryTriggerController({ root: floatingRoot, getMode: () => 'floating', onToggle: vi.fn() });
+    const floatingCtrl = new EntryTriggerController({
+      root: floatingRoot,
+      getMode: () => 'floating',
+      onToggle: vi.fn(),
+    });
     floatingCtrl.update();
     const fab = floatingRoot.querySelector<HTMLElement>('#mcb-trigger-fallback')!;
     expect(fab.hidden).toBe(false);

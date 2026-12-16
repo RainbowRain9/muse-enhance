@@ -493,6 +493,6 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
       for (const key of ['--mcb-vv-bottom', '--mcb-vv-height']) doc.style.removeProperty(key);
       abort.abort(); stopActions(); pendingRows.clear(); domObs.disconnect(); themeObs.disconnect(); if (rafId) cancelAnimationFrame(rafId); engine.dispose(); document.getElementById('mcb-phy-vars')?.remove(); removeCustomCss();
       style.remove(); bgLayer.remove(); doc.classList.remove('mcb-dark', 'mcb-bg-mounted');
-      document.head?.querySelectorAll('link[data-mcb-font-link]').forEach((l) => l.remove()); },
+      document.head?.querySelectorAll('link[data-mcb-font-link]').forEach((l) => { l.remove(); }); },
   };
 }

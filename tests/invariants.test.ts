@@ -24,8 +24,16 @@ import { findBlockingOverlay, isBlockingOverlayOpen } from '../src/core/overlay'
 import { colorLuminance, hexToRgb, rgbLuminance, srgbRelativeLuminance, wcagContrast } from '../src/core/utils';
 import { lineCount, readSource } from '../src/features/code-block/source';
 import {
-  chatBounds, dockFraction, DRAWER_BREAKPOINT, mobileDock, RAIL_WIDTH, SAFE_EDGE,
-  timelineLayout, TOUCH_INSET, TOUCH_TARGET, usesDrawer,
+  chatBounds,
+  dockFraction,
+  DRAWER_BREAKPOINT,
+  mobileDock,
+  RAIL_WIDTH,
+  SAFE_EDGE,
+  timelineLayout,
+  TOUCH_INSET,
+  TOUCH_TARGET,
+  usesDrawer,
 } from '../src/features/timeline/layout';
 import { edgeScrollTop, isAtBottom, jumpScrollTop } from '../src/features/timeline/scroll';
 import timelineCss from '../src/features/timeline/style.css?inline';
@@ -38,7 +46,14 @@ import { arb, forAll } from './pbt';
 
 function rect(left: number, top: number, width: number, height: number): DOMRect {
   return {
-    left, top, width, height, right: left + width, bottom: top + height, x: left, y: top,
+    left,
+    top,
+    width,
+    height,
+    right: left + width,
+    bottom: top + height,
+    x: left,
+    y: top,
     toJSON: () => ({}),
   } as DOMRect;
 }
@@ -64,9 +79,13 @@ describe('Implicit Invariants: Formal Verification & Counterexample Regressions'
     expect(colorLuminance('#c86400')).toBeLessThan(0.45);
 
     // Universal BT.709 consistency between colorLuminance and rgbLuminance across all hex colors.
-    forAll(arb.hexColor(), (hex) => {
-      expect(colorLuminance(hex)).toBeCloseTo(rgbLuminance(hexToRgb(hex)), 12);
-    }, { runs: 500, seed: 1001 });
+    forAll(
+      arb.hexColor(),
+      (hex) => {
+        expect(colorLuminance(hex)).toBeCloseTo(rgbLuminance(hexToRgb(hex)), 12);
+      },
+      { runs: 500, seed: 1001 },
+    );
 
     // Counterexample 1b: old computeReadableFg dead-zone (#949494 on dark page -> 2.1:1, #737373 on light page -> 3.3:1).
     for (const [rgb, pageDark] of [
@@ -76,13 +95,15 @@ describe('Implicit Invariants: Formal Verification & Counterexample Regressions'
       [[118, 118, 118] as const, true],
     ] as const) {
       const fg = computeReadableFg(rgb, 1, rgb, pageDark);
-      const ink = fg ? hexToRgb(fg) : (pageDark ? [243, 244, 246] as const : [17, 24, 39] as const);
+      const ink = fg ? hexToRgb(fg) : pageDark ? ([243, 244, 246] as const) : ([17, 24, 39] as const);
       expect(wcagContrast(rgb, ink)).toBeGreaterThanOrEqual(4.5);
     }
 
     // Algebraic metric axioms of wcagContrast + exact grayscale sweep over all 256 luminance steps (covers crossover L* ≈ 0.1823).
     // Also proves #05070b had a counterexample at [200,81,38] (CR=4.4756 < 4.5), while #030508 achieves >= 4.520 everywhere!
-    expect(Math.max(wcagContrast([200, 81, 38], [255, 255, 255]), wcagContrast([200, 81, 38], [3, 5, 8]))).toBeGreaterThanOrEqual(4.5);
+    expect(
+      Math.max(wcagContrast([200, 81, 38], [255, 255, 255]), wcagContrast([200, 81, 38], [3, 5, 8])),
+    ).toBeGreaterThanOrEqual(4.5);
     for (let v = 0; v <= 255; v++) {
       const c: [number, number, number] = [v, v, v];
       const crWhite = wcagContrast(c, [255, 255, 255]);
@@ -115,10 +136,21 @@ describe('Implicit Invariants: Formal Verification & Counterexample Regressions'
     }
 
     // Counterexample 2b: null / "" / true / [] must NEVER be coerced into numbers by Number(v).
-    const coerced = sanitizeConfigPatch({
-      width: null, fontSize: '', lineHeight: true, letterSpacing: [], bgBlur: false,
-      msgBlur: '16', msgRadius: NaN, msgAiOpacity: Infinity, bgMode: 'invalid', phycatTheme: '__proto__',
-    }, ALL_CONFIG_KEYS);
+    const coerced = sanitizeConfigPatch(
+      {
+        width: null,
+        fontSize: '',
+        lineHeight: true,
+        letterSpacing: [],
+        bgBlur: false,
+        msgBlur: '16',
+        msgRadius: NaN,
+        msgAiOpacity: Infinity,
+        bgMode: 'invalid',
+        phycatTheme: '__proto__',
+      },
+      ALL_CONFIG_KEYS,
+    );
     expect(coerced.matched).toBe(0);
     expect(coerced.patch).toEqual({});
 
@@ -194,14 +226,17 @@ describe('Implicit Invariants: Formal Verification & Counterexample Regressions'
 
     // Unbinding never drops the lineage: for every preset and tone, a colour or font edit clears the binding
     // but the look still names the preset it derives from, so a variant saved later keeps its other tone.
-    for (const theme of BUILT_IN_THEMES) for (const tone of ['light', 'dark'] as const) {
-      const edited: MuseConfig = { ...DEFAULTS };
-      applyBuiltInTheme(edited, theme, tone);
-      edited.msgAiColor = '#123456'; edited.fontPreset = 'custom'; edited.customFont = 'Nope';
-      expect(clearStaleActiveTheme(edited, tone)).toBe(true);
-      expect(edited).toMatchObject({ activeThemeId: '', themeOriginId: theme.id });
-      expect(themeOrigin(edited)).toBe(theme);
-    }
+    for (const theme of BUILT_IN_THEMES)
+      for (const tone of ['light', 'dark'] as const) {
+        const edited: MuseConfig = { ...DEFAULTS };
+        applyBuiltInTheme(edited, theme, tone);
+        edited.msgAiColor = '#123456';
+        edited.fontPreset = 'custom';
+        edited.customFont = 'Nope';
+        expect(clearStaleActiveTheme(edited, tone)).toBe(true);
+        expect(edited).toMatchObject({ activeThemeId: '', themeOriginId: theme.id });
+        expect(themeOrigin(edited)).toBe(theme);
+      }
   });
 
   // -------------------------------------------------------------------------
@@ -249,7 +284,11 @@ describe('Implicit Invariants: Formal Verification & Counterexample Regressions'
   });
 
   it('I6: 360–430px bottom-sheet layouts dock a 44px mid-screen handle instead of using the stale desktop panel model', () => {
-    for (const [vw, vh] of [[360, 780], [390, 844], [430, 932]] as const) {
+    for (const [vw, vh] of [
+      [360, 780],
+      [390, 844],
+      [430, 932],
+    ] as const) {
       for (const position of ['left', 'right'] as const) {
         for (const offset of [4, 8, 32]) {
           const box = {
@@ -263,7 +302,14 @@ describe('Implicit Invariants: Formal Verification & Counterexample Regressions'
           // <=640px is a real bottom sheet: judge it by its dock, never by panelSide geometry.
           expect(usesDrawer(!!layout!.small, vw)).toBe(true);
           // A 120px top bar and a composer 120px above the bottom: the default handle sits at the exact screen middle.
-          const dock = mobileDock(vw, vh, { lo: 0, hi: vw }, { lo: 120, hi: vh - 120 }, position, DEFAULTS.timelineDock / 100)!;
+          const dock = mobileDock(
+            vw,
+            vh,
+            { lo: 0, hi: vw },
+            { lo: 120, hi: vh - 120 },
+            position,
+            DEFAULTS.timelineDock / 100,
+          )!;
           expect(dock).not.toBeNull();
           expect(dock.size).toBe(TOUCH_TARGET);
           expect(position === 'left' ? dock.left : vw - dock.left - dock.size).toBe(TOUCH_INSET);
@@ -278,14 +324,21 @@ describe('Implicit Invariants: Formal Verification & Counterexample Regressions'
     // viewport and the chat band, on its edge, unmoved by a room that still contains it, and reversible through a drop.
     forAll(
       arb.record({
-        vw: arb.int(300, 640), vh: arb.int(320, 1000), bar: arb.int(0, 200), lift: arb.int(0, 260),
-        side: arb.constantFrom<'left' | 'right'>('left', 'right'), share: arb.int(-20, 120),
-        roomTop: arb.int(0, 200), roomLift: arb.int(0, 420),
+        vw: arb.int(300, 640),
+        vh: arb.int(320, 1000),
+        bar: arb.int(0, 200),
+        lift: arb.int(0, 260),
+        side: arb.constantFrom<'left' | 'right'>('left', 'right'),
+        share: arb.int(-20, 120),
+        roomTop: arb.int(0, 200),
+        roomLift: arb.int(0, 420),
       }),
       ({ vw, vh, bar, lift, side, share, roomTop, roomLift }) => {
-        const span = { lo: 0, hi: vw }, band = { lo: bar, hi: vh - lift };
+        const span = { lo: 0, hi: vw },
+          band = { lo: bar, hi: vh - lift };
         const dock = mobileDock(vw, vh, span, band, side, share / 100, { lo: roomTop, hi: vh - roomLift });
-        const lo = Math.max(band.lo, roomTop, SAFE_EDGE), hi = Math.min(band.hi, vh - roomLift, vh - SAFE_EDGE);
+        const lo = Math.max(band.lo, roomTop, SAFE_EDGE),
+          hi = Math.min(band.hi, vh - roomLift, vh - SAFE_EDGE);
         // Null exactly when no transient room can hold the handle.
         if (hi - lo < TOUCH_TARGET) return expect(dock).toBeNull();
         expect(dock).not.toBeNull();
@@ -300,7 +353,10 @@ describe('Implicit Invariants: Formal Verification & Counterexample Regressions'
         // A room that still contains the resting spot changes nothing; a larger share never lands higher.
         const rest = mobileDock(vw, vh, span, band, side, share / 100)!;
         if (rest.top >= lo && rest.top + TOUCH_TARGET <= hi) expect(dock!.top).toBe(rest.top);
-        if (share < 100) expect(mobileDock(vw, vh, span, band, side, share / 100 + 0.01, { lo: roomTop, hi: vh - roomLift })!.top).toBeGreaterThanOrEqual(dock!.top);
+        if (share < 100)
+          expect(
+            mobileDock(vw, vh, span, band, side, share / 100 + 0.01, { lo: roomTop, hi: vh - roomLift })!.top,
+          ).toBeGreaterThanOrEqual(dock!.top);
         // The share read back from any docked spot restores that spot when nothing transient is in the way.
         expect(mobileDock(vw, vh, span, { lo: 0, hi: vh }, side, dockFraction(dock!.top, vh))!.top).toBe(dock!.top);
       },
@@ -321,7 +377,14 @@ describe('Implicit Invariants: Formal Verification & Counterexample Regressions'
         const layout = timelineLayout(box, { ...DEFAULTS, timelinePosition: position, timelineOffset: offset }, vw);
         expect(layout).not.toBeNull();
         if (usesDrawer(!!layout!.small, vw)) {
-          const dock = mobileDock(vw, 800, { lo: 0, hi: vw }, { lo: 0, hi: 800 }, position, DEFAULTS.timelineDock / 100);
+          const dock = mobileDock(
+            vw,
+            800,
+            { lo: 0, hi: vw },
+            { lo: 0, hi: 800 },
+            position,
+            DEFAULTS.timelineDock / 100,
+          );
           expect(dock).not.toBeNull();
           expect(dock!.left).toBeGreaterThanOrEqual(TOUCH_INSET);
           expect(dock!.left + dock!.size).toBeLessThanOrEqual(vw - TOUCH_INSET);
@@ -342,7 +405,9 @@ describe('Implicit Invariants: Formal Verification & Counterexample Regressions'
 
     // Layout is not measurable in happy-dom, so assert the actual drawer rules that replace it.
     expect(timelineCss).toContain('max-height: 62dvh');
-    expect(timelineCss).toMatch(/#mcb-timeline\[data-drawer="true"\]\[data-open="true"\][^{]*\{[^}]*left: 0; right: 0; top: auto; bottom: var\(--mcb-vv-bottom, 0px\); width: 100%/);
+    expect(timelineCss).toMatch(
+      /#mcb-timeline\[data-drawer="true"\]\[data-open="true"\][^{]*\{[^}]*left: 0; right: 0; top: auto; bottom: var\(--mcb-vv-bottom, 0px\); width: 100%/,
+    );
     expect(timelineCss).toContain('min-height: 44px');
     expect(timelineCss).toContain('env(safe-area-inset-bottom');
     expect(usesDrawer(false, DRAWER_BREAKPOINT)).toBe(true);
@@ -427,7 +492,14 @@ describe('Implicit Invariants: Formal Verification & Counterexample Regressions'
       }),
       ({ clientHeight, extra, t1, delta, offset, reversed }) => {
         const scrollTop = reversed ? -Math.floor(extra / 2) : Math.floor(extra / 2);
-        const common = { scrollTop, scrollHeight: clientHeight + extra, clientHeight, containerTop: 0, offset, reversed };
+        const common = {
+          scrollTop,
+          scrollHeight: clientHeight + extra,
+          clientHeight,
+          containerTop: 0,
+          offset,
+          reversed,
+        };
         const y1 = jumpScrollTop({ ...common, targetTop: t1 });
         const y2 = jumpScrollTop({ ...common, targetTop: t1 + delta });
         expect(y1).toBeLessThanOrEqual(y2);
@@ -451,26 +523,34 @@ describe('Implicit Invariants: Formal Verification & Counterexample Regressions'
   });
 
   it('I8: clips translated overlays to the viewport on both axes', () => {
-    const w = 390, h = 844, dialog = document.createElement('div');
+    const w = 390,
+      h = 844,
+      dialog = document.createElement('div');
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: w });
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: h });
-    dialog.setAttribute('role', 'dialog'); document.body.append(dialog);
+    dialog.setAttribute('role', 'dialog');
+    document.body.append(dialog);
     const probe = (x: number, y: number) => {
       mockRect(dialog, rect(x, y, w, h));
       const visible = Math.max(0, w - Math.abs(x)) * Math.max(0, h - Math.abs(y));
-      expect(isBlockingOverlayOpen()).toBe(visible >= w * h * .6);
+      expect(isBlockingOverlayOpen()).toBe(visible >= w * h * 0.6);
     };
-    probe(w, 0); probe(0, -h); probe(-156, 0); probe(157, 0);
+    probe(w, 0);
+    probe(0, -h);
+    probe(-156, 0);
+    probe(157, 0);
     forAll(arb.tuple(arb.int(-w, w), arb.int(-h, h)), ([x, y]) => probe(x, y), { runs: 50 });
   });
 
   it('I6: full-width Peek shrinks height, not chat width', () => {
     document.body.innerHTML = '<div id="mcb-root" class="mcb-v2-peek"><div id="mcb-settings"></div></div><main></main>';
-    const scroll = document.querySelector('main')!, panel = document.getElementById('mcb-settings')!;
+    const scroll = document.querySelector('main')!,
+      panel = document.getElementById('mcb-settings')!;
     const probe = (w: number, top: number) => {
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: w });
       Object.defineProperty(window, 'innerHeight', { configurable: true, value: 844 });
-      mockRect(scroll, rect(0, 0, w, 844)); mockRect(panel, rect(0, top, w, 844 - top));
+      mockRect(scroll, rect(0, 0, w, 844));
+      mockRect(panel, rect(0, top, w, 844 - top));
       expect(chatBounds(scroll, null, [], null)).toEqual({ left: 0, right: w, top: 0, bottom: top });
     };
     probe(390, 456);
@@ -478,7 +558,11 @@ describe('Implicit Invariants: Formal Verification & Counterexample Regressions'
   });
 
   it('I8: phone widths block only at >=60% visible coverage; own and hidden dialogs are inert', () => {
-    for (const [vw, vh] of [[360, 780], [390, 844], [430, 932]] as const) {
+    for (const [vw, vh] of [
+      [360, 780],
+      [390, 844],
+      [430, 932],
+    ] as const) {
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: vw });
       Object.defineProperty(window, 'innerHeight', { configurable: true, value: vh });
       document.body.replaceChildren();
@@ -580,7 +664,11 @@ describe('Implicit Invariants: Formal Verification & Counterexample Regressions'
     document.body.replaceChildren(hiddenWrap);
     expect(findBlockingOverlay()).toBeNull();
 
-    for (const [vw, vh] of [[0, 844], [390, 0], [0, 0]] as const) {
+    for (const [vw, vh] of [
+      [0, 844],
+      [390, 0],
+      [0, 0],
+    ] as const) {
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: vw });
       Object.defineProperty(window, 'innerHeight', { configurable: true, value: vh });
       document.body.replaceChildren();
@@ -629,7 +717,7 @@ describe('Implicit Invariants: Formal Verification & Counterexample Regressions'
         const lf = lines.join('\n');
         const crlf = lines.join('\r\n');
         const cr = lines.join('\r');
-        const expected = !lf ? 0 : (lf.endsWith('\n') ? lines.length - 1 : lines.length);
+        const expected = !lf ? 0 : lf.endsWith('\n') ? lines.length - 1 : lines.length;
         expect(lineCount(lf)).toBe(expected);
         expect(lineCount(crlf)).toBe(lineCount(lf));
         expect(lineCount(cr)).toBe(lineCount(lf));
@@ -710,7 +798,11 @@ describe('Implicit Invariants: Formal Verification & Counterexample Regressions'
         el.style.visibility = visibilityHidden ? 'hidden' : '';
         const cs = getComputedStyle(el);
         const op = parseFloat(cs.opacity || '1');
-        const expected = width >= 2 && height >= 2 && cs.display !== 'none' && cs.visibility !== 'hidden' &&
+        const expected =
+          width >= 2 &&
+          height >= 2 &&
+          cs.display !== 'none' &&
+          cs.visibility !== 'hidden' &&
           (!Number.isFinite(op) || op !== 0);
         expect(isVisible(el)).toBe(expected);
       },
@@ -718,7 +810,9 @@ describe('Implicit Invariants: Formal Verification & Counterexample Regressions'
     );
 
     // Touch I10: hover-only action bars must stay reachable at a quiet opacity instead of disappearing.
-    expect(runtimeCss).toMatch(/@media \(hover: none\), \(pointer: coarse\)[\s\S]*\[data-mcb-actions-mode="hover"\][^{]*\{[^}]*opacity:\s*\.72[^}]*pointer-events:\s*auto/);
+    expect(runtimeCss).toMatch(
+      /@media \(hover: none\), \(pointer: coarse\)[\s\S]*\[data-mcb-actions-mode="hover"\][^{]*\{[^}]*opacity:\s*\.72[^}]*pointer-events:\s*auto/,
+    );
     expect(runtimeCss).toMatch(/\[data-mcb-actions\] :is\(button,a\) \{[^}]*touch-action:\s*manipulation/);
   });
 
@@ -743,9 +837,7 @@ describe('Implicit Invariants: Formal Verification & Counterexample Regressions'
 
         engine.updateAvailableWidth(scroll);
         expect(document.documentElement.style.getPropertyValue('--mcb-available')).toBe(
-          vw <= 640
-            ? `max(0px, ${width}px)`
-            : `max(0px, calc(${width}px - var(--mcb-timeline-reserve, 36px)))`,
+          vw <= 640 ? `max(0px, ${width}px)` : `max(0px, calc(${width}px - var(--mcb-timeline-reserve, 36px)))`,
         );
 
         cfg.bgScope = scope;

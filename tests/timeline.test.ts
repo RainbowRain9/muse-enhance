@@ -9,7 +9,8 @@ import { TimelineView } from '../src/features/timeline/view';
 
 const box = { left: 72, right: 908, top: 0, bottom: 678 };
 const questions = ['第一条', '较长的提问'.repeat(50) + 'Test <img>', '图片或附件'].map((text) => ({
-  element: document.createElement('article'), text,
+  element: document.createElement('article'),
+  text,
 }));
 const button = (selector: string) => document.querySelector<HTMLButtonElement>(selector)!;
 
@@ -44,7 +45,8 @@ describe('Timeline docking', () => {
   });
 
   it('accounts for scrollbars, overlay panels and hidden panels without using the message column', () => {
-    document.body.innerHTML = '<main data-hatch-pane-frame><div data-hatch-chat-content><div id="hatch-chat-scroll"><aside></aside></div></div><aside data-hatch-status-panel-surface></aside></main>';
+    document.body.innerHTML =
+      '<main data-hatch-pane-frame><div data-hatch-chat-content><div id="hatch-chat-scroll"><aside></aside></div></div><aside data-hatch-status-panel-surface></aside></main>';
     const scroll = document.getElementById('hatch-chat-scroll')!;
     const pane = scroll.parentElement!;
     const side = document.querySelector<HTMLElement>('[data-hatch-status-panel-surface]')!;
@@ -147,8 +149,7 @@ describe('Timeline overlay avoidance and flash target', () => {
     const dialog = document.createElement('div');
     dialog.setAttribute('role', 'dialog');
     dialog.style.position = 'fixed';
-    vi.spyOn(dialog, 'getBoundingClientRect')
-      .mockReturnValue(new DOMRect(0, 0, window.innerWidth, window.innerHeight));
+    vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, window.innerWidth, window.innerHeight));
     document.body.appendChild(dialog);
 
     await vi.waitFor(() => expect(nav.hidden).toBe(true));
@@ -162,7 +163,8 @@ describe('Timeline overlay avoidance and flash target', () => {
   });
 
   it('reacts to a nested portal lightbox and fullscreenchange events', async () => {
-    document.body.innerHTML = '<div id="mcb-root"></div><main><div id="hatch-chat-scroll"></div></main><div id="portal-root" data-radix-portal></div>';
+    document.body.innerHTML =
+      '<div id="mcb-root"></div><main><div id="hatch-chat-scroll"></div></main><div id="portal-root" data-radix-portal></div>';
     const scroll = document.getElementById('hatch-chat-scroll')!;
     const portal = document.getElementById('portal-root')!;
     vi.spyOn(scroll, 'getBoundingClientRect').mockReturnValue(new DOMRect(72, 0, 848, 678));
@@ -178,8 +180,9 @@ describe('Timeline overlay avoidance and flash target', () => {
     // 复用常驻 Portal 容器挂载无 role 全屏灯箱
     const lightbox = document.createElement('div');
     lightbox.style.position = 'fixed';
-    vi.spyOn(lightbox, 'getBoundingClientRect')
-      .mockReturnValue(new DOMRect(0, 0, window.innerWidth, window.innerHeight));
+    vi.spyOn(lightbox, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, window.innerWidth, window.innerHeight),
+    );
     portal.appendChild(lightbox);
     await vi.waitFor(() => expect(nav.hidden).toBe(true));
 
@@ -236,30 +239,86 @@ describe('Timeline overlay avoidance and flash target', () => {
 describe('Timeline reversed scroller', () => {
   it('maps jumps to negative scrollTop in a column-reverse chat container', () => {
     // 真实 Muse：底部 scrollTop = 0，向上滚动为负值，max = 9745。
-    expect(jumpScrollTop({
-      scrollTop: 0, scrollHeight: 10423, clientHeight: 678, containerTop: 0, targetTop: -336, offset: 92, reversed: true,
-    })).toBe(-428);
-    expect(jumpScrollTop({
-      scrollTop: -1088, scrollHeight: 10423, clientHeight: 678, containerTop: 0, targetTop: 180, offset: 92, reversed: true,
-    })).toBe(-1000);
-    expect(jumpScrollTop({
-      scrollTop: 0, scrollHeight: 10423, clientHeight: 678, containerTop: 0, targetTop: -9700, offset: 92, reversed: true,
-    })).toBe(-9745);
-    expect(jumpScrollTop({
-      scrollTop: -100, scrollHeight: 10423, clientHeight: 678, containerTop: 0, targetTop: 600, offset: 92, reversed: true,
-    })).toBe(0);
+    expect(
+      jumpScrollTop({
+        scrollTop: 0,
+        scrollHeight: 10423,
+        clientHeight: 678,
+        containerTop: 0,
+        targetTop: -336,
+        offset: 92,
+        reversed: true,
+      }),
+    ).toBe(-428);
+    expect(
+      jumpScrollTop({
+        scrollTop: -1088,
+        scrollHeight: 10423,
+        clientHeight: 678,
+        containerTop: 0,
+        targetTop: 180,
+        offset: 92,
+        reversed: true,
+      }),
+    ).toBe(-1000);
+    expect(
+      jumpScrollTop({
+        scrollTop: 0,
+        scrollHeight: 10423,
+        clientHeight: 678,
+        containerTop: 0,
+        targetTop: -9700,
+        offset: 92,
+        reversed: true,
+      }),
+    ).toBe(-9745);
+    expect(
+      jumpScrollTop({
+        scrollTop: -100,
+        scrollHeight: 10423,
+        clientHeight: 678,
+        containerTop: 0,
+        targetTop: 600,
+        offset: 92,
+        reversed: true,
+      }),
+    ).toBe(0);
   });
 
   it('keeps normal scroller jumps clamped between 0 and max', () => {
-    expect(jumpScrollTop({
-      scrollTop: 500, scrollHeight: 2271, clientHeight: 665, containerTop: 0, targetTop: 300, offset: 92, reversed: false,
-    })).toBe(708);
-    expect(jumpScrollTop({
-      scrollTop: 0, scrollHeight: 2271, clientHeight: 665, containerTop: 0, targetTop: -100, offset: 92, reversed: false,
-    })).toBe(0);
-    expect(jumpScrollTop({
-      scrollTop: 1000, scrollHeight: 2271, clientHeight: 665, containerTop: 0, targetTop: 900, offset: 92, reversed: false,
-    })).toBe(1606);
+    expect(
+      jumpScrollTop({
+        scrollTop: 500,
+        scrollHeight: 2271,
+        clientHeight: 665,
+        containerTop: 0,
+        targetTop: 300,
+        offset: 92,
+        reversed: false,
+      }),
+    ).toBe(708);
+    expect(
+      jumpScrollTop({
+        scrollTop: 0,
+        scrollHeight: 2271,
+        clientHeight: 665,
+        containerTop: 0,
+        targetTop: -100,
+        offset: 92,
+        reversed: false,
+      }),
+    ).toBe(0);
+    expect(
+      jumpScrollTop({
+        scrollTop: 1000,
+        scrollHeight: 2271,
+        clientHeight: 665,
+        containerTop: 0,
+        targetTop: 900,
+        offset: 92,
+        reversed: false,
+      }),
+    ).toBe(1606);
   });
 
   it('detects reversed containers from negative scroll or column-reverse style', () => {
@@ -292,6 +351,9 @@ it('migrates old Timeline preferences, clamps dimensions and rejects unsupported
   expect(loadConfig()).toMatchObject({ timeline: false, timelinePosition: 'right', timelineTrigger: 'hover' });
   const config = { ...DEFAULTS, timelinePosition: 'left' as const, timelineOffset: -5, timelineWidth: 1234 };
   const imported = parseImportedConfig(exportConfigToJson(config));
-  expect(imported).toMatchObject({ ok: true, patch: { timelinePosition: 'left', timelineOffset: 4, timelineWidth: 420 } });
+  expect(imported).toMatchObject({
+    ok: true,
+    patch: { timelinePosition: 'left', timelineOffset: 4, timelineWidth: 420 },
+  });
   expect(parseImportedConfig('{"timelinePosition":"middle","timelineTrigger":"unknown"}').ok).toBe(false);
 });

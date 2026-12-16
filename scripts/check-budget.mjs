@@ -12,10 +12,11 @@ for (const path of readdirSync(src, { recursive: true })) {
   const rows = text ? text.split('\n') : [];
   lines += rows.length;
   const core = ['ui/settings.ts', 'runtime/dom-engine.ts'].includes(path.replaceAll('\\', '/'));
-  const effective = rows.filter(row => !/^\s*(?:$|\/\/|\/\*|\*)/.test(row)).length;
+  const effective = rows.filter((row) => !/^\s*(?:$|\/\/|\/\*|\*)/.test(row)).length;
   if (core ? rows.length > 500 : effective > 450) tooLong.push(path);
 }
-const bytes = bundle.byteLength, gzip = gzipSync(bundle).byteLength;
+const bytes = bundle.byteLength,
+  gzip = gzipSync(bundle).byteLength;
 console.log(JSON.stringify({ bytes, gzip, lines, tooLong }));
 // Raised with the maintainer for Stage 3 (350 kB / 100 kB -> 360 kB / 103 kB), again for the phone Timeline dock
 // and motion (-> 371 kB / 106 kB, source lines 6,000 -> 6,300), and again for the v0.20 batch-3 performance

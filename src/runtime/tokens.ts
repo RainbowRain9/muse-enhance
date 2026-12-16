@@ -68,7 +68,7 @@ export function resolveBgView(cfg: MuseConfig, pageDark: boolean, sampled: RgbTu
     : src ? (cfg.bgFit === 'tile' ? image : '') : (sampled ? paint : '');
   return {
     active, src, paint, previewCss, mediaBackground,
-    imgDisplay: cfg.bgMode === 'image' && !!src && cfg.bgFit !== 'tile' ? 'block' : 'none',
+    imgDisplay: cfg.bgMode === 'image' && src && cfg.bgFit !== 'tile' ? 'block' : 'none',
     objectFit: cfg.bgFit === 'contain' ? 'contain' : 'cover', objectPosition: pos,
   };
 }

@@ -2,7 +2,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULTS, sanitizeConfigPatch } from '../src/config/defaults';
 import { codeBlockPlugin } from '../src/features/code-block';
-import { findMarkdownPreviews, isMarkdownPreview, mdPreviewPlugin, syncMarkdownPreviews } from '../src/features/md-preview';
+import {
+  findMarkdownPreviews,
+  isMarkdownPreview,
+  mdPreviewPlugin,
+  syncMarkdownPreviews,
+} from '../src/features/md-preview';
 import { bootRuntime, type RuntimeHandle } from '../src/runtime';
 import { DomEngine, findComposer } from '../src/runtime/dom-engine';
 import runtimeCss from '../src/runtime/style.css?inline';
@@ -35,16 +40,28 @@ describe('Chat suggestion buttons beautification', () => {
   it('ships theme-aware, contrast-safe, touch-friendly CSS for assistant follow-up suggestions', () => {
     expect(runtimeCss).toContain('--mcb-sa: var(--mcb-accent)');
     expect(runtimeCss).toContain('html.mcb-phycat { --mcb-sa: var(--phycat-primary); }');
-    expect(runtimeCss).toContain('html.mcb-sug-on #hatch-chat-scroll div.mt-3:has(button.text-text-primary.rounded-10.flex.w-full):not([data-message-role="user"] *)');
-    expect(runtimeCss).toContain('html.mcb-sug-on #hatch-chat-scroll div.flex.flex-col:has(> div > div > button.text-text-primary.rounded-10.flex.w-full)');
-    expect(runtimeCss).toMatch(/html\.mcb-sug-on #hatch-chat-scroll button\.text-text-primary\.rounded-10\.flex\.w-full:not\(\[data-message-role="user"\] \*[^)]*\)\s*\{[^}]*background:\s*var\(--mcb-sg\) !important/);
+    expect(runtimeCss).toContain(
+      'html.mcb-sug-on #hatch-chat-scroll div.mt-3:has(button.text-text-primary.rounded-10.flex.w-full):not([data-message-role="user"] *)',
+    );
+    expect(runtimeCss).toContain(
+      'html.mcb-sug-on #hatch-chat-scroll div.flex.flex-col:has(> div > div > button.text-text-primary.rounded-10.flex.w-full)',
+    );
+    expect(runtimeCss).toMatch(
+      /html\.mcb-sug-on #hatch-chat-scroll button\.text-text-primary\.rounded-10\.flex\.w-full:not\(\[data-message-role="user"\] \*[^)]*\)\s*\{[^}]*background:\s*var\(--mcb-sg\) !important/,
+    );
     expect(runtimeCss).toContain('inset 3px 0 0');
     expect(runtimeCss).toContain('transform: translateX(3px)');
     expect(runtimeCss).toContain('html.mcb-sug-on.mcb-sug-pill');
     expect(runtimeCss).toContain('html.mcb-sug-on.mcb-sug-soft');
-    expect(runtimeCss).toContain('html.mcb-sug-on:is(.mcb-msg-ai-fg,.mcb-msg-ai-transparent) #hatch-chat-scroll :is(button.text-text-primary.rounded-10.flex.w-full,button.text-text-primary.rounded-10.flex.w-full *):not([data-message-role="user"] *) { color: var(--mcb-sf) !important; }');
-    expect(runtimeCss).toContain('html.mcb-sug-on.mcb-font-size-on #hatch-chat-scroll button.text-text-primary.rounded-10.flex.w-full { font-size: calc(var(--mcb-font-size) * .94) !important; }');
-    expect(runtimeCss).toMatch(/@media \(hover: none\), \(pointer: coarse\)[\s\S]*html\.mcb-sug-on #hatch-chat-scroll button\.text-text-primary\.rounded-10\.flex\.w-full \{ min-height: 44px; touch-action: manipulation; \}/);
+    expect(runtimeCss).toContain(
+      'html.mcb-sug-on:is(.mcb-msg-ai-fg,.mcb-msg-ai-transparent) #hatch-chat-scroll :is(button.text-text-primary.rounded-10.flex.w-full,button.text-text-primary.rounded-10.flex.w-full *):not([data-message-role="user"] *) { color: var(--mcb-sf) !important; }',
+    );
+    expect(runtimeCss).toContain(
+      'html.mcb-sug-on.mcb-font-size-on #hatch-chat-scroll button.text-text-primary.rounded-10.flex.w-full { font-size: calc(var(--mcb-font-size) * .94) !important; }',
+    );
+    expect(runtimeCss).toMatch(
+      /@media \(hover: none\), \(pointer: coarse\)[\s\S]*html\.mcb-sug-on #hatch-chat-scroll button\.text-text-primary\.rounded-10\.flex\.w-full \{ min-height: 44px; touch-action: manipulation; \}/,
+    );
   });
 
   it('[PBT] styled suggestion buttons inside assistant messages never hijack message surfaces or action bars', () => {
@@ -103,7 +120,9 @@ describe('Chat suggestion buttons beautification', () => {
         mockRect(row, rect(0, 0, 720, 260));
         mockRect(bubble, rect(0, 0, 640, 220));
         mockRect(sugWrap, rect(0, 80, btnW, count * (btnH + 7)));
-        buttons.forEach((btn, i) => mockRect(btn, rect(0, 80 + i * (btnH + 7), btnW, btnH)));
+        buttons.forEach((btn, i) => {
+          mockRect(btn, rect(0, 80 + i * (btnH + 7), btnW, btnH));
+        });
 
         engine.markActionBars([row]);
         engine.markMessageSurfaces([row]);
@@ -137,12 +156,20 @@ describe('File preview Markdown & Phycat beautification', () => {
     expect(runtimeCss).toContain('html.mcb-phycat-heading :is([data-message-item],[data-mcb-md-phy]) h1');
     expect(runtimeCss).toContain('html.mcb-phycat-heading :is([data-message-item],[data-mcb-md-phy]) h2');
     expect(runtimeCss).toContain('html.mcb-phycat-mark-on :is([data-message-item],[data-mcb-md-phy]) strong');
-    expect(runtimeCss).toContain('html.mcb-phycat-mark-on :is([data-message-item],[data-mcb-md-phy]) :is(mark,.mcb-phycat-mark)');
+    expect(runtimeCss).toContain(
+      'html.mcb-phycat-mark-on :is([data-message-item],[data-mcb-md-phy]) :is(mark,.mcb-phycat-mark)',
+    );
     expect(runtimeCss).toContain('html.mcb-phycat :is([data-message-item],[data-mcb-md-phy]) table');
-    expect(runtimeCss).toContain('html.mcb-phycat :is([data-message-item],[data-mcb-md-phy]) blockquote:not(.mcb-callout)');
-    expect(runtimeCss).toContain('html.mcb-phycat.mcb-phycat-wm :is([data-message-item],[data-mcb-md-phy]) blockquote:not(.mcb-callout)::after');
+    expect(runtimeCss).toContain(
+      'html.mcb-phycat :is([data-message-item],[data-mcb-md-phy]) blockquote:not(.mcb-callout)',
+    );
+    expect(runtimeCss).toContain(
+      'html.mcb-phycat.mcb-phycat-wm :is([data-message-item],[data-mcb-md-phy]) blockquote:not(.mcb-callout)::after',
+    );
     expect(runtimeCss).toContain('html.mcb-font-size-on :is([data-message-item], [data-mcb-md]');
-    expect(runtimeCss).toContain('html.mcb-md-width-on :is([data-mcb-md] > div[class*="max-w-"], div[class*="max-w-"]:has(> [data-mcb-md]))');
+    expect(runtimeCss).toContain(
+      'html.mcb-md-width-on :is([data-mcb-md] > div[class*="max-w-"], div[class*="max-w-"]:has(> [data-mcb-md]))',
+    );
   });
 
   it('detects Muse TipTap role="textbox" file previews, stays ProseMirror-safe when contenteditable="true", and never fools findComposer()', () => {
@@ -179,7 +206,10 @@ describe('File preview Markdown & Phycat beautification', () => {
     expect(syncMarkdownPreviews(cfg)).toEqual([ed.body]);
     expect(ed.body.dataset.mcbMd).toBe('1');
     expect(ed.body.dataset.mcbMdPhy).toBe('1');
-    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => { cb(0); return 1; });
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      cb(0);
+      return 1;
+    });
     codeBlockPlugin.init!({ getConfig: () => cfg, isDark: () => false });
     raf.mockRestore();
     expect(ed.body.innerHTML).toBe(beforeHtml);
@@ -203,8 +233,14 @@ describe('File preview Markdown & Phycat beautification', () => {
   it('exposes Settings v2 controls for File Preview Markdown and Chat Suggestions and wires them to runtime classes/vars', () => {
     const cfg: MuseConfig = { ...DEFAULTS };
     const ctx = { getConfig: () => cfg, isDark: () => false };
-    activeRuntime = bootRuntime({ config: cfg, onRefresh: () => mdPreviewPlugin.onRefresh?.(ctx), onAppearance: () => mdPreviewPlugin.onAppearance?.(ctx) });
-    const { body } = mountFilePreview('<div class="mx-auto max-w-[720px]"><div class="text-text-primary max-w-none outline-none" role="textbox"><h1>收口单</h1><p>正文包含 ==重点== 内容。</p></div></div>');
+    activeRuntime = bootRuntime({
+      config: cfg,
+      onRefresh: () => mdPreviewPlugin.onRefresh?.(ctx),
+      onAppearance: () => mdPreviewPlugin.onAppearance?.(ctx),
+    });
+    const { body } = mountFilePreview(
+      '<div class="mx-auto max-w-[720px]"><div class="text-text-primary max-w-none outline-none" role="textbox"><h1>收口单</h1><p>正文包含 ==重点== 内容。</p></div></div>',
+    );
     syncMarkdownPreviews(cfg);
 
     const ui = mountSettings('0.14.0', cfg, undefined, () => activeRuntime?.applyAppearance(), activeRuntime);
@@ -281,13 +317,23 @@ describe('File preview Markdown & Phycat beautification', () => {
         chatSuggestions: arb.bool(),
       }),
       (raw) => {
-        const keys = ['mdPreview', 'mdPreviewPhycat', 'mdPreviewWidth', 'chatSuggestions', 'chatSuggestionStyle'] as const;
+        const keys = [
+          'mdPreview',
+          'mdPreviewPhycat',
+          'mdPreviewWidth',
+          'chatSuggestions',
+          'chatSuggestionStyle',
+        ] as const;
         const first = sanitizeConfigPatch(raw, keys);
         const second = sanitizeConfigPatch(first.patch, keys);
         expect(second.patch).toEqual(first.patch);
         const w = first.patch.mdPreviewWidth!;
         expect(w === 0 || (w >= 680 && w <= 1200)).toBe(true);
-        if (raw.chatSuggestionStyle === 'rail' || raw.chatSuggestionStyle === 'pill' || raw.chatSuggestionStyle === 'soft') {
+        if (
+          raw.chatSuggestionStyle === 'rail' ||
+          raw.chatSuggestionStyle === 'pill' ||
+          raw.chatSuggestionStyle === 'soft'
+        ) {
           expect(first.patch.chatSuggestionStyle).toBe(raw.chatSuggestionStyle);
         } else {
           expect(first.patch.chatSuggestionStyle).toBeUndefined();
@@ -320,7 +366,10 @@ describe('File preview Markdown & Phycat beautification', () => {
     expect(bq.dataset.mcbCollapsed).toBe('1');
 
     // CodeBlock plugin also enhances fenced code blocks inside [data-mcb-md="1"].
-    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => { cb(0); return 1; });
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      cb(0);
+      return 1;
+    });
     codeBlockPlugin.init!({ getConfig: () => cfg, isDark: () => false });
     raf.mockRestore();
     expect(body.querySelector('pre')?.dataset.mcbCode).toBe('1');
@@ -338,11 +387,24 @@ describe('File preview Markdown & Phycat beautification', () => {
   });
 
   it('auto-enhances dynamically opened file previews via runtime refresh, cleans up on switch to code, and stays protected from global bg raycast', async () => {
-    const cfg: MuseConfig = { ...DEFAULTS, bgMode: 'color', bgColor: '#12141c', bgScope: 'global', phycat: true, phycatCallout: true, phycatMark: true };
+    const cfg: MuseConfig = {
+      ...DEFAULTS,
+      bgMode: 'color',
+      bgColor: '#12141c',
+      bgScope: 'global',
+      phycat: true,
+      phycatCallout: true,
+      phycatMark: true,
+    };
     const ctx = { getConfig: () => cfg, isDark: () => true };
     const rafQueue: FrameRequestCallback[] = [];
-    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => { rafQueue.push(cb); return rafQueue.length; });
-    const flushRaf = () => { while (rafQueue.length) rafQueue.shift()!(0); };
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      rafQueue.push(cb);
+      return rafQueue.length;
+    });
+    const flushRaf = () => {
+      while (rafQueue.length) rafQueue.shift()!(0);
+    };
 
     activeRuntime = bootRuntime({ config: cfg, onRefresh: () => mdPreviewPlugin.onRefresh?.(ctx) });
     const { body } = mountFilePreview('<h2>周报概览</h2><p>包含 ==高亮重点== 的正文段落。</p>');
@@ -371,8 +433,30 @@ describe('File preview Markdown & Phycat beautification', () => {
   it('[PBT] enforces antichain non-nesting, false-positive immunity, and zero steady-state attribute churn', () => {
     forAll(
       arb.record({
-        kind: arb.constantFrom<'md' | 'tiptap' | 'nested-prose' | 'code-only' | 'image-only' | 'empty' | 'editor' | 'composer' | 'settings' | 'sidebar' | 'chat'>(
-          'md', 'tiptap', 'nested-prose', 'code-only', 'image-only', 'empty', 'editor', 'composer', 'settings', 'sidebar', 'chat',
+        kind: arb.constantFrom<
+          | 'md'
+          | 'tiptap'
+          | 'nested-prose'
+          | 'code-only'
+          | 'image-only'
+          | 'empty'
+          | 'editor'
+          | 'composer'
+          | 'settings'
+          | 'sidebar'
+          | 'chat'
+        >(
+          'md',
+          'tiptap',
+          'nested-prose',
+          'code-only',
+          'image-only',
+          'empty',
+          'editor',
+          'composer',
+          'settings',
+          'sidebar',
+          'chat',
         ),
         useBgFill: arb.bool(),
       }),
@@ -390,9 +474,11 @@ describe('File preview Markdown & Phycat beautification', () => {
         if (kind === 'md') {
           pane.innerHTML = '<h1>标题</h1><p>这是一段足够长的 Markdown 预览内容用于验证。</p>';
         } else if (kind === 'tiptap') {
-          pane.innerHTML = '<div class="mx-auto max-w-[720px]"><div class="text-text-primary max-w-none outline-none" role="textbox"><h1>收口单</h1><p>这是一段 TipTap 富文本预览文档内容。</p></div></div>';
+          pane.innerHTML =
+            '<div class="mx-auto max-w-[720px]"><div class="text-text-primary max-w-none outline-none" role="textbox"><h1>收口单</h1><p>这是一段 TipTap 富文本预览文档内容。</p></div></div>';
         } else if (kind === 'nested-prose') {
-          pane.innerHTML = '<div class="prose"><div class="markdown-body"><h2>嵌套标题</h2><p>嵌套正文内容长度足够用于验证反链。</p></div></div>';
+          pane.innerHTML =
+            '<div class="prose"><div class="markdown-body"><h2>嵌套标题</h2><p>嵌套正文内容长度足够用于验证反链。</p></div></div>';
         } else if (kind === 'code-only') {
           pane.innerHTML = '<pre><code>function hello() { return "pure code file"; }</code></pre>';
         } else if (kind === 'image-only') {
@@ -402,9 +488,11 @@ describe('File preview Markdown & Phycat beautification', () => {
         } else if (kind === 'editor') {
           pane.innerHTML = '<h1>标题</h1><p>正文足够长但是包含编辑框</p><textarea></textarea>';
         } else if (kind === 'composer') {
-          pane.innerHTML = '<div class="max-w-none" role="textbox" contenteditable="true"><h2>输入草稿</h2><p>聊天输入框永远不能被当成文件预览。</p></div>';
+          pane.innerHTML =
+            '<div class="max-w-none" role="textbox" contenteditable="true"><h2>输入草稿</h2><p>聊天输入框永远不能被当成文件预览。</p></div>';
         } else if (kind === 'settings') {
-          pane.innerHTML = '<div role="tablist"><button role="tab">通用</button></div><h2>设置标题</h2><p>这里有设置说明段落足够长。</p>';
+          pane.innerHTML =
+            '<div role="tablist"><button role="tab">通用</button></div><h2>设置标题</h2><p>这里有设置说明段落足够长。</p>';
         } else if (kind === 'sidebar' || kind === 'chat') {
           pane.innerHTML = '<h2>侧栏或聊天标题</h2><p>不应该被识别为文件预览容器的内容。</p>';
         }

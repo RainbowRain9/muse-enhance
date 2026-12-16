@@ -15,33 +15,55 @@ const gmShim = (): Plugin => ({
   name: 'muse-web-gm-shim',
   enforce: 'pre',
   resolveId: (id) => (id === '$' ? '\0muse-web-gm-shim' : null),
-  load: (id) => (id === '\0muse-web-gm-shim'
-    ? 'export const GM_registerMenuCommand = undefined;'
-    : null),
+  load: (id) => (id === '\0muse-web-gm-shim' ? 'export const GM_registerMenuCommand = undefined;' : null),
 });
 
 export default defineConfig(({ mode }) => {
   const subset = process.env.VITE_EXT_STORE_SUBSET === '1';
-  const define = { __MCB_EXT__: JSON.stringify(mode === 'ext'), __MCB_STORE_SUBSET__: JSON.stringify(mode === 'ext' && subset) };
+  const define = {
+    __MCB_EXT__: JSON.stringify(mode === 'ext'),
+    __MCB_STORE_SUBSET__: JSON.stringify(mode === 'ext' && subset),
+  };
   if (mode === 'ext') {
     return {
-      root: 'ext', publicDir: false, plugins: [gmShim()], define,
+      root: 'ext',
+      publicDir: false,
+      plugins: [gmShim()],
+      define,
       build: {
-        outDir: subset ? '../dist-ext-store' : '../dist-ext', emptyOutDir: process.env.MCB_EXT_ENTRY === 'content', copyPublicDir: false,
-        minify: false, target: 'es2022', modulePreload: false,
+        outDir: subset ? '../dist-ext-store' : '../dist-ext',
+        emptyOutDir: process.env.MCB_EXT_ENTRY === 'content',
+        copyPublicDir: false,
+        minify: false,
+        target: 'es2022',
+        modulePreload: false,
         rollupOptions: {
           // content/bridge/sw are classic scripts in MV3: each builds alone so no chunk imports.
-          input: (() => { const entries: Record<string, string> = { content: 'ext/content.ts', bridge: 'ext/bridge.ts', sw: 'ext/sw.ts',
-              popup: 'ext/popup.html', options: 'ext/options.html', welcome: 'ext/welcome.html' };
-            const name = process.env.MCB_EXT_ENTRY || 'content'; return { [name]: entries[name] }; })(),
-          output: { entryFileNames: '[name].js', chunkFileNames: 'chunks/[name].js', assetFileNames: '[name][extname]' },
+          input: (() => {
+            const entries: Record<string, string> = {
+              content: 'ext/content.ts',
+              bridge: 'ext/bridge.ts',
+              sw: 'ext/sw.ts',
+              popup: 'ext/popup.html',
+              options: 'ext/options.html',
+              welcome: 'ext/welcome.html',
+            };
+            const name = process.env.MCB_EXT_ENTRY || 'content';
+            return { [name]: entries[name] };
+          })(),
+          output: {
+            entryFileNames: '[name].js',
+            chunkFileNames: 'chunks/[name].js',
+            assetFileNames: '[name][extname]',
+          },
         },
       },
     };
   }
   if (mode === 'web') {
     return {
-      plugins: [gmShim()], define,
+      plugins: [gmShim()],
+      define,
       build: {
         outDir: 'dist',
         // 与油猴产物共存：Web 构建严禁清空 dist 或改写 muse-enhance.user.js。

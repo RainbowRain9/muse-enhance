@@ -90,6 +90,7 @@ if (window.top === window.self && (!__MCB_EXT__ || extEnabled())) {
     });
   }
   if (__MCB_EXT__) {
+    // biome-ignore lint/suspicious/noExplicitAny: 油猴构建不含 chrome 类型（tsconfig types 只有 tampermonkey），桥接处只能 any
     const chromeApi = (globalThis as { chrome?: any }).chrome;
     const state = () => ({ enabled: true, mounted: !!settings?.isMounted(), coInstall: !!document.documentElement.dataset.museEnhanceUserscript, safeMode: !config.customCssEnabled, themeMode: config.themeMode,
       activeThemeId: config.activeThemeId, timeline: config.timeline, dark: ctx.isDark(), accent: document.documentElement.style.getPropertyValue('--mcb-accent') || '#4d6bfe',
@@ -97,6 +98,7 @@ if (window.top === window.self && (!__MCB_EXT__ || extEnabled())) {
     const badge = () => { try { void chromeApi?.runtime?.sendMessage({ type: 'badge',
       text: config.customCssEnabled ? '' : '!', color: config.customCssEnabled ? '#4d6bfe' : '#d97706',
       title: `Enhance for Muse · ${BUILT_IN_THEMES.find((t) => t.id === config.activeThemeId)?.label ?? '自定义'} · ${ctx.isDark() ? '深色' : '浅色'}` }); } catch {} };
+    // biome-ignore lint/suspicious/noExplicitAny: 同上，扩展消息桥接无 chrome 类型可用
     chromeApi?.runtime?.onMessage?.addListener((msg: any, _sender: unknown, reply: (v: unknown) => void) => {
       if (!msg || typeof msg.type !== 'string') return;
       if (msg.type === 'getState') reply(state());
@@ -116,7 +118,9 @@ if (window.top === window.self && (!__MCB_EXT__ || extEnabled())) {
   }
 }
 else if (__MCB_EXT__ && window.top === window.self) {
+  // biome-ignore lint/suspicious/noExplicitAny: 油猴构建不含 chrome 类型，禁用态兜底分支的桥接只能 any
   const chromeApi = (globalThis as { chrome?: any }).chrome;
+  // biome-ignore lint/suspicious/noExplicitAny: 同上
   chromeApi?.runtime?.onMessage?.addListener((msg: any, _s: unknown, reply: (v: unknown) => void) => {
     if (msg?.type === 'getState') reply({ enabled: false, safeMode: true, themeMode: 'auto', activeThemeId: '', timeline: false, dark: false, themes: [] });
     else if (msg?.type === 'openSettings') reply({ ok: false, reason: 'disabled' });

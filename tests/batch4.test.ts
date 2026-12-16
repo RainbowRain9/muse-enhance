@@ -1,6 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ALL_CONFIG_KEYS, configDiagnostics, DEFAULTS, MAX_CUSTOM_CSS, sanitizeConfigPatch } from '../src/config/defaults';
+import {
+  ALL_CONFIG_KEYS,
+  configDiagnostics,
+  DEFAULTS,
+  MAX_CUSTOM_CSS,
+  sanitizeConfigPatch,
+} from '../src/config/defaults';
 import { deleteLocalBgRecord, loadLocalBgRecord, saveLocalBgRecord } from '../src/core/storage';
 import { hexToRgb, mixRgb, wcagContrast, type RgbTuple } from '../src/core/utils';
 import { TimelineView } from '../src/features/timeline/view';
@@ -17,51 +23,79 @@ const cfg = (patch: Partial<MuseConfig> = {}): MuseConfig => ({ ...DEFAULTS, ...
 let rt: RuntimeHandle | undefined;
 beforeEach(() => {
   localStorage.clear();
-  document.head.innerHTML = ''; document.body.innerHTML = '';
-  document.documentElement.className = ''; document.documentElement.removeAttribute('style');
+  document.head.innerHTML = '';
+  document.body.innerHTML = '';
+  document.documentElement.className = '';
+  document.documentElement.removeAttribute('style');
   delete document.documentElement.dataset.theme;
 });
-afterEach(() => { rt?.dispose(); rt = undefined; vi.restoreAllMocks(); });
+afterEach(() => {
+  rt?.dispose();
+  rt = undefined;
+  vi.restoreAllMocks();
+});
 
 describe('batch4 U4 contrast blind spots (I1 extension)', () => {
   it('computeReadableFg never returns empty and is explicit verified ink', () => {
-    forAll(arb.record({ fill: arb.rgb(), bg: arb.rgb(), alpha: arb.float(0, 1), dark: arb.bool() }),
+    forAll(
+      arb.record({ fill: arb.rgb(), bg: arb.rgb(), alpha: arb.float(0, 1), dark: arb.bool() }),
       ({ fill, bg, alpha, dark }) => {
         const fg = computeReadableFg(fill, alpha, bg, dark);
         expect(['#ffffff', '#030508']).toContain(fg);
         expect(wcagContrast(mixRgb(bg, fill, alpha), hexToRgb(fg))).toBeGreaterThanOrEqual(4.5);
-      }, { runs: 1000, seed: 4401 });
+      },
+      { runs: 1000, seed: 4401 },
+    );
     // Minimal counterexample: mid-gray where the old code trusted the host ink ('').
     expect(computeReadableFg([148, 148, 148], 1, [148, 148, 148], true)).not.toBe('');
   });
 
   it('gradient ends: worst end decides and AA holds on both ends for arbitrary endpoints', () => {
-    forAll(arb.record({ a: arb.rgb(), b: arb.rgb(), bg: arb.rgb(), alpha: arb.float(0.1, 1) }),
+    forAll(
+      arb.record({ a: arb.rgb(), b: arb.rgb(), bg: arb.rgb(), alpha: arb.float(0.1, 1) }),
       ({ a, b, bg, alpha }) => {
         const r = readableSurface([a, b], alpha, [bg]);
-        for (const f of r.fills) expect(wcagContrast(mixRgb(bg, f, r.alpha), hexToRgb(r.fg))).toBeGreaterThanOrEqual(4.5);
-      }, { runs: 800, seed: 4402 });
+        for (const f of r.fills)
+          expect(wcagContrast(mixRgb(bg, f, r.alpha), hexToRgb(r.fg))).toBeGreaterThanOrEqual(4.5);
+      },
+      { runs: 800, seed: 4402 },
+    );
     // Minimal counterexample: black→white gradient defeats any single ink without surface adjustment.
-    const t = resolveMessageStyleTokens(cfg({ msgUserMode: 'gradient', msgUserColor: '#000000', msgUserColor2: '#ffffff', msgUserOpacity: 100 }), false, null);
+    const t = resolveMessageStyleTokens(
+      cfg({ msgUserMode: 'gradient', msgUserColor: '#000000', msgUserColor2: '#ffffff', msgUserOpacity: 100 }),
+      false,
+      null,
+    );
     expect(t.userFg).not.toBe('');
-    const ends = [...t.userBg.matchAll(/rgba\((\d+), (\d+), (\d+), ([\d.]+)\)/g)].map((m) => [+m[1], +m[2], +m[3]] as RgbTuple);
+    const ends = [...t.userBg.matchAll(/rgba\((\d+), (\d+), (\d+), ([\d.]+)\)/g)].map(
+      (m) => [+m[1], +m[2], +m[3]] as RgbTuple,
+    );
     expect(ends).toHaveLength(2);
     for (const e of ends) expect(wcagContrast(e, hexToRgb(t.userFg))).toBeGreaterThanOrEqual(4.5);
   });
 
   it('image bounds: p10/p90 quantile bounds (not mean) keep AA for arbitrary distributions', () => {
-    forAll(arb.record({ lo: arb.rgb(), hi: arb.rgb(), fill: arb.rgb(), alpha: arb.float(0.1, 1) }),
+    forAll(
+      arb.record({ lo: arb.rgb(), hi: arb.rgb(), fill: arb.rgb(), alpha: arb.float(0.1, 1) }),
       ({ lo, hi, fill, alpha }) => {
         const r = readableSurface([fill], alpha, [lo, hi]);
-        for (const bg of [lo, hi]) expect(wcagContrast(mixRgb(bg, r.fills[0], r.alpha), hexToRgb(r.fg))).toBeGreaterThanOrEqual(4.5);
-      }, { runs: 800, seed: 4403 });
+        for (const bg of [lo, hi])
+          expect(wcagContrast(mixRgb(bg, r.fills[0], r.alpha), hexToRgb(r.fg))).toBeGreaterThanOrEqual(4.5);
+      },
+      { runs: 800, seed: 4403 },
+    );
     // Mean is mid-gray but bounds are near-black/near-white: mean-only judgement would fail one side.
     const t = resolveMessageStyleTokens(
       cfg({ bgMode: 'image', bgOverlay: 0, msgAiMode: 'color', msgAiColor: '#808080', msgAiOpacity: 40 }),
-      false, { mean: [128, 128, 128], lo: [8, 8, 8], hi: [248, 248, 248] });
+      false,
+      { mean: [128, 128, 128], lo: [8, 8, 8], hi: [248, 248, 248] },
+    );
     const m = t.aiBg.match(/rgba\((\d+), (\d+), (\d+), ([\d.]+)\)/)!;
     const fill: RgbTuple = [+m[1], +m[2], +m[3]];
-    for (const bg of [[8, 8, 8], [248, 248, 248]] as RgbTuple[])
+    for (const bg of [
+      [8, 8, 8],
+      [248, 248, 248],
+    ] as RgbTuple[])
       expect(wcagContrast(mixRgb(bg, fill, +m[4]), hexToRgb(t.aiFg))).toBeGreaterThanOrEqual(4.5);
   });
 });
@@ -74,26 +108,34 @@ describe('batch4 U5 themeMode贯穿', () => {
     expect(document.documentElement.classList.contains('mcb-dark')).toBe(true);
     expect(document.getElementById('mcb-phy-vars')?.textContent).toBeTruthy();
     const darkAccent = document.documentElement.style.getPropertyValue('--mcb-accent');
-    c.themeMode = 'light'; rt.applyAppearance();
+    c.themeMode = 'light';
+    rt.applyAppearance();
     expect(document.documentElement.classList.contains('mcb-dark')).toBe(false);
     expect(document.documentElement.style.getPropertyValue('--mcb-accent')).not.toBe(darkAccent);
-    c.themeMode = 'auto'; rt.applyAppearance();
+    c.themeMode = 'auto';
+    rt.applyAppearance();
     expect(document.documentElement.classList.contains('mcb-dark')).toBe(false); // host light
     document.documentElement.dataset.theme = 'dark';
-    await Promise.resolve(); await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
     expect(document.documentElement.classList.contains('mcb-dark')).toBe(true); // host dark, auto unchanged behavior
-    c.themeMode = 'light'; rt.applyAppearance();
+    c.themeMode = 'light';
+    rt.applyAppearance();
     expect(document.documentElement.classList.contains('mcb-dark')).toBe(false);
   });
 });
 
 describe('batch4 Timeline full-text search + drawer a11y', () => {
   it('keyword past 512 chars still matches; preview stays truncated', () => {
-    const scroll = document.createElement('div'); scroll.id = 'hatch-chat-scroll';
+    const scroll = document.createElement('div');
+    scroll.id = 'hatch-chat-scroll';
     const mk = (text: string) => {
       const row = document.createElement('div');
-      row.dataset.messageItem = '1'; row.dataset.messageRole = 'user'; row.textContent = text;
-      scroll.append(row); return row;
+      row.dataset.messageItem = '1';
+      row.dataset.messageRole = 'user';
+      row.textContent = text;
+      scroll.append(row);
+      return row;
     };
     mk(`${'长'.repeat(600)} 尾部关键词甲`);
     mk('第二条提问');
@@ -103,11 +145,15 @@ describe('batch4 Timeline full-text search + drawer a11y', () => {
     expect(questions).toHaveLength(2);
     expect(questions[0].text.length).toBeLessThanOrEqual(512);
     expect(questions[0].searchText).toContain('尾部关键词甲');
-    const view = new TimelineView(() => {}, () => {});
+    const view = new TimelineView(
+      () => {},
+      () => {},
+    );
     document.body.append(view.nav);
     view.setQuestions(questions);
     const search = view.nav.querySelector<HTMLInputElement>('input[type="search"]')!;
-    search.value = '尾部关键词甲'; search.dispatchEvent(new Event('input'));
+    search.value = '尾部关键词甲';
+    search.dispatchEvent(new Event('input'));
     const items = [...view.nav.querySelectorAll<HTMLButtonElement>('.mcb-item')];
     expect(items[0].hidden).toBe(false);
     expect(items[0].textContent).toContain('尾部关键词甲');
@@ -121,15 +167,23 @@ describe('batch4 Timeline full-text search + drawer a11y', () => {
     expect(panel.getAttribute('aria-label')).toBeTruthy();
     view.setDrawer(false);
     expect(panel.hasAttribute('role')).toBe(false);
-    view.dispose(); engine.dispose();
+    view.dispose();
+    engine.dispose();
   });
 });
 
 describe('batch4 U3 settings a11y + dispose + focus restore', () => {
   it('tabs: id/aria-controls/tabpanel/roving/arrow/Home/End; swatches pressed; dispose zero residue', () => {
-    const outside = document.createElement('button'); outside.textContent = '触发'; document.body.append(outside);
+    const outside = document.createElement('button');
+    outside.textContent = '触发';
+    document.body.append(outside);
     const c = cfg({ bgMode: 'color', bgColor: '#f6f3ec' });
-    const ui = mountSettings('0.19.3', c, () => {}, () => {})!;
+    const ui = mountSettings(
+      '0.19.3',
+      c,
+      () => {},
+      () => {},
+    )!;
     const tabs = [...document.querySelectorAll<HTMLButtonElement>('.mcb-v2-tab-btn')];
     expect(tabs).toHaveLength(6);
     for (const t of tabs) {
@@ -138,7 +192,8 @@ describe('batch4 U3 settings a11y + dispose + focus restore', () => {
       expect(panel.getAttribute('aria-labelledby')).toBe(t.id);
     }
     expect(tabs.map((t) => t.tabIndex)).toEqual([0, -1, -1, -1, -1, -1]);
-    outside.focus(); ui.open();
+    outside.focus();
+    ui.open();
     expect(document.activeElement?.id).toBe('mcb-v2-close');
     tabs[0].focus();
     tabs[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
@@ -155,7 +210,10 @@ describe('batch4 U3 settings a11y + dispose + focus restore', () => {
     ui.switchTab('appearance');
     const sw = [...document.querySelectorAll<HTMLButtonElement>('#mcb-bg-swatches .mcb-swatch')];
     expect(sw.length).toBeGreaterThan(0);
-    for (const b of sw) { expect(b.getAttribute('aria-label')).toBeTruthy(); expect(b.hasAttribute('aria-pressed')).toBe(true); }
+    for (const b of sw) {
+      expect(b.getAttribute('aria-label')).toBeTruthy();
+      expect(b.hasAttribute('aria-pressed')).toBe(true);
+    }
     sw[1].click();
     expect(sw[1].getAttribute('aria-pressed')).toBe('true');
     expect(sw.filter((b) => b.getAttribute('aria-pressed') === 'true')).toHaveLength(1);
@@ -201,8 +259,10 @@ describe('batch4 CSS contracts (Safari/touch/motion/forced-colors/range focus)',
 
 describe('batch4 Callout focus', () => {
   it('only +/- marker is focusable with aria-controls/expanded; plain title not in tab order', () => {
-    const row = document.createElement('div'); row.dataset.messageItem = '1';
-    row.innerHTML = '<blockquote><p>[!tip]- 折叠标题\n正文</p></blockquote><blockquote><p>[!note] 普通标题\n正文</p></blockquote>';
+    const row = document.createElement('div');
+    row.dataset.messageItem = '1';
+    row.innerHTML =
+      '<blockquote><p>[!tip]- 折叠标题\n正文</p></blockquote><blockquote><p>[!note] 普通标题\n正文</p></blockquote>';
     document.body.append(row);
     enhancePhycat(cfg(), [row]);
     const [foldBq, plainBq] = [...row.querySelectorAll<HTMLElement>('blockquote.mcb-callout')];
@@ -228,15 +288,25 @@ describe('batch4 safe() dedup + string diagnostics + setConfig sanitizer shape',
   it('repeated same error reported once in diagnostics', () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
     const c = cfg();
-    rt = bootRuntime({ config: c, onRefresh: () => { throw new Error('boom'); } });
-    rt.refreshNow(); rt.refreshNow(); rt.refreshNow();
+    rt = bootRuntime({
+      config: c,
+      onRefresh: () => {
+        throw new Error('boom');
+      },
+    });
+    rt.refreshNow();
+    rt.refreshNow();
+    rt.refreshNow();
     const diags = rt.getDiagnostics();
     expect((diags.lastErrors as string[]).filter((e) => e.includes('boom'))).toHaveLength(1);
     expect(err.mock.calls.filter((a) => String(a[2]).includes('boom')).length).toBeLessThanOrEqual(1);
   });
   it('>2048 drop and customCss truncation leave diagnostic records', () => {
     const before = configDiagnostics().length;
-    const { patch } = sanitizeConfigPatch({ customFont: 'x'.repeat(3000), customCss: 'y'.repeat(MAX_CUSTOM_CSS + 10) }, ALL_CONFIG_KEYS);
+    const { patch } = sanitizeConfigPatch(
+      { customFont: 'x'.repeat(3000), customCss: 'y'.repeat(MAX_CUSTOM_CSS + 10) },
+      ALL_CONFIG_KEYS,
+    );
     expect(patch.customFont).toBeUndefined();
     expect(patch.customCss).toHaveLength(MAX_CUSTOM_CSS);
     const diags = configDiagnostics();
@@ -266,9 +336,15 @@ describe('batch4 IndexedDB path (hand-written mock, no new dependency)', () => {
       transaction: () => {
         const tx: Record<string, unknown> = {};
         tx.objectStore = () => ({
-          put: (v: unknown, k: string) => { store.set(k, v); queueMicrotask(() => (tx.oncomplete as () => void)?.()); },
+          put: (v: unknown, k: string) => {
+            store.set(k, v);
+            queueMicrotask(() => (tx.oncomplete as () => void)?.());
+          },
           get: (k: string) => req(store.get(k)),
-          delete: (k: string) => { store.delete(k); queueMicrotask(() => (tx.oncomplete as () => void)?.()); },
+          delete: (k: string) => {
+            store.delete(k);
+            queueMicrotask(() => (tx.oncomplete as () => void)?.());
+          },
         });
         return tx;
       },
@@ -296,7 +372,8 @@ describe('batch4 IndexedDB path (hand-written mock, no new dependency)', () => {
     // Runtime fallback: hint ambient color still paints when the local record cannot load.
     localStorage.setItem('muse-chat-beautify:hints:v1', JSON.stringify({ ambientRgb: [10, 20, 30] }));
     rt = bootRuntime({ config: cfg({ bgMode: 'image', bgHasLocal: true }) });
-    await Promise.resolve(); await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
     expect(rt.getSampledBgRgb()).toEqual([10, 20, 30]);
   });
 });

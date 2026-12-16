@@ -21,11 +21,16 @@ describe('extension protocol & storage mirror (EXT3/EXT5)', () => {
     expect(syncBytes({ updatedAt: 1, cfg: picked })).toBeLessThan(7500);
   });
   it('newer mirror wins for arbitrary timestamps (property)', () => {
-    forAll(arb.tuple(arb.int(-1e6, 1e6), arb.int(-1e6, 1e6)), ([a, b]) => {
-      const ra = { updatedAt: a, cfg: {} }, rb = { updatedAt: b, cfg: {} };
-      expect(newer(ra, rb)?.updatedAt).toBe(Math.max(a, b));
-      expect(newer(null, rb)).toBe(rb);
-      expect(newer(ra, null)).toBe(ra);
-    }, { runs: 200 });
+    forAll(
+      arb.tuple(arb.int(-1e6, 1e6), arb.int(-1e6, 1e6)),
+      ([a, b]) => {
+        const ra = { updatedAt: a, cfg: {} },
+          rb = { updatedAt: b, cfg: {} };
+        expect(newer(ra, rb)?.updatedAt).toBe(Math.max(a, b));
+        expect(newer(null, rb)).toBe(rb);
+        expect(newer(ra, null)).toBe(ra);
+      },
+      { runs: 200 },
+    );
   });
 });

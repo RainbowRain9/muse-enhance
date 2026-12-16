@@ -67,7 +67,11 @@ flowchart LR
 | 未压缩产物 `dist/muse-enhance.user.js` | 397.6 kB（gzip 113.5 kB） | **399 kB**（gzip **114.5 kB**） |
 | 生产产物可读性 | `build.minify: false` | 禁止靠开启压缩混淆来伪造体积缩减 |
 
+> **边界**：本节只治理油猴产物与 `src/`。扩展版（`ext/` → `dist-ext*`）不占用上述预算，其约束是 `scripts/check-ext.mjs` 的 manifest / 权限 / 入口结构断言与 Chrome 商店自身的包体上限；单文件行数红线同样只对 `src/` 生效。
+
 > Stage 3（六栏设置 + 强调色对比度引擎）落地时，旧上限 350 kB / gzip 100 kB 只剩 7 字节余量，经维护者确认上调至 360 kB / gzip 103 kB，保留约 3% 余量给补丁级修复。手机端 Timeline 拖动停靠与进出场动效落地时，去重与死代码清理后仍为 360.0 kB / 6,125 行，上限再上调至现值（源码行数 6,000 → 6,300），同样只留约 3%。v0.20 批次 3（性能）落地时先拆分：`dom-engine.ts` 的发现 / 可见性 / 流式预筛拆到 `src/runtime/dom-find.ts`（引擎 499 → 442 行），设置取色器工厂下沉 `src/ui/controls.ts`（`settings.ts` 499 → 494 行），并去重后实测 376.8 kB / gzip 107.8 kB / 6,436 行，仍超旧上限，上限再上调至现值（源码行数 6,300 → 6,630），保留约 3% 余量。引擎其余标记方法共享私有标记集，进一步拆分净增行数与跨文件状态风险大于收益，暂不拆；minify 禁令保留（gzip 预算已防伪造缩减，但产物可读性仍为硬要求）。v0.20 批次 4（体验与文档）在既有上限内落地（385.3 kB / gzip 110.0 kB / 6,537 行，`settings.ts` 压缩至 498 行），未上调预算。阶段五扩展与流式 Callout 修复落地后实测 388.9 kB、无死代码可删，产物上限再上调至 390 kB（gzip/行数上限不变）。输入框占位几何统一与发送按钮主题适配落地后，经选择器压缩实测 392.1 kB / gzip 111.5 kB / 6,672 行，上限再上调至现值。高亮流式作用域化与 Timeline 增量渲染落地后压缩实测 394.6 kB / gzip 112.4 kB / 6,721 行，上限上调至 396 kB / 113 kB / 6,740 行；Callout 线条图标集与胶囊标题/折叠水印动效落地后实测 397.6 kB / gzip 113.5 kB / 6,757 行，上限再上调至现值。原则不变：**不为凑体积删减用户可感知的行为**；再次逼近上限时先做去重与死代码清理，仍有缺口再评估上调。
+
+> **预留说明（2026-12-16，阶段六自动审批）**：[APPROVAL_DESIGN.md](./APPROVAL_DESIGN.md) 落地时会新增 `src/features/auto-approve/` 与第 7 栏「审批」控件，预估 `src/` 净增约 700–900 行、产物增加约 30–45 kB。届时按上文原则处理：先去重与清死代码，仍有缺口再三处同步上调（`scripts/check-budget.mjs`、`tests/release-budget.test.ts`、本节），只留约 3% 余量，不为凑体积删行为。本节数字在实测前不动。
 
 ---
 
@@ -141,6 +145,8 @@ flowchart LR
 9. **I9 代码块源码与 POSIX 行数代数**：`.line` / `[data-line]` / `div` 逐行容器含 `<br>` 时绝不重复计数；`lineCount` 满足 POSIX 末尾换行语义且 `\r\n`/`\r`/`\n` 等价。
 10. **I10 可见性与 DOM 标记反链/零抖动**：空字符串 `opacity` 视为可见；操作栏 `[data-mcb-actions]` 与消息表面 `[data-mcb-msg-surface]` 严格不相交且表面呈反链（无嵌套）；稳态重扫背景容器产生 0 次属性变更。
 
+> **I11 自动审批安全闸（预留，未生效）**：阶段六自动审批（[APPROVAL_DESIGN.md](./APPROVAL_DESIGN.md) §8）落地时作为第 11 条并入本节并编码进 `tests/invariants.test.ts`：购买 / 支付永不自动放行；没有数据答案时只放行网站访问卡；只点带官方标记的审批卡上经白名单确认的允许按钮；默认关闭，导入与同步都不能开启；`approvalMode = 'off'` 时零点击；可信清单不预置、不越界；`dispose()` 零残留；商店子集产物不含自动点击代码路径。在对应测试落地之前，它只是设计约束，不是已被守护的不变量。
+
 ---
 
 ## 6. 测试与发版门禁（Mandatory Checklist）
@@ -155,4 +161,4 @@ flowchart LR
 - [ ] **零延迟检查**：未新增 `setInterval`、长 `debounce`、`innerText`、无限定全树 `querySelectorAll('div')` 或全清重打属性逻辑。
 - [ ] **体积检查**：未突破单文件与产物预算；如逼近上限，先删冗余再加功能。
 - [ ] **测试覆盖**：新增功能含单测，修复 Bug 含属性测试（PBT）与不变量断言。
-- [ ] **全量门禁通过**：本地执行 `pnpm verify && pnpm check:budget`（`verify` = `typecheck` + `test` + `build` + `check:meta` 元数据精确断言 + `build:web` + `check:web` 产物冒烟）全部通过且 0 报错；CI 在 push `main` 与 PR 上跑同一门禁。
+- [ ] **全量门禁通过**：本地执行 `pnpm verify && pnpm check:budget`（`verify` = `typecheck` + `lint` Biome 检查 + `test` + `build` + `check:meta` 元数据精确断言 + `build:web` + `check:web` Web 产物冒烟 + `build:ext` + `build:ext:store` + `check:ext` 扩展双包构建与结构断言）全部通过且 0 报错；CI 在 push `main` 与 PR 上跑同一门禁。

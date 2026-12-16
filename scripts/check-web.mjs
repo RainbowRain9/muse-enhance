@@ -64,7 +64,10 @@ win.document.body.innerHTML = chatSkeleton;
 Object.defineProperty(win.navigator, 'clipboard', { value: undefined, configurable: true });
 
 // S2: no diagnostics global on window; read persisted config (v2 envelope) instead.
-const storedCfg = () => { const raw = JSON.parse(win.localStorage.getItem('muse-chat-beautify:v1') || '{}'); return raw.cfg ?? raw; };
+const storedCfg = () => {
+  const raw = JSON.parse(win.localStorage.getItem('muse-chat-beautify:v1') || '{}');
+  return raw.cfg ?? raw;
+};
 const settings = () => win.document.getElementById('mcb-settings');
 const importText = () => win.document.getElementById('mcb-v2-import-text');
 
@@ -100,38 +103,62 @@ await check('设置入口可打开 / 关闭，快捷键可再次呼出', async (
   const entry = win.document.getElementById('mcb-trigger-fallback');
   assert.ok(entry?.isConnected && !entry.closest('[hidden]') && !entry.disabled, '手机默认入口不可用');
   const style = win.getComputedStyle(entry);
-  assert.ok(style.display !== 'none' && style.visibility !== 'hidden' && style.pointerEvents !== 'none', '手机入口被样式隐藏');
-  entry.focus(); entry.click();
+  assert.ok(
+    style.display !== 'none' && style.visibility !== 'hidden' && style.pointerEvents !== 'none',
+    '手机入口被样式隐藏',
+  );
+  entry.focus();
+  entry.click();
   assert.equal(settings().hidden, false, '点击入口后设置面板仍隐藏');
   assert.ok(win.document.getElementById('mcb-root').classList.contains('mcb-v2'));
   assert.equal(settings().querySelectorAll('[data-v2-tab]').length, 6, '设置分栏应恰为 6 栏');
   win.document.getElementById('mcb-v2-close').click();
   assert.equal(settings().hidden, true, '关闭按钮未隐藏设置面板');
-  win.document.dispatchEvent(new win.KeyboardEvent('keydown', {
-    key: ',', code: 'Comma', altKey: true, bubbles: true, cancelable: true,
-  }));
+  win.document.dispatchEvent(
+    new win.KeyboardEvent('keydown', {
+      key: ',',
+      code: 'Comma',
+      altKey: true,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
   assert.equal(settings().hidden, false, 'Alt+, 未重新呼出设置面板');
 });
 
 await check('已有 body 时，面板诊断和本地壁纸上传使用真实运行时', async () => {
   const d = win.document;
   let copied;
-  Object.defineProperty(win.navigator, 'clipboard', { configurable: true, value: { writeText: async text => { copied = text; } } });
+  Object.defineProperty(win.navigator, 'clipboard', {
+    configurable: true,
+    value: {
+      writeText: async (text) => {
+        copied = text;
+      },
+    },
+  });
   try {
     d.getElementById('mcb-diag').click();
     assert.equal(JSON.parse(copied).mounted?.style, true, '面板未获取运行时诊断');
     const file = d.getElementById('mcb-bg-file');
-    Object.defineProperty(file, 'files', { configurable: true, value: [new win.File(['text'], 'notes.txt', { type: 'text/plain' })] });
+    Object.defineProperty(file, 'files', {
+      configurable: true,
+      value: [new win.File(['text'], 'notes.txt', { type: 'text/plain' })],
+    });
     file.dispatchEvent(new win.Event('change'));
     await waitFor('上传触发运行时校验', () => d.getElementById('mcb-bg-status')?.textContent.includes('图片'));
-    const image = new win.File(['<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>'], 'wall.svg', { type: 'image/svg+xml' });
+    const image = new win.File(['<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>'], 'wall.svg', {
+      type: 'image/svg+xml',
+    });
     Object.defineProperty(file, 'files', { configurable: true, value: [image] });
     file.dispatchEvent(new win.Event('change'));
     await waitFor('本地壁纸应用', () => storedCfg().bgHasLocal && storedCfg().bgMode === 'image');
     assert.match(d.getElementById('mcb-bg-img').src, /^blob:/);
     d.getElementById('mcb-bg-clear-local').click();
     await waitFor('本地壁纸清除', () => !storedCfg().bgHasLocal);
-  } finally { Object.defineProperty(win.navigator, 'clipboard', { configurable: true, value: undefined }); }
+  } finally {
+    Object.defineProperty(win.navigator, 'clipboard', { configurable: true, value: undefined });
+  }
 });
 
 await check('history.pushState / replaceState 驱动 SPA 路由响应', () => {
@@ -177,7 +204,11 @@ await check('document-start 在 body 出现前同步就绪，DOMContentLoaded �
   try {
     early.eval(code);
     assert.ok(early.document.getElementById('mcb-style')?.isConnected, 'body 未出现时未注入样式');
-    assert.match(early.document.documentElement.style.getPropertyValue('--mcb-width'), /^\d+px$/, 'body 未出现时未写入 Token');
+    assert.match(
+      early.document.documentElement.style.getPropertyValue('--mcb-width'),
+      /^\d+px$/,
+      'body 未出现时未写入 Token',
+    );
     assert.equal(early.document.getElementById('mcb-root'), null, 'body 未出现时不应挂载设置面板');
     early.document.documentElement.appendChild(body);
     early.document.dispatchEvent(new early.Event('DOMContentLoaded'));
@@ -194,28 +225,35 @@ await check('200 条提问下，助手流式追加不触发目录重提取，提
     const d = w.document;
     d.body.innerHTML = '<main><div id="hatch-chat-scroll" role="log"></div></main>';
     const scroll = d.getElementById('hatch-chat-scroll');
-    scroll.innerHTML = Array.from({ length: 200 }, (_, i) => `<div data-message-item data-message-role="user">Q${i}</div>`).join('') +
+    scroll.innerHTML =
+      Array.from({ length: 200 }, (_, i) => `<div data-message-item data-message-role="user">Q${i}</div>`).join('') +
       '<div data-message-item data-message-role="assistant"><p>回答</p></div>';
     const answer = scroll.lastElementChild.firstElementChild;
     w.eval(code);
     const count = () => d.querySelectorAll('#mcb-list-body .mcb-item').length;
     await waitFor('目录初始化', () => count() === 200);
-    const frame = () => new Promise(resolve => w.requestAnimationFrame(() => w.requestAnimationFrame(resolve)));
+    const frame = () => new Promise((resolve) => w.requestAnimationFrame(() => w.requestAnimationFrame(resolve)));
     await frame();
     const query = scroll.querySelectorAll.bind(scroll);
     let scans = 0;
-    scroll.querySelectorAll = selector => {
+    scroll.querySelectorAll = (selector) => {
       const hits = query(selector);
       if (selector.includes('user') && hits.length >= 200) scans++;
       return hits;
     };
-    for (const chunk of ['第一段', '第二段']) { answer.append(chunk); await frame(); }
+    for (const chunk of ['第一段', '第二段']) {
+      answer.append(chunk);
+      await frame();
+    }
     assert.equal(scans, 0, '助手正文触发提问列表全扫');
     scroll.firstElementChild.firstChild.data = '修改后的提问';
     await waitFor('提问编辑', () => d.querySelector('#mcb-list-body .mcb-item')?.title === '修改后的提问');
     assert.ok(scans > 0, '未覆盖真实目录提取路径');
-    scroll.firstElementChild.remove(); await waitFor('提问删除', () => count() === 199);
-  } finally { w.close(); }
+    scroll.firstElementChild.remove();
+    await waitFor('提问删除', () => count() === 199);
+  } finally {
+    w.close();
+  }
 });
 
 await check('分享码导出 / 导入可往返恢复配置', async () => {
@@ -246,7 +284,11 @@ await check('分享码导出 / 导入可往返恢复配置', async () => {
 
 // happy-dom 窗口内运行时注册的 observer / 定时器会让 Node 事件循环常驻：
 // 先关窗口清理，再显式退出，避免全过打印后进程不退出持续吃 CPU（2026-12-15 实测）。
-try { win.close(); } catch { /* 清理失败不掩盖检查结果，下方显式退出兜底 */ }
+try {
+  win.close();
+} catch {
+  /* 清理失败不掩盖检查结果，下方显式退出兜底 */
+}
 
 if (failures.length) {
   console.error(`\n[check-web] ${failures.length} 项失败，${passed} 项通过`);

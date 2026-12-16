@@ -137,6 +137,7 @@ export function normalizeDomain(input: unknown): string | null {
     let raw = input.trim();
     if (raw === '' || raw.length > 2048) return null;
     // 内部空白/控制字符一律拒绝，不靠 URL 编码蒙混。
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: 拒绝控制字符正是这条校验的本意
     if (/[\s\u0000-\u001f\u007f]/.test(raw)) return null;
     if (raw.includes('*') || raw.includes('_')) return null;
     if (raw.startsWith('.')) raw = raw.slice(1);
@@ -361,15 +362,13 @@ export function explainApproval(item: unknown, trustedList?: unknown): ApprovalE
     if (domain === '') {
       advice = '域名无法解析，请勿放行；先核对审批卡来源与完整域名，再由你亲自决定。';
     } else if (trusted && risk === 'high') {
-      advice =
-        '在你的可信清单内，但这是高风险动作：请逐项核对金额、对象与不可逆后果，确认无误后由你亲自点击。';
+      advice = '在你的可信清单内，但这是高风险动作：请逐项核对金额、对象与不可逆后果，确认无误后由你亲自点击。';
     } else if (trusted) {
       advice = '在你的可信清单内；仍请确认动作与你的预期一致，最后点击由你完成。';
     } else if (knownService !== undefined) {
       advice = `像是 ${knownService} 的域名，但不在你的可信清单内（已知服务不等于可信）；请核对域名拼写与动作内容，再由你亲自决定。`;
     } else {
-      advice =
-        '不在你的可信清单内，也不是已知服务域名；建议先核对来源与域名拼写，确认是你预期的操作再亲自点击。';
+      advice = '不在你的可信清单内，也不是已知服务域名；建议先核对来源与域名拼写，确认是你预期的操作再亲自点击。';
     }
 
     return {
@@ -427,13 +426,8 @@ function sanitizeAuditEntry(value: unknown): AuditEntry | null {
     domain: normalizeDomain(readField(record, 'domain')) ?? '',
     category,
     risk: RISKS.includes(riskRaw as RiskLevel) ? (riskRaw as RiskLevel) : CATEGORY_RISK[category],
-    seenAt:
-      typeof seenAtRaw === 'number' && Number.isFinite(seenAtRaw) && seenAtRaw > 0
-        ? Math.floor(seenAtRaw)
-        : 0,
-    decision: DECISIONS.includes(decisionRaw as AuditDecision)
-      ? (decisionRaw as AuditDecision)
-      : 'unknown',
+    seenAt: typeof seenAtRaw === 'number' && Number.isFinite(seenAtRaw) && seenAtRaw > 0 ? Math.floor(seenAtRaw) : 0,
+    decision: DECISIONS.includes(decisionRaw as AuditDecision) ? (decisionRaw as AuditDecision) : 'unknown',
   };
 }
 

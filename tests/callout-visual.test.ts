@@ -31,41 +31,59 @@ describe('callout visual contract', () => {
 
   it('CSS carries the reference geometry and elastic motion', () => {
     for (const frag of [
-      'padding: 12px 16px !important', 'border: none !important', 'border-radius: 12px !important',
-      'display: inline-flex', 'gap: 6px', 'padding: 4px 12px', 'border-radius: 50px',
-      'background: rgba(255,255,255,.6)', 'font-size: .9em', 'margin-bottom: 12px',
+      'padding: 12px 16px !important',
+      'border: none !important',
+      'border-radius: 12px !important',
+      'display: inline-flex',
+      'gap: 6px',
+      'padding: 4px 12px',
+      'border-radius: 50px',
+      'background: rgba(255,255,255,.6)',
+      'font-size: .9em',
+      'margin-bottom: 12px',
       '.mcb-callout-icon { flex: 0 0 auto; width: 16px; height: 16px; color: currentColor; }',
-      'right: -10px; bottom: -15px; font-size: 80px', 'opacity: .12', 'filter: grayscale(100%)',
+      'right: -10px; bottom: -15px; font-size: 80px',
+      'opacity: .12',
+      'filter: grayscale(100%)',
       'opacity: .25; transform: rotate(0) scale(1.1); filter: grayscale(0)',
       'cubic-bezier(0.34, 1.56, 0.64, 1)',
-    ]) expect(runtimeCss).toContain(frag);
+    ])
+      expect(runtimeCss).toContain(frag);
     // Reduced-motion blanket rule still covers callout transitions.
-    expect(runtimeCss).toMatch(/prefers-reduced-motion: reduce\) \{[^}]*animation: none !important; transition: none !important;/);
+    expect(runtimeCss).toMatch(
+      /prefers-reduced-motion: reduce\) \{[^}]*animation: none !important; transition: none !important;/,
+    );
   });
 
   it('property: fold toggle flips state and revert restores source for every kind/marker', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
-    forAll(arb.record({
-      kind: arb.constantFrom(...Object.keys(CALLOUT_META)),
-      fold: arb.constantFrom('', '+', '-'),
-    }), ({ kind, fold }) => {
-      const full = `[!${kind}]${fold} 标题\n正文内容`;
-      document.body.innerHTML = `<div data-message-item="1"><blockquote><p></p></blockquote></div>`;
-      const row = document.querySelector('[data-message-item]')!;
-      const bq = row.querySelector('blockquote')!;
-      bq.querySelector('p')!.textContent = full;
-      enhancePhycat(cfg, [row]);
-      expect(bq.classList.contains('mcb-callout')).toBe(true);
-      expect(bq.dataset.mcbCollapsed).toBe(fold === '-' ? '1' : '0');
-      if (fold) {
-        (bq.querySelector('.mcb-callout-fold') as HTMLElement).click();
-        expect(bq.dataset.mcbCollapsed).toBe(fold === '-' ? '0' : '1');
-        expect(bq.querySelector('.mcb-callout-fold')!.getAttribute('aria-expanded')).toBe(fold === '-' ? 'true' : 'false');
-      }
-      revertCallouts(row);
-      expect(bq.textContent).toBe(full);
-      expect(bq.querySelector('svg')).toBeNull();
-    }, { runs: 45 });
+    forAll(
+      arb.record({
+        kind: arb.constantFrom(...Object.keys(CALLOUT_META)),
+        fold: arb.constantFrom('', '+', '-'),
+      }),
+      ({ kind, fold }) => {
+        const full = `[!${kind}]${fold} 标题\n正文内容`;
+        document.body.innerHTML = `<div data-message-item="1"><blockquote><p></p></blockquote></div>`;
+        const row = document.querySelector('[data-message-item]')!;
+        const bq = row.querySelector('blockquote')!;
+        bq.querySelector('p')!.textContent = full;
+        enhancePhycat(cfg, [row]);
+        expect(bq.classList.contains('mcb-callout')).toBe(true);
+        expect(bq.dataset.mcbCollapsed).toBe(fold === '-' ? '1' : '0');
+        if (fold) {
+          (bq.querySelector('.mcb-callout-fold') as HTMLElement).click();
+          expect(bq.dataset.mcbCollapsed).toBe(fold === '-' ? '0' : '1');
+          expect(bq.querySelector('.mcb-callout-fold')!.getAttribute('aria-expanded')).toBe(
+            fold === '-' ? 'true' : 'false',
+          );
+        }
+        revertCallouts(row);
+        expect(bq.textContent).toBe(full);
+        expect(bq.querySelector('svg')).toBeNull();
+      },
+      { runs: 45 },
+    );
     vi.unstubAllGlobals();
   });
 });

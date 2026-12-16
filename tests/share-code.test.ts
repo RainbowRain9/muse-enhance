@@ -34,10 +34,27 @@ const SHARE_KEYS = [
 type ShareKey = (typeof SHARE_KEYS)[number];
 
 const NON_VISUAL_KEYS = [
-  'width', 'activeThemeId', 'themeMode', 'entryMode', 'settingsPeek',
-  'customCss', 'customCssEnabled', 'customCssLive', 'bgHasLocal', 'bgLocalMeta',
-  'timeline', 'timelinePosition', 'timelineTrigger', 'timelineOffset', 'timelineWidth', 'timelineCompact',
-  'codeBlocks', 'codeMacDots', 'codeLineNumbers', 'codeWrap', 'codeFoldAfter',
+  'width',
+  'activeThemeId',
+  'themeMode',
+  'entryMode',
+  'settingsPeek',
+  'customCss',
+  'customCssEnabled',
+  'customCssLive',
+  'bgHasLocal',
+  'bgLocalMeta',
+  'timeline',
+  'timelinePosition',
+  'timelineTrigger',
+  'timelineOffset',
+  'timelineWidth',
+  'timelineCompact',
+  'codeBlocks',
+  'codeMacDots',
+  'codeLineNumbers',
+  'codeWrap',
+  'codeFoldAfter',
 ] as const;
 
 const CODE_THEME_IDS: readonly string[] = ['auto', ...CODE_THEMES.map((theme) => theme.id)];
@@ -160,19 +177,59 @@ const visualPatchArb: Arb<Partial<MuseConfig>> = {
 
 /** One explicit config with every visual key set to a non-default value. */
 function kitchenSinkConfig(): MuseConfig {
-  const visual = sanitizeConfigPatch({
-    bubbles: false, polish: false, bgMode: 'image', bgPreset: 'forest-ink', bgColor: '#123456',
-    bgImageUrl: 'https://example.com/wall.webp', bgScope: 'global', bgOverlay: 90, bgToneOverlay: 90,
-    bgOverlayTone: 'dark', bgBlur: 24, bgFit: 'tile', bgPos: 'bottom', bgGlass: false,
-    msgPreset: 'custom', msgAiMode: 'gradient', msgAiColor: '#123456', msgAiColor2: '#abcdef',
-    msgAiOpacity: 0, msgUserMode: 'native', msgUserColor: '#000000', msgUserColor2: '#ffffff',
-    msgUserOpacity: 100, msgBlur: 32, msgSaturate: 200, msgRadius: 26, msgBorder: 'none',
-    msgShadow: 'float', msgSyncComposer: false, phycat: false, phycatTheme: 'terracotta',
-    phycatH1Align: 'center', phycatH2Style: 'capsule', phycatCallout: false, phycatMark: false, phycatHeading: false, phycatWatermark: false,
-    fontPreset: 'custom', customFont: 'Test Font', monoPreset: 'custom', customMono: 'Test Mono',
-    fontScope: 'global', fontSize: 20, lineHeight: 2.1, letterSpacing: 0.08, loadWebFont: false,
-    customFontUrl: 'https://example.com/font.css', codeTheme: 'catppuccin-latte',
-  }, SHARE_KEYS).patch as Partial<MuseConfig>;
+  const visual = sanitizeConfigPatch(
+    {
+      bubbles: false,
+      polish: false,
+      bgMode: 'image',
+      bgPreset: 'forest-ink',
+      bgColor: '#123456',
+      bgImageUrl: 'https://example.com/wall.webp',
+      bgScope: 'global',
+      bgOverlay: 90,
+      bgToneOverlay: 90,
+      bgOverlayTone: 'dark',
+      bgBlur: 24,
+      bgFit: 'tile',
+      bgPos: 'bottom',
+      bgGlass: false,
+      msgPreset: 'custom',
+      msgAiMode: 'gradient',
+      msgAiColor: '#123456',
+      msgAiColor2: '#abcdef',
+      msgAiOpacity: 0,
+      msgUserMode: 'native',
+      msgUserColor: '#000000',
+      msgUserColor2: '#ffffff',
+      msgUserOpacity: 100,
+      msgBlur: 32,
+      msgSaturate: 200,
+      msgRadius: 26,
+      msgBorder: 'none',
+      msgShadow: 'float',
+      msgSyncComposer: false,
+      phycat: false,
+      phycatTheme: 'terracotta',
+      phycatH1Align: 'center',
+      phycatH2Style: 'capsule',
+      phycatCallout: false,
+      phycatMark: false,
+      phycatHeading: false,
+      phycatWatermark: false,
+      fontPreset: 'custom',
+      customFont: 'Test Font',
+      monoPreset: 'custom',
+      customMono: 'Test Mono',
+      fontScope: 'global',
+      fontSize: 20,
+      lineHeight: 2.1,
+      letterSpacing: 0.08,
+      loadWebFont: false,
+      customFontUrl: 'https://example.com/font.css',
+      codeTheme: 'catppuccin-latte',
+    },
+    SHARE_KEYS,
+  ).patch as Partial<MuseConfig>;
 
   return makeConfig({
     ...visual,
@@ -227,7 +284,7 @@ describe('share code round-trip', () => {
       // External URLs round-trip through the pending-confirmation list, never straight into the patch.
       const { customFontUrl, bgImageUrl, ...expectedPatch } = expected;
       expect(decoded.patch).toEqual(expectedPatch);
-      const pendingUrls = (decoded.pendingExternal ?? []).flatMap(p => p.urls);
+      const pendingUrls = (decoded.pendingExternal ?? []).flatMap((p) => p.urls);
       for (const u of [customFontUrl, bgImageUrl]) if (u?.startsWith('https://')) expect(pendingUrls).toContain(u);
       expect(decoded.patch).not.toHaveProperty('bgHasLocal');
       expect(decoded.patch).not.toHaveProperty('bgLocalMeta');
@@ -245,14 +302,14 @@ describe('share code round-trip', () => {
       const delta = visualDelta(cfg);
 
       for (const key of SHARE_KEYS) {
-        const present = Object.prototype.hasOwnProperty.call(delta, key);
+        const present = Object.hasOwn(delta, key);
         if (present !== (cfg[key] !== DEFAULTS[key])) throw new Error(`delta mismatch for ${key}`);
       }
       for (const key of Object.keys(delta)) {
         if (!(SHARE_KEYS as readonly string[]).includes(key)) throw new Error(`non-share key leaked: ${key}`);
       }
       for (const key of NON_VISUAL_KEYS) {
-        if (Object.prototype.hasOwnProperty.call(delta, key)) throw new Error(`non-visual key leaked: ${key}`);
+        if (Object.hasOwn(delta, key)) throw new Error(`non-visual key leaked: ${key}`);
       }
 
       const rebuilt = makeConfig(delta);
@@ -347,10 +404,7 @@ describe('share code prefix and compression fallback', () => {
     }
     expect(raw.startsWith('MUSE1R:')).toBe(true);
 
-    const [fromDeflate, fromRaw] = await Promise.all([
-      decodeThemeShareCode(deflated),
-      decodeThemeShareCode(raw),
-    ]);
+    const [fromDeflate, fromRaw] = await Promise.all([decodeThemeShareCode(deflated), decodeThemeShareCode(raw)]);
     for (const result of [fromDeflate, fromRaw]) {
       expect(result.ok).toBe(true);
       if (result.ok) expect(result.patch).toEqual(expected);
@@ -380,10 +434,7 @@ describe('share code prefix and compression fallback', () => {
 describe('malformed input is rejected without throwing', () => {
   const rng = createRng(0xbadc0de);
   const randomChars = 'abcdefghijklmnopqrstuvwxyz0123456789:/{}[] ';
-  const randomText = Array.from(
-    { length: 96 },
-    () => randomChars[rng.int(0, randomChars.length - 1)],
-  ).join('');
+  const randomText = Array.from({ length: 96 }, () => randomChars[rng.int(0, randomChars.length - 1)]).join('');
 
   const cases: readonly (readonly [string, string])[] = [
     ['empty string', ''],
@@ -531,17 +582,21 @@ describe('sanitize idempotence with codeTheme and custom CSS', () => {
       msgRadius: arb.jsonValue(1),
     });
 
-    forAll(hostile, (raw) => {
-      const first = sanitizeConfigPatch(raw, ALL_CONFIG_KEYS);
-      const second = sanitizeConfigPatch(first.patch, ALL_CONFIG_KEYS);
+    forAll(
+      hostile,
+      (raw) => {
+        const first = sanitizeConfigPatch(raw, ALL_CONFIG_KEYS);
+        const second = sanitizeConfigPatch(first.patch, ALL_CONFIG_KEYS);
 
-      expect(second.patch).toEqual(first.patch);
-      expect(second.matched).toBe(first.matched);
-      const codeTheme = first.patch.codeTheme;
-      if (codeTheme !== undefined && !VALID_CODE_THEMES.has(codeTheme)) {
-        throw new Error(`invalid codeTheme accepted: ${String(codeTheme)}`);
-      }
-    }, { runs: 300, seed: 0x5a4e0002 });
+        expect(second.patch).toEqual(first.patch);
+        expect(second.matched).toBe(first.matched);
+        const codeTheme = first.patch.codeTheme;
+        if (codeTheme !== undefined && !VALID_CODE_THEMES.has(codeTheme)) {
+          throw new Error(`invalid codeTheme accepted: ${String(codeTheme)}`);
+        }
+      },
+      { runs: 300, seed: 0x5a4e0002 },
+    );
   });
 
   it('ignores illegal codeTheme values and accepts every valid id', () => {
@@ -616,14 +671,25 @@ describe('parseConfigInput auto-detection', () => {
 
 describe('settings import flow', () => {
   it('reports overflow after ID deduplication and leaves config, palettes and backups intact', async () => {
-    localStorage.clear(); document.body.replaceChildren();
-    const rows = Array.from({ length: 21 }, (_, i) => ({ id: `p${i}`, label: `配色 ${i}`, createdAt: '2026-12-14', light: { primary: '#abc' } }));
-    const local = rows.slice(0, 18), target = makeConfig({ msgRadius: 23 });
+    localStorage.clear();
+    document.body.replaceChildren();
+    const rows = Array.from({ length: 21 }, (_, i) => ({
+      id: `p${i}`,
+      label: `配色 ${i}`,
+      createdAt: '2026-12-14',
+      light: { primary: '#abc' },
+    }));
+    const local = rows.slice(0, 18),
+      target = makeConfig({ msgRadius: 23 });
     expect(saveCustomPhycatPalettes(local)).toBe(true);
     const ui = mountSettings('test', target)!;
     ui.open('general');
     const apply = async (phycatPalettes: typeof rows) => {
-      document.querySelector<HTMLTextAreaElement>('#mcb-v2-import-text')!.value = JSON.stringify({ schema: 'muse-chat-beautify-config', config: { msgRadius: 12 }, phycatPalettes });
+      document.querySelector<HTMLTextAreaElement>('#mcb-v2-import-text')!.value = JSON.stringify({
+        schema: 'muse-chat-beautify-config',
+        config: { msgRadius: 12 },
+        phycatPalettes,
+      });
       const btn = document.querySelector<HTMLButtonElement>('#mcb-v2-import-apply')!;
       await btn.onclick!.call(btn, new PointerEvent('click'));
     };
@@ -637,7 +703,7 @@ describe('settings import flow', () => {
     await apply([{ ...rows[17], label: '更新同 ID' }, rows[18], rows[19]]);
     expect(target.msgRadius).toBe(12);
     expect(loadCustomPhycatPalettes()).toHaveLength(20);
-    expect(loadCustomPhycatPalettes().find(p => p.id === 'p17')!.label).toBe('更新同 ID');
+    expect(loadCustomPhycatPalettes().find((p) => p.id === 'p17')!.label).toBe('更新同 ID');
     ui.close();
   });
 
@@ -678,20 +744,30 @@ describe('settings import flow', () => {
     expect(loadConfig()).toMatchObject({ customCss: css, customCssEnabled: false, customCssLive: false });
   });
 
-  it.each(['share', 'json'])('[review] restores the first %s import immediately through the live button', async via => {
-    localStorage.clear(); document.body.replaceChildren();
-    const cfg = makeConfig({ msgRadius: 23 }), ui = mountSettings('test', cfg)!;
-    const restore = document.querySelector<HTMLButtonElement>('#mcb-theme-restore')!;
-    expect(restore.disabled).toBe(true);
-    ui.open('general');
-    const text = document.querySelector<HTMLTextAreaElement>('#mcb-v2-import-text')!;
-    text.value = via === 'json' ? '{"msgRadius":12}' : await encodeThemeShareCode(makeConfig({ msgRadius: 12 }));
-    document.getElementById('mcb-v2-import-apply')!.click();
-    await vi.waitFor(() => expect(cfg.msgRadius).toBe(12));
-    expect(loadThemeBackups()).toHaveLength(1); ui.switchTab('appearance');
-    expect(restore.disabled).toBe(false); expect(restore.title).toContain('导入'); restore.click();
-    expect(cfg.msgRadius).toBe(23); expect(restore.disabled).toBe(true); ui.close();
-  });
+  it.each(['share', 'json'])(
+    '[review] restores the first %s import immediately through the live button',
+    async (via) => {
+      localStorage.clear();
+      document.body.replaceChildren();
+      const cfg = makeConfig({ msgRadius: 23 }),
+        ui = mountSettings('test', cfg)!;
+      const restore = document.querySelector<HTMLButtonElement>('#mcb-theme-restore')!;
+      expect(restore.disabled).toBe(true);
+      ui.open('general');
+      const text = document.querySelector<HTMLTextAreaElement>('#mcb-v2-import-text')!;
+      text.value = via === 'json' ? '{"msgRadius":12}' : await encodeThemeShareCode(makeConfig({ msgRadius: 12 }));
+      document.getElementById('mcb-v2-import-apply')!.click();
+      await vi.waitFor(() => expect(cfg.msgRadius).toBe(12));
+      expect(loadThemeBackups()).toHaveLength(1);
+      ui.switchTab('appearance');
+      expect(restore.disabled).toBe(false);
+      expect(restore.title).toContain('导入');
+      restore.click();
+      expect(cfg.msgRadius).toBe(23);
+      expect(restore.disabled).toBe(true);
+      ui.close();
+    },
+  );
 
   it('backs up the local custom CSS before a CSS-bearing import overwrites it', async () => {
     localStorage.clear();

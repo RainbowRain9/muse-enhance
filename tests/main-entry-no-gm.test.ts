@@ -27,9 +27,15 @@ it('boots safely without GM_registerMenuCommand or unsafeWindow', async () => {
   expect(settings.querySelectorAll('[data-v2-tab]')).toHaveLength(6);
   expect(settings.hidden).toBe(true);
 
-  document.dispatchEvent(new KeyboardEvent('keydown', {
-    key: ',', code: 'Comma', altKey: true, bubbles: true, cancelable: true,
-  }));
+  document.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      key: ',',
+      code: 'Comma',
+      altKey: true,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
   expect(settings.hidden).toBe(false);
 
   const col = document.createElement('div');

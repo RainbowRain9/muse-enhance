@@ -23,14 +23,27 @@ class FakeIntersectionObserver {
   constructor(
     private readonly callback: IntersectionObserverCallback,
     readonly options?: IntersectionObserverInit,
-  ) { FakeIntersectionObserver.instances.push(this); }
-  observe(target: Element): void { this.observed.add(target); }
-  unobserve(target: Element): void { this.observed.delete(target); }
-  disconnect(): void { this.disconnected = true; this.observed.clear(); }
-  takeRecords(): IntersectionObserverEntry[] { return []; }
+  ) {
+    FakeIntersectionObserver.instances.push(this);
+  }
+  observe(target: Element): void {
+    this.observed.add(target);
+  }
+  unobserve(target: Element): void {
+    this.observed.delete(target);
+  }
+  disconnect(): void {
+    this.disconnected = true;
+    this.observed.clear();
+  }
+  takeRecords(): IntersectionObserverEntry[] {
+    return [];
+  }
   emit(entries: Array<{ target: Element; isIntersecting: boolean }>): void {
     const records = entries.map((e) => ({
-      target: e.target, isIntersecting: e.isIntersecting, intersectionRatio: e.isIntersecting ? 1 : 0,
+      target: e.target,
+      isIntersecting: e.isIntersecting,
+      intersectionRatio: e.isIntersecting ? 1 : 0,
     })) as unknown as IntersectionObserverEntry[];
     this.callback(records, this as unknown as IntersectionObserver);
   }
@@ -40,12 +53,19 @@ let runtime: RuntimeHandle | undefined;
 const tick = (ms = 48) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 function stubTouchMedia(touch: boolean): void {
-  vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
-    matches: touch && /(?:hover:\s*none|pointer:\s*coarse)/.test(query),
-    media: query, onchange: null,
-    addListener: vi.fn(), removeListener: vi.fn(),
-    addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
-  }) as unknown as MediaQueryList);
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query: string) =>
+      ({
+        matches: touch && /(?:hover:\s*none|pointer:\s*coarse)/.test(query),
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }) as unknown as MediaQueryList,
+  );
 }
 
 function setViewportWidth(width: number): void {
@@ -71,13 +91,15 @@ function mountChat(count = 2): { scroll: HTMLElement; rows: HTMLElement[] } {
     row.dataset.messageItem = String(i);
     row.dataset.messageRole = 'user';
     row.style.opacity = '1';
-    row.innerHTML = '<div class="bubble" style="border-radius:12px;background-color:#fff;opacity:1"><p>移动端消息正文内容用于触控回归测试</p></div>'
-      + '<div class="actions" style="display:none"><button type="button" aria-label="回复">↩</button></div>';
+    row.innerHTML =
+      '<div class="bubble" style="border-radius:12px;background-color:#fff;opacity:1"><p>移动端消息正文内容用于触控回归测试</p></div>' +
+      '<div class="actions" style="display:none"><button type="button" aria-label="回复">↩</button></div>';
     mockRect(row, 0, 100 + i * 80, 390, 72);
     mockRect(row.children[0], 20, 100 + i * 80, 300, 48);
     mockRect(row.children[1], 20, 150 + i * 80, 72, 24);
     mockRect(row.querySelector('button')!, 24, 152 + i * 80, 40, 20);
-    scroll.appendChild(row); rows.push(row);
+    scroll.appendChild(row);
+    rows.push(row);
   }
   mockRect(scroll, 0, 0, 390, 700);
   return { scroll, rows };
@@ -116,11 +138,18 @@ describe('touch action bars', () => {
   });
 
   it('[review] detects hidden actions with live bubble CSS on both tap and intersection', async () => {
-    vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver); stubTouchMedia(true);
+    vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver);
+    stubTouchMedia(true);
     const { rows } = mountChat(2);
-    const host = document.createElement('style'); host.textContent = '.actions{display:none;opacity:0;pointer-events:none}'; document.head.append(host);
-    for (const row of rows) { row.children[1].removeAttribute('style'); row.querySelector('button')!.removeAttribute('aria-label'); }
-    runtime = bootRuntime({ config: { ...DEFAULTS } }); await tick();
+    const host = document.createElement('style');
+    host.textContent = '.actions{display:none;opacity:0;pointer-events:none}';
+    document.head.append(host);
+    for (const row of rows) {
+      row.children[1].removeAttribute('style');
+      row.querySelector('button')!.removeAttribute('aria-label');
+    }
+    runtime = bootRuntime({ config: { ...DEFAULTS } });
+    await tick();
     expect(document.documentElement.classList.contains('mcb-bubbles')).toBe(true);
     for (const row of rows) {
       expect(row.querySelector('[data-mcb-actions]')).toBeNull();
@@ -136,40 +165,67 @@ describe('touch action bars', () => {
       const bar = row.querySelector<HTMLElement>('.actions')!;
       expect(bar.dataset.mcbActionsMode).toBe('hover');
       const style = getComputedStyle(bar);
-      expect(style.display).toBe('flex'); expect(Number(style.opacity)).toBe(.72); expect(style.pointerEvents).toBe('auto');
+      expect(style.display).toBe('flex');
+      expect(Number(style.opacity)).toBe(0.72);
+      expect(style.pointerEvents).toBe('auto');
     }
   });
 
   it('[review] disconnects and cancels queued work while disabled, then observes again', async () => {
-    vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver); stubTouchMedia(true);
-    const { rows } = mountChat(), config = { ...DEFAULTS };
-    runtime = bootRuntime({ config }); await tick();
-    const io = FakeIntersectionObserver.instances[0], visible = [{ target: rows[0], isIntersecting: true }];
-    io.emit(visible); config.bubbles = false; runtime.applyAppearance();
-    const qsa = vi.spyOn(document, 'querySelectorAll'); io.emit(visible); await tick();
+    vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver);
+    stubTouchMedia(true);
+    const { rows } = mountChat(),
+      config = { ...DEFAULTS };
+    runtime = bootRuntime({ config });
+    await tick();
+    const io = FakeIntersectionObserver.instances[0],
+      visible = [{ target: rows[0], isIntersecting: true }];
+    io.emit(visible);
+    config.bubbles = false;
+    runtime.applyAppearance();
+    const qsa = vi.spyOn(document, 'querySelectorAll');
+    io.emit(visible);
+    await tick();
     expect(qsa.mock.calls.filter(([sel]) => String(sel).startsWith('[data-mcb-action'))).toHaveLength(0);
     expect(io.disconnected).toBe(true);
-    config.bubbles = true; runtime.applyAppearance();
+    config.bubbles = true;
+    runtime.applyAppearance();
     expect(FakeIntersectionObserver.instances.at(-1)!.observed.has(rows[0])).toBe(true);
   });
 
   it('[review] scroll and assistant streaming avoid scanning historical buttons or questions', async () => {
-    const { scroll } = mountChat(200), editor = document.createElement('textarea');
-    const jump = document.createElement('button'); jump.textContent = '跳到底部';
-    document.body.append(editor, jump); mockRect(editor, 0, 700, 390, 80); mockRect(jump, 170, 640, 38, 38);
-    const answer = document.createElement('div'); answer.dataset.messageRole = 'assistant'; scroll.append(answer);
+    const { scroll } = mountChat(200),
+      editor = document.createElement('textarea');
+    const jump = document.createElement('button');
+    jump.textContent = '跳到底部';
+    document.body.append(editor, jump);
+    mockRect(editor, 0, 700, 390, 80);
+    mockRect(jump, 170, 640, 38, 38);
+    const answer = document.createElement('div');
+    answer.dataset.messageRole = 'assistant';
+    scroll.append(answer);
     const snapshots: number[] = [];
-    runtime = bootRuntime({ config: { ...DEFAULTS }, onRefresh: read => snapshots.push(read().questions.length) });
-    await tick(); expect(snapshots.at(-1)).toBe(200); snapshots.length = 0;
+    runtime = bootRuntime({ config: { ...DEFAULTS }, onRefresh: (read) => snapshots.push(read().questions.length) });
+    await tick();
+    expect(snapshots.at(-1)).toBe(200);
+    snapshots.length = 0;
     expect(jump.dataset.mcbScrollBottom).toBe('1');
     const queries = vi.spyOn(document.body, 'querySelectorAll');
     const loading = vi.spyOn(DomEngine.prototype, 'markLoadingBubbles');
-    for (let i = 0; i < 2; i++) { scroll.dispatchEvent(new Event('scroll')); await tick(); }
+    for (let i = 0; i < 2; i++) {
+      scroll.dispatchEvent(new Event('scroll'));
+      await tick();
+    }
     expect(loading).not.toHaveBeenCalled();
     expect.soft(queries.mock.calls.filter(([s]) => String(s).includes('button'))).toHaveLength(0);
-    for (let i = 0; i < 2; i++) { answer.append('stream'); await tick(); }
+    for (let i = 0; i < 2; i++) {
+      answer.append('stream');
+      await tick();
+    }
     expect.soft(snapshots).toEqual([]);
-    scroll.firstElementChild!.remove(); await tick(); expect(snapshots.at(-1)).toBe(199);
+    scroll.firstElementChild!.remove();
+    await tick();
+    expect(snapshots.at(-1)).toBe(199);
   });
 
   it('marks a tapped row even when bubbles were disabled during the initial pass', async () => {
@@ -219,7 +275,9 @@ describe('touch scroll supplementation', () => {
     const qsa = vi.spyOn(document, 'querySelectorAll');
     scroll.dispatchEvent(new Event('scroll', { bubbles: true }));
     await tick();
-    expect(qsa.mock.calls.filter(([sel]) => typeof sel === 'string' && sel.includes('[data-message-item]'))).toHaveLength(0);
+    expect(
+      qsa.mock.calls.filter(([sel]) => typeof sel === 'string' && sel.includes('[data-message-item]')),
+    ).toHaveLength(0);
     qsa.mockRestore();
 
     const mark = vi.spyOn(DomEngine.prototype, 'markActionBars');
@@ -228,7 +286,9 @@ describe('touch scroll supplementation', () => {
     expect(mark).not.toHaveBeenCalled();
     io.emit([{ target: rows[1], isIntersecting: true }]);
     await vi.waitFor(() => {
-      expect(mark.mock.calls.some(([targets]) => targets && Array.from(targets as Iterable<HTMLElement>).includes(rows[1]))).toBe(true);
+      expect(
+        mark.mock.calls.some(([targets]) => targets && Array.from(targets as Iterable<HTMLElement>).includes(rows[1])),
+      ).toBe(true);
     });
   });
 
@@ -307,8 +367,12 @@ describe('narrow viewport layout and touch tokens', () => {
     stubTouchMedia(true);
     runtime = bootRuntime({ config: { ...DEFAULTS } });
     const css = document.getElementById('mcb-style')?.textContent || '';
-    expect(css).toContain('[data-hatch-chat-column], [data-mcb-wide="max"], [data-mcb-wide="width"] { width: 100% !important; max-width: 100% !important; margin-inline: 0 !important; }');
-    expect(css).toContain('html.mcb-msg-ai-on:not(.mcb-msg-ai-transparent) [data-mcb-msg-surface="assistant"][data-mcb-msg-pad="1"] { padding: 11px 13px !important; }');
+    expect(css).toContain(
+      '[data-hatch-chat-column], [data-mcb-wide="max"], [data-mcb-wide="width"] { width: 100% !important; max-width: 100% !important; margin-inline: 0 !important; }',
+    );
+    expect(css).toContain(
+      'html.mcb-msg-ai-on:not(.mcb-msg-ai-transparent) [data-mcb-msg-surface="assistant"][data-mcb-msg-pad="1"] { padding: 11px 13px !important; }',
+    );
     expect(css).toMatch(/html\.mcb-bubbles \[data-message-role="user"\] \{ max-width: 88%/);
     expect(css).toMatch(/padding: 11px 12px 11px 36px !important/);
     expect(css).toContain('font-size: 54px');
@@ -322,13 +386,17 @@ describe('touch backdrop cap invariants', () => {
   it('clamps and is idempotent for arbitrary configured blur/saturation', () => {
     expect(capBackdropForTouch('none')).toBe('none');
     expect(capBackdropForTouch('blur(14px) saturate(1.45)')).toBe('blur(10px) saturate(1.20)');
-    forAll(arb.tuple(arb.float(0, 32), arb.float(100, 200)), ([blur, sat]) => {
-      const input = `blur(${blur.toFixed(2)}px) saturate(${(sat / 100).toFixed(2)})`;
-      const out = capBackdropForTouch(input);
-      expect(Number(/blur\(([\d.]+)px\)/.exec(out)?.[1])).toBeLessThanOrEqual(TOUCH_BLUR_CAP);
-      expect(Number(/saturate\(([\d.]+)\)/.exec(out)?.[1])).toBeLessThanOrEqual(TOUCH_SATURATE_CAP);
-      expect(capBackdropForTouch(out)).toBe(out);
-    }, { runs: 200 });
+    forAll(
+      arb.tuple(arb.float(0, 32), arb.float(100, 200)),
+      ([blur, sat]) => {
+        const input = `blur(${blur.toFixed(2)}px) saturate(${(sat / 100).toFixed(2)})`;
+        const out = capBackdropForTouch(input);
+        expect(Number(/blur\(([\d.]+)px\)/.exec(out)?.[1])).toBeLessThanOrEqual(TOUCH_BLUR_CAP);
+        expect(Number(/saturate\(([\d.]+)\)/.exec(out)?.[1])).toBeLessThanOrEqual(TOUCH_SATURATE_CAP);
+        expect(capBackdropForTouch(out)).toBe(out);
+      },
+      { runs: 200 },
+    );
   });
 });
 
@@ -336,7 +404,11 @@ describe('code block mobile styles', () => {
   it('uses a 3.5ch gutter, contained x overscroll and larger coarse-pointer controls', () => {
     expect(codeCss).toContain('--mcb-code-gutter: 3.5ch');
     expect(codeCss).toContain('overscroll-behavior-x: contain');
-    expect(codeCss).toMatch(/@media \(hover: none\), \(pointer: coarse\)[\s\S]*\.mcb-code-bar button \{ min-width: 44px; height: 44px/);
-    expect(codeCss).toMatch(/\[data-mcb-code-toolbar\] > :is\(button,\[role="button"\],a\[download\]\) \{ min-width: 44px; min-height: 44px/);
+    expect(codeCss).toMatch(
+      /@media \(hover: none\), \(pointer: coarse\)[\s\S]*\.mcb-code-bar button \{ min-width: 44px; height: 44px/,
+    );
+    expect(codeCss).toMatch(
+      /\[data-mcb-code-toolbar\] > :is\(button,\[role="button"\],a\[download\]\) \{ min-width: 44px; min-height: 44px/,
+    );
   });
 });

@@ -5,12 +5,32 @@ import { mountSettings } from '../src/ui/settings';
 import { arb, forAll } from './pbt';
 
 describe('extension content-script robustness', () => {
-  afterEach(() => { document.body.innerHTML = ''; document.documentElement.removeAttribute('data-muse-enhance-userscript'); });
+  afterEach(() => {
+    document.body.innerHTML = '';
+    document.documentElement.removeAttribute('data-muse-enhance-userscript');
+  });
 
   it('native settings tab labels tolerate suffixes/badges but reject prose (property)', () => {
-    for (const label of ['通用', '通用设置', '连接器 3', '浏览器', '外观', '模型', '通知', 'General', 'Connectors', 'Legal information'])
+    for (const label of [
+      '通用',
+      '通用设置',
+      '连接器 3',
+      '浏览器',
+      '外观',
+      '模型',
+      '通知',
+      'General',
+      'Connectors',
+      'Legal information',
+    ])
       expect(isSettingsTabLabel(label), label).toBe(true);
-    forAll(arb.string({ minLength: 21, maxLength: 60 }), (label) => { expect(isSettingsTabLabel(label)).toBe(false); }, { runs: 100 });
+    forAll(
+      arb.string({ minLength: 21, maxLength: 60 }),
+      (label) => {
+        expect(isSettingsTabLabel(label)).toBe(false);
+      },
+      { runs: 100 },
+    );
     expect(isSettingsTabLabel('这是一条很长的聊天消息内容啊')).toBe(false);
     expect(isSettingsTabLabel('')).toBe(false);
   });

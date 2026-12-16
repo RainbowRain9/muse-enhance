@@ -238,7 +238,7 @@ export class DomEngine {
   }
 
   markActionBars(targetRows?: Iterable<HTMLElement>): void {
-    if (!this.getCfg().bubbles) return clearMarkers(ACT_ATTRS);
+    if (!this.getCfg().bubbles) { clearMarkers(ACT_ATTRS); return; }
     if (!targetRows) {
       for (const el of document.querySelectorAll('[data-mcb-actions]')) {
         if (!el.querySelector('p,img,video,pre,table,blockquote')) continue;
@@ -272,7 +272,7 @@ export class DomEngine {
   }
 
   markMessageSurfaces(targetRows?: Iterable<HTMLElement>): void {
-    if (!this.getCfg().bubbles) return clearMarkers(SURF_ATTRS);
+    if (!this.getCfg().bubbles) { clearMarkers(SURF_ATTRS); return; }
     const csMap = new Map<Element, CSSStyleDeclaration>();
     const csOf = (el: Element) => csMap.get(el) ?? csMap.set(el, getComputedStyle(el)).get(el)!;
     const seen = new Set<HTMLElement>();
