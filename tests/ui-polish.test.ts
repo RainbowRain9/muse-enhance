@@ -122,3 +122,94 @@ describe('code header and file preview sizing', () => {
     );
   });
 });
+
+describe('timeline deep material customization', () => {
+  it('sanitizes the new dimensions and keeps defaults at the old glass look', async () => {
+    const { ALL_CONFIG_KEYS, sanitizeConfigPatch } = await import('../src/config/defaults');
+    expect(DEFAULTS).toMatchObject({
+      timelineFollow: false,
+      timelineMode: 'auto',
+      timelineOpacity: 70,
+      timelineBlur: 26,
+      timelineSaturate: 145,
+      timelineRadius: 16,
+      timelineBorder: 'subtle',
+      timelineShadow: 'soft',
+    });
+    const { patch } = sanitizeConfigPatch(
+      {
+        timelineFollow: true,
+        timelineMode: 'gradient',
+        timelineColor: '#ABC',
+        timelineOpacity: 999,
+        timelineBlur: -5,
+        timelineRadius: 99,
+        timelineBorder: 'bogus',
+        timelineShadow: 'float',
+      },
+      ALL_CONFIG_KEYS,
+    );
+    expect(patch).toMatchObject({
+      timelineFollow: true,
+      timelineMode: 'gradient',
+      timelineColor: '#aabbcc',
+      timelineOpacity: 100,
+      timelineBlur: 0,
+      timelineRadius: 26,
+      timelineShadow: 'float',
+    });
+    expect(patch.timelineBorder).toBeUndefined();
+    const again = sanitizeConfigPatch(patch, ALL_CONFIG_KEYS).patch;
+    expect(again).toEqual(patch);
+  });
+  it('root vars follow bubble material, independent dims, and legacy solid', async () => {
+    const { bootRuntime } = await import('../src/runtime');
+    const cfg = {
+      ...DEFAULTS,
+      timelineFollow: true,
+      msgAiMode: 'gradient' as const,
+      msgAiColor: '#112233',
+      msgAiColor2: '#445566',
+      msgAiOpacity: 50,
+      msgBlur: 10,
+      msgSaturate: 120,
+      msgRadius: 20,
+      msgBorder: 'luminous' as const,
+      msgShadow: 'float' as const,
+    };
+    const rt = bootRuntime({ config: cfg });
+    const root = document.documentElement;
+    expect(root.style.getPropertyValue('--mcb-tl-bg')).toContain(
+      'linear-gradient(135deg, color-mix(in srgb, #112233 50%',
+    );
+    expect(root.style.getPropertyValue('--mcb-tl-backdrop')).toBe('blur(10px) saturate(120%)');
+    expect(root.style.getPropertyValue('--mcb-tl-radius')).toBe('20px');
+    Object.assign(cfg, { timelineFollow: false, timelineMode: 'color', timelineColor: '#ff0000', timelineOpacity: 40 });
+    rt.applyTokens('timelineOpacity');
+    expect(root.style.getPropertyValue('--mcb-tl-bg')).toContain('color-mix(in srgb, #ff0000 40%');
+    Object.assign(cfg, { timelineStyle: 'solid', timelineMode: 'auto' });
+    rt.applyTokens('timelineOpacity');
+    expect(root.style.getPropertyValue('--mcb-tl-bg')).toContain('var(--tp) 100%');
+    expect(root.style.getPropertyValue('--mcb-tl-backdrop')).toContain('blur(0px)');
+    rt.dispose();
+  });
+  it('layout tab exposes follow toggle and independent controls', () => {
+    const ui = mountSettings('test', { ...DEFAULTS })!;
+    expect(document.getElementById('mcb-tl-follow')).not.toBeNull();
+    for (const id of [
+      'mcb-tl-mode',
+      'mcb-tl-op',
+      'mcb-tl-blur',
+      'mcb-tl-sat',
+      'mcb-tl-rad',
+      'mcb-tl-border',
+      'mcb-tl-shadow',
+    ])
+      expect(document.getElementById(id), id).not.toBeNull();
+    const follow = document.getElementById('mcb-tl-follow') as HTMLInputElement;
+    follow.checked = true;
+    follow.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(document.querySelector('.mcb-timeline-options .mcb-msg-sec')?.hasAttribute('hidden')).toBe(true);
+    ui.dispose();
+  });
+});

@@ -222,7 +222,7 @@ export function mountSettings(
     phy.controls, group('代码块', [codeBlock.controls]), group('文件预览 Markdown', [mdPreview.controls]),
   );
   // Tab 5 & 6: Layout & General
-  const timeline = createTimelineControls(cfg, applyPlugin);
+  const timeline = createTimelineControls(cfg, commit);
   const widthChips = el(`<div class="mcb-chips" id="mcb-width-chips">${WIDTH_PRESETS.map((w) => `<button class="mcb-chip" type="button" data-w="${w}">${w}</button>`).join('')}</div>`);
   panelOf('layout').append(
     group('聊天列宽', [mkRng('mcb-width-range', 'width', '聊天列宽度', 'px', widthChips)]),

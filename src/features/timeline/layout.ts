@@ -107,7 +107,7 @@ export function sidePanels(pane: HTMLElement): HTMLElement[] {
   );
 }
 
-export function timelineLayout(box: Bounds, cfg: TimelineConfig, viewportWidth = innerWidth) {
+export function timelineLayout(box: Bounds, cfg: Pick<TimelineConfig, 'timelineOffset' | 'timelinePosition' | 'timelineWidth'>, viewportWidth = innerWidth) {
   const width = Math.floor(box.right - box.left);
   const height = Math.floor(box.bottom - box.top);
   const maxHeight = Math.min(480, height - 124);

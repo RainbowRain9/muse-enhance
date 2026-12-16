@@ -21,8 +21,8 @@ html.mcb-dark #mcb-timeline {
 #mcb-timeline button { appearance: none; margin: 0; padding: 0; background: #0000; border: 0; border-radius: 8px; color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 #mcb-timeline button:focus-visible { outline: 2px solid var(--tr); outline-offset: -2px; }
 #mcb-timeline svg { width: 16px; height: 16px; flex: none; pointer-events: none; }
-#mcb-timeline .mcb-rail { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 2px 0 8px; color: var(--tm); background: color-mix(in srgb, var(--tp) 46%, #0000); border-radius: 16px; box-shadow: inset 0 0 0 1px var(--te), 0 2px 12px color-mix(in srgb, var(--ts) 40%, #0000); -webkit-backdrop-filter: blur(14px) saturate(125%); backdrop-filter: blur(14px) saturate(125%); }
-#mcb-timeline .mcb-rail:is(:hover,:has([aria-expanded="true"])) { background: var(--tg); }
+#mcb-timeline .mcb-rail { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 2px 0 8px; color: var(--tm); background: var(--mcb-tl-bg, color-mix(in srgb, var(--tp) 46%, #0000)); border-radius: 16px; box-shadow: inset 0 0 0 1px var(--mcb-tl-border, var(--te)), 0 2px 12px color-mix(in srgb, var(--ts) 40%, #0000); -webkit-backdrop-filter: var(--mcb-tl-backdrop, blur(14px) saturate(125%)); backdrop-filter: var(--mcb-tl-backdrop, blur(14px) saturate(125%)); }
+#mcb-timeline .mcb-rail:is(:hover,:has([aria-expanded="true"])) { background: var(--mcb-tl-bg, var(--tg)); }
 #mcb-timeline-open { width: 28px; height: 28px; border-radius: 50%; }
 #mcb-timeline-open:is(:hover,[aria-expanded="true"]) { color: var(--tr); }
 #mcb-ticks { position: relative; display: flex; flex-direction: column; width: 100%; max-height: min(310px, calc(var(--tl-height) - 48px)); overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
@@ -38,7 +38,7 @@ html.mcb-dark #mcb-timeline {
 #mcb-panel-list[data-filtered] { transform: translateY(calc(min(var(--tl-height), var(--tl-start-height)) * -.5)); }
 #mcb-timeline:is([data-position="left"],[data-panel-side="end"]) #mcb-panel-list { left: 100%; right: auto; padding: 0 0 0 4px; --tl-enter: -5px; }
 #mcb-timeline[data-position="left"][data-panel-side="end"] #mcb-panel-list { left: auto; right: 100%; padding: 0 4px 0 0; --tl-enter: 5px; }
-#mcb-timeline .mcb-directory { display: flex; flex-direction: column; overflow: hidden; max-height: var(--tl-height); padding: 6px; border-radius: 16px; border: 1px solid var(--te); background: var(--tg); -webkit-backdrop-filter: blur(26px) saturate(145%); backdrop-filter: blur(26px) saturate(145%); box-shadow: 0 12px 36px var(--ts), 0 2px 7px color-mix(in srgb, var(--ts) 42%, #0000), inset 0 1px var(--te); }
+#mcb-timeline .mcb-directory { display: flex; flex-direction: column; overflow: hidden; max-height: var(--tl-height); padding: 6px; border-radius: var(--mcb-tl-radius, 16px); border: 1px solid var(--mcb-tl-border, var(--te)); background: var(--mcb-tl-bg, var(--tg)); -webkit-backdrop-filter: var(--mcb-tl-backdrop, blur(26px) saturate(145%)); backdrop-filter: var(--mcb-tl-backdrop, blur(26px) saturate(145%)); box-shadow: var(--mcb-tl-shadow, 0 12px 36px var(--ts)); }
 #mcb-timeline .mcb-list-head { display: flex; align-items: center; gap: 3px; padding: 0 2px 5px 7px; }
 #mcb-timeline .mcb-list-head strong { font-size: 13px; font-weight: 600; white-space: nowrap; }
 #mcb-list-count { margin: 0 auto 0 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--tm); font-variant-numeric: tabular-nums; }
@@ -64,7 +64,7 @@ html.mcb-dark #mcb-timeline {
 #mcb-timeline .mcb-list-empty { text-align: center; padding: 16px 4px; color: var(--tm); }
 
 /* Mobile / narrow layouts: a draggable handle docked along the left or right edge, which becomes a real full-width sheet. */
-#mcb-timeline[data-drawer="true"] { --tl-pill: var(--tg); --tl-inset: 8px; left: 0; top: 0; width: var(--tl-rail); transform: translate(var(--tl-x, 50vw), var(--tl-y, 50vh)); }
+#mcb-timeline[data-drawer="true"] { --tl-pill: var(--mcb-tl-bg, var(--tg)); --tl-inset: 8px; left: 0; top: 0; width: var(--tl-rail); transform: translate(var(--tl-x, 50vw), var(--tl-y, 50vh)); }
 #mcb-timeline[data-dragging] { --tl-pill: var(--tp); --tl-inset: 5px; --tl-pill-shadow: 0 6px 18px var(--ts); }
 /* Above the pill drawn by .mcb-rail::before: a positioned pseudo-element would otherwise cover the button, blur its icon away and swallow the tap. */
 #mcb-timeline[data-drawer="true"] #mcb-timeline-open { position: relative; z-index: 1; width: 100%; height: 100%; border-radius: 14px; touch-action: none; user-select: none; -webkit-user-select: none; }
@@ -124,7 +124,7 @@ html.mcb-timeline-lock body { overflow: hidden !important; overscroll-behavior: 
   #mcb-timeline .mcb-tick::before { transition: width .14s ease, opacity .14s ease; }
   #mcb-timeline button { transition: background-color .14s ease, color .14s ease; }
 }
-html #mcb-timeline[data-style="solid"] { --tg: var(--tp); }
+html #mcb-timeline[data-style="solid"] { --tg: var(--tp); } /* legacy solid: runtime forces opacity 100 / blur 0 */
 @media (prefers-reduced-transparency: reduce) {
   #mcb-timeline :is(.mcb-directory,.mcb-rail) { background: var(--tp); }
   #mcb-timeline[data-drawer="true"] { --tl-pill: var(--tp); }

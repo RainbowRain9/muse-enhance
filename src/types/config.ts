@@ -50,6 +50,9 @@ export interface TimelineConfig {
   timelineWidth: number;
   timelineCompact: boolean;
   timelineStyle: 'glass' | 'solid';
+  timelineFollow: boolean; timelineMode: MsgAiMode; timelineColor: string; timelineColor2: string;
+  timelineOpacity: number; timelineBlur: number; timelineSaturate: number; timelineRadius: number;
+  timelineBorder: MsgBorderStyle; timelineShadow: MsgShadowStyle;
   /** Phone handle: share (0–100) of the free vertical travel where it rests, 50 = mid-screen. Dragging rewrites it. */
   timelineDock: number;
 }

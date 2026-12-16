@@ -11,7 +11,7 @@ import { DomEngine, chatScope, findChatPane, findComposer, findMessageLog, findS
 import { OWN_GEN, prescreenRow } from './dom-find';
 import { phyScope, applyPhycatThemeVars, enhancePhycat } from './phycat';
 import { runtimeCss } from '../styles';
-import { getActiveOverlay, resolveAccentTokens, resolveBgView, resolveBodyFont, resolveMessageStyleTokens, resolveMonoFont, resolveScrimColor, type SampledBg } from './tokens';
+import { getActiveOverlay, resolveAccentTokens, resolveBgView, resolveBodyFont, resolveMessageStyleTokens, resolveMonoFont, resolveScrimColor, resolveTimelineVars, type SampledBg } from './tokens';
 
 export interface RuntimeHooks {
   config?: MuseConfig; onRefresh?: (getChat: () => ChatSnapshot) => void;
@@ -221,7 +221,7 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
     });
     setVars(doc, {
       width: `${cfg.width}px`, mdWidth: mdW ? `${cfg.mdPreviewWidth}px` : '',
-      fontBody: bf, fontMono: mf, fontSize: sz ? `${cfg.fontSize}px` : '', fw: fw ? String(cfg.fontWeight) : '', lineHeight: lh ? String(cfg.lineHeight) : '', letterSpacing: ls ? `${cfg.letterSpacing}em` : '',
+      fontBody: bf, fontMono: mf, fontSize: sz ? `${cfg.fontSize}px` : '', fw: fw ? String(cfg.fontWeight) : '', lineHeight: lh ? String(cfg.lineHeight) : '', letterSpacing: ls ? `${cfg.letterSpacing}em` : '', ...resolveTimelineVars(cfg),
     }); if (light) return;
     applyPhycatThemeVars(cfg, doc); applyAccent(); applyBackground(false);
     safe('customCss', () => applyCustomCss(cfg));
@@ -279,7 +279,7 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
 
   // Token-only preview for slider / picker scrubbing: root vars, accent, message style, background
   // paint and webfonts — no DOM marking scans, no plugin refresh. Release settles via applyAppearance.
-  const applyTokens = (key?: string) => { const light = !!key && /^(width|fontSize|fontWeight|lineHeight|letterSpacing|mdPreviewWidth)$/.test(key); applyRootTokens(light); if (!light) safe('webFonts', syncWebFonts); };
+  const applyTokens = (key?: string) => { const light = !!key && /^(width|fontSize|fontWeight|lineHeight|letterSpacing|mdPreviewWidth|timeline\w+)$/.test(key); applyRootTokens(light); if (!light) safe('webFonts', syncWebFonts); };
   let applying = false;
   const applyAppearance = () => { if (applying) return; applying = true; try { safe('theme', () => syncTheme(false)); try { hooks.onAppearance?.(); } catch {} applyTokens(); runPass({ bg: 'full', rows: 'all', ui: true }); } finally { applying = false; } };
   // Slider/picker release settle: scrubbing already applied every token live, so settling only

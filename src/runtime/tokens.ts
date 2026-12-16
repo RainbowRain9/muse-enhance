@@ -219,3 +219,19 @@ export function resolveMessageStyleTokens(cfg: MuseConfig, pageDark: boolean, sa
     sideBorder: compDark ? 'rgba(255,255,255,.10)' : 'rgba(15,23,42,.09)',
   };
 }
+
+/** Timeline directory material: follow mirrors the bubble (msg*) dimensions live; legacy solid
+ * forces full opacity and no blur without rewriting the stored fields. */
+export function resolveTimelineVars(cfg: MuseConfig): Record<string, string> {
+  const solid = !cfg.timelineFollow && cfg.timelineStyle === 'solid';
+  const [mode, c1, c2, op, blur, sat, rad, border, shadow] = cfg.timelineFollow
+    ? [cfg.msgAiMode, cfg.msgAiColor, cfg.msgAiColor2, cfg.msgAiOpacity, cfg.msgBlur, cfg.msgSaturate, cfg.msgRadius, cfg.msgBorder, cfg.msgShadow]
+    : [cfg.timelineMode, cfg.timelineColor, cfg.timelineColor2, solid ? 100 : cfg.timelineOpacity, solid ? 0 : cfg.timelineBlur, cfg.timelineSaturate, cfg.timelineRadius, cfg.timelineBorder, cfg.timelineShadow];
+  const mix = (c: string) => `color-mix(in srgb, ${c} ${op}%, #0000)`;
+  return {
+    tlBg: mode === 'transparent' ? '#0000' : mode === 'gradient' ? `linear-gradient(135deg, ${mix(c1 as string)}, ${mix(c2 as string)})` : mix(mode === 'color' ? c1 as string : 'var(--tp)'),
+    tlBackdrop: `blur(${blur}px) saturate(${sat}%)`, tlRadius: `${rad}px`,
+    tlBorder: border === 'none' ? '#0000' : border === 'luminous' ? 'color-mix(in srgb, var(--tt) 38%, var(--te))' : 'var(--te)',
+    tlShadow: shadow === 'none' ? 'none' : `${shadow === 'float' ? '0 20px 52px' : '0 12px 36px'} var(--ts), inset 0 1px var(--te)`,
+  };
+}

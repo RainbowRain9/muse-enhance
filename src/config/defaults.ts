@@ -10,6 +10,9 @@ export const TIMELINE_DEFAULTS: TimelineConfig = {
   timelineWidth: 336,
   timelineCompact: false,
   timelineStyle: 'glass',
+  timelineFollow: false, timelineMode: 'auto', timelineColor: '#ffffff', timelineColor2: '#eef2ff',
+  timelineOpacity: 70, timelineBlur: 26, timelineSaturate: 145, timelineRadius: 16,
+  timelineBorder: 'subtle', timelineShadow: 'soft',
   timelineDock: 50,
 };
 export const TIMELINE_RANGES = { timelineOffset: [4, 32], timelineWidth: [260, 420] } as const;
@@ -121,7 +124,7 @@ export const DEFAULTS: MuseConfig = {
 };
 
 export const COLOR_CONFIG_KEYS = new Set<keyof MuseConfig>([
-  'bgColor', 'msgAiColor', 'msgAiColor2', 'msgUserColor', 'msgUserColor2',
+  'bgColor', 'msgAiColor', 'msgAiColor2', 'msgUserColor', 'msgUserColor2', 'timelineColor', 'timelineColor2',
 ]);
 
 const choices = (values: string) => new Set(values.split(' '));
@@ -146,7 +149,10 @@ const ENUM_CONFIG_SETS: Partial<Record<keyof MuseConfig, ReadonlySet<string>>> =
   fontScope: choices('chat global'),
   timelinePosition: choices('left right'),
   timelineTrigger: choices('hover click'),
-  timelineStyle: choices('glass solid'),  codeTheme: choices('auto one-dark tokyo-night tokyo-night-day github-dark github-light catppuccin-mocha catppuccin-latte nord'),
+  timelineStyle: choices('glass solid'),
+  timelineMode: choices('auto color gradient transparent'),
+  timelineBorder: choices('none subtle luminous'),
+  timelineShadow: choices('none soft float'),  codeTheme: choices('auto one-dark tokyo-night tokyo-night-day github-dark github-light catppuccin-mocha catppuccin-latte nord'),
   themeMode: choices('auto light dark'),
   chatSuggestionStyle: choices('rail pill soft'),
   approvalMode: choices('off trusted all'),
@@ -158,6 +164,7 @@ export const RANGES = {
   timelineOffset: [...TIMELINE_RANGES.timelineOffset, 1], timelineWidth: [...TIMELINE_RANGES.timelineWidth, 4], timelineDock: [0, 100, 1],
   bgOverlay: [0, 90, 5], bgBlur: [0, 24, 1], msgAiOpacity: [0, 100, 2], msgUserOpacity: [10, 100, 2],
   msgBlur: [0, 32, 1], msgSaturate: [100, 200, 5], msgRadius: [6, 26, 1],
+  timelineOpacity: [0, 100, 2], timelineBlur: [0, 32, 1], timelineSaturate: [100, 200, 5], timelineRadius: [6, 26, 1],
   fontSize: [12.5, 20, 0.5], fontWeight: [300, 700, 50], lineHeight: [1.35, 2.1, 0.05], letterSpacing: [0, 0.08, 0.005],
 } as const;
 export function sanitizeConfigNumber(key: keyof MuseConfig, n: number): number {
