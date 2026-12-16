@@ -162,7 +162,7 @@ describe('hatch-md-code-header layout (DOM Review 779d7d41)', () => {
       /\.hatch-md-code:has\(pre\[data-mcb-code\]\) \{[^}]*flex-direction: column !important;[^}]*align-items: stretch !important/,
     );
     expect(css).toMatch(
-      /\.hatch-md-code > \.hatch-md-code-header \{[^}]*width: 100% !important;[^}]*justify-content: space-between !important;[^}]*min-height: 40px/,
+      /\.hatch-md-code \.hatch-md-code-header \{[^}]*width: 100% !important;[^}]*justify-content: space-between !important;[^}]*min-height: 40px/,
     );
     expect(css).toMatch(/\.hatch-md-code-header button \{[^}]*min-width: 28px;[^}]*height: 28px/);
     block.dispose();

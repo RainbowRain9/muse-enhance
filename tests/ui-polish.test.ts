@@ -85,3 +85,40 @@ describe('type scale and settings chrome', () => {
     expect(phy).not.toContain('<label>上传 .json 文件<input');
   });
 });
+
+describe('code header and file preview sizing', () => {
+  it('header spans at any depth and native actions are pulled back into flow', () => {
+    const css = read('src/features/code-block/style.css');
+    expect(css).toContain('.hatch-md-code :has(> .hatch-md-code-header) { width: 100% !important; }');
+    expect(css).toMatch(
+      /\.hatch-md-code \.hatch-md-code-header \{ width: 100% !important;[^}]*justify-content: space-between !important;/,
+    );
+    expect(css).toMatch(
+      /\[data-mcb-code-toolbar\] :is\(button,\[role="button"\],a\[download\]\):not\(\.mcb-code-bar \*\) \{ position: static !important;/,
+    );
+    expect(css).toContain(
+      '[data-mcb-code-toolbar] > :not(.mcb-code-bar):has(> :is(button,[role="button"],a[download])) { display: flex !important;',
+    );
+    expect(css).toMatch(/\.mcb-code-language \{ flex: none;/);
+  });
+  it('marks inline file cards by filename + badge + preview, never plain messages', async () => {
+    const { findFileCards } = await import('../src/features/md-preview');
+    document.body.innerHTML = `
+      <div data-message-item="1"><div class="card">
+        <div class="preview">${'母题订正内容预览文字。'.repeat(6)}</div>
+        <div class="foot"><span>MD</span><span>母题59例6.11订正稿.md</span><span>MD</span></div>
+      </div></div>
+      <div data-message-item="2"><p>普通消息提到 notes.md 这个文件名而已，没有预览卡结构。</p></div>`;
+    const cards = findFileCards();
+    expect(cards).toHaveLength(1);
+    expect(cards[0].className).toBe('card');
+  });
+  it('file previews keep a fixed relative size', () => {
+    expect(runtimeCss).toContain(
+      'html.mcb-md-preview [data-mcb-md] { max-width: min(var(--mcb-md-width, 760px), 94%); margin-inline: auto; }',
+    );
+    expect(runtimeCss).toMatch(
+      /\[data-mcb-file-card\] \{ max-width: min\(560px, 88%\) !important; max-height: 420px; overflow: auto;/,
+    );
+  });
+});

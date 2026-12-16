@@ -10,8 +10,10 @@
 .mcb-code-bar [hidden] { display: none !important; }
 :is(div,figure,section):not([data-message-item],[data-message-role],[role="log"]):has(> [data-mcb-code-toolbar]:first-child + :last-child) { padding-block: 0 !important; row-gap: 0 !important; }
 .hatch-md-code:has(pre[data-mcb-code]) { display: flex !important; flex-direction: column !important; align-items: stretch !important; padding: 0 !important; gap: 0 !important; row-gap: 0 !important; border: 0 !important; background: #0000 !important; }
-/* Host header must span the block, not shrink-wrap to ~81px (DOM Review 779d7d41). */
-.hatch-md-code > .hatch-md-code-header { width: 100% !important; display: flex; align-items: center; justify-content: space-between !important; gap: 8px; min-height: 40px; padding: 5px 7px 5px 12px; }
+/* Host header must span the block, not shrink-wrap (DOM Review 779d7d41); the real header may sit
+   under a wrapper, so match at any depth and stretch the wrapper too. */
+.hatch-md-code :has(> .hatch-md-code-header) { width: 100% !important; }
+.hatch-md-code .hatch-md-code-header { width: 100% !important; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between !important; gap: 8px; min-height: 40px; padding: 5px 7px 5px 12px; }
 .hatch-md-code:has(pre[data-mcb-code]) > :not([data-mcb-code-toolbar]):has(pre[data-mcb-code]) { padding: 0 !important; margin: 0 !important; border: 0 !important; background: #0000 !important; }
 .hatch-md-code:has(pre[data-mcb-code]) > .mcb-code-bar { margin-top: 0 !important; }
 .hatch-md-code:has(pre[data-mcb-code]) pre[data-mcb-code] { margin-bottom: 0 !important; }
@@ -21,11 +23,15 @@
   flex-flow: row nowrap !important; opacity: 1 !important; pointer-events: auto !important; gap: 4px !important;
   padding: 5px 7px 5px 12px !important; margin: 0 !important; min-height: 40px; height: auto !important;
 }
-[data-mcb-code-toolbar] > .mcb-code-bar { flex: 1 1 0%; order: -1; min-height: 28px; padding: 0; margin: 0; border: 0; background: #0000; }
+[data-mcb-code-toolbar] > .mcb-code-bar { flex: 1 1 auto; min-width: 0; order: -1; min-height: 28px; padding: 0; margin: 0; border: 0; background: #0000; }
 [data-mcb-code-toolbar]:has(> .mcb-code-bar[data-folded="true"]) { border-radius: 12px; }
-[data-mcb-code-toolbar] > :not(.mcb-code-bar):is(button,[role="button"],a[download],:has(button,[role="button"],a[download])) { position: relative !important; inset: auto !important; flex: none !important; width: auto !important; margin: 0 !important; }
+[data-mcb-code-toolbar] > :not(.mcb-code-bar):is(button,[role="button"],a[download],:has(button,[role="button"],a[download])) { position: relative !important; inset: auto !important; flex: none !important; width: auto !important; margin: 0 0 0 auto !important; }
+/* Native actions may be wrapped and absolutely positioned by host utility classes; pull every
+   depth back into flow so copy/download sit side by side at the right, never stacked at the left. */
+[data-mcb-code-toolbar] :is(button,[role="button"],a[download]):not(.mcb-code-bar *) { position: static !important; inset: auto !important; transform: none !important; flex: none !important; margin: 0 !important; }
+[data-mcb-code-toolbar] > :not(.mcb-code-bar):has(> :is(button,[role="button"],a[download])) { display: flex !important; align-items: center; gap: 4px; }
 .mcb-code-dots { width: 9px; height: 9px; flex: none; margin-right: 35px; border-radius: 50%; background: #ff605c; box-shadow: 13px 0 #ffbd44, 26px 0 #28c840; }
-.mcb-code-language { min-width: 0; padding: 2px 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 6px; background: var(--mcb-code-hover); font-weight: 600; }
+.mcb-code-language { flex: none; min-width: 0; padding: 2px 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 6px; background: var(--mcb-code-hover); font-weight: 600; }
 .mcb-code-count { margin-inline: 4px auto; white-space: nowrap; color: var(--mcb-code-muted); font-variant-numeric: tabular-nums; }
 .mcb-code-bar button, .hatch-md-code-header button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: none; min-width: 28px; height: 28px; appearance: none; padding: 0 7px; border: 0; border-radius: 7px; background: #0000; color: inherit; font: inherit; cursor: pointer; transition: background-color .14s, color .14s; }
 .mcb-code-bar button:hover, .hatch-md-code-header button:hover, .mcb-code-bar button[aria-pressed="true"] { background: var(--mcb-code-hover); }

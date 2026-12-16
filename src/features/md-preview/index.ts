@@ -25,11 +25,28 @@ export function findMarkdownPreviews(root: ParentNode = document): HTMLElement[]
   return cands.filter((el) => !cands.some((other) => other !== el && other.contains(el)));
 }
 
-const marked = new Set<Element>(), phyMarked = new Set<Element>();
+const marked = new Set<Element>(), phyMarked = new Set<Element>(), fileMarked = new Set<Element>();
+const FILE_RE = /\S+\.(md|markdown|txt|json|pdf|docx?|xlsx?|csv|png|jpe?g|zip)$/i;
+/** Inline attachment preview cards in chat: a filename leaf + extension badge + preview text.
+ * Smallest ancestor holding all three (never the message row itself); no match, no marking. */
+export function findFileCards(root: ParentNode = document): HTMLElement[] {
+  const out = new Set<HTMLElement>();
+  for (const leaf of root.querySelectorAll<HTMLElement>('[data-message-item] :is(span,div,p)')) {
+    if (leaf.childElementCount || leaf.closest('pre,code,a,button,[data-mcb-gen]')) continue;
+    const name = (leaf.textContent || '').trim(), ext = name.match(FILE_RE)?.[1];
+    if (!ext || name.length > 120) continue;
+    for (let el = leaf.parentElement, d = 0; el && d < 5 && !el.matches('[data-message-item]'); el = el.parentElement, d++) {
+      const badge = [...el.querySelectorAll<HTMLElement>('span,div')].some((n) => !n.childElementCount && (n.textContent || '').trim().toUpperCase() === ext.toUpperCase());
+      if (badge && (el.textContent || '').trim().length > name.length + 40 && el.childElementCount <= 5) { out.add(el); break; }
+    }
+  }
+  return [...out].filter((el) => ![...out].some((o) => o !== el && o.contains(el)));
+}
 const revert = (el: Element) => { revertCallouts(el); revertHighlights(el); };
 
 export function syncMarkdownPreviews(cfg: MuseConfig, root: ParentNode = document): HTMLElement[] {
   const list = cfg.mdPreview ? findMarkdownPreviews(root) : [];
+  syncAttrSet(fileMarked, new Set(cfg.mdPreview ? findFileCards(root) : []), 'data-mcb-file-card');
   const next = new Set<Element>(list);
   const phyNext = new Set<Element>(cfg.mdPreview && cfg.mdPreviewPhycat ? list : []);
   for (const el of marked) if (!phyNext.has(el)) revert(el);
@@ -48,7 +65,7 @@ const apply = (ctx: FeatureContext) => {
   const signature = () => {
     const cands = document.querySelectorAll(CAND);
     let kids = 0; for (const c of cands) kids += c.childElementCount;
-    return [location.href, cfg.mdPreviewPhycat, cfg.phycat, cfg.phycatCallout, cfg.phycatMark, cands.length, kids, marked.size].join('|');
+    return [location.href, cfg.mdPreviewPhycat, cfg.phycat, cfg.phycatCallout, cfg.phycatMark, cands.length, kids, marked.size, document.querySelectorAll(ROW).length, fileMarked.size].join('|');
   };
   if (signature() === lastSig && [...marked].every((el) => el.isConnected)) {
     if (cfg.mdPreviewPhycat && marked.size) enhancePhycat(cfg, marked);
@@ -62,6 +79,7 @@ const dispose = () => {
   for (const el of marked) revert(el);
   syncAttrSet(marked, new Set(), ATTR);
   syncAttrSet(phyMarked, new Set(), PHY_ATTR);
+  syncAttrSet(fileMarked, new Set(), 'data-mcb-file-card');
 };
 
 export const mdPreviewPlugin: FeaturePlugin = { id: 'md-preview', name: '文件预览 Markdown 美化', init: apply, onRefresh: apply, onAppearance: apply, dispose };
