@@ -89,9 +89,9 @@ AA3 之前零行为变化。AA3 起默认是「只放行可信清单」，可信
 
 ## AA7 活动记录与从记录生成规则
 
-- [ ] **记录视图** — 最近活动：`allowed` / `pending` / `handled` 行与证据合并（`markConflicts`、`shareEvidence`），导出。
-- [ ] **从记录生成规则** — `trust.ts`（移植上游 `trust.js`）：可信行上的「信任」（任意会话 / 仅此会话）、`Undo`、见过购买的权限类型不再提供信任。验收：上游 `trust.test.js` 用例搬入；撤销后规则回到之前的状态（属性测试）。
-- [ ] **清单与记录的导出 / 导入** — 对应上游 options 页的设置导出 / 导入，走 `sanitizeSettings`。
+- [x] **记录视图** — 最近活动：`allowed` / `pending` / `handled` 行与证据合并（`markConflicts`、`shareEvidence`），导出。（完成 2026-12-16：视图在 AA6 落地（rowLabel 中文标签 + 结果状态），本批接上信任 / 撤销与导出（复制 JSON，附活动记录含域名与会话名的提示）。）
+- [x] **从记录生成规则** — `trust.ts`（移植上游 `trust.js`）：可信行上的「信任」（任意会话 / 仅此会话）、`Undo`、见过购买的权限类型不再提供信任。验收：上游 `trust.test.js` 用例搬入；撤销后规则回到之前的状态（属性测试）。（完成 2026-12-16：纯函数逐行移植（rowInput/scopeOf/picks/eligible/covered/boughtType/trustable/offers/trustPlan/undoPatch/rowStates）；UI 胶水改由设置模块承担（上游 controls() 面向 popup DOM，本项目行渲染在效率增强栏）；`tests/auto-approve-trust.test.ts` 19 条——Trust 写入 == Waiting 同卡同作用域（网站行）/ == 权限类型规则（操作与上传行）、逐用例资格判定、Undo 精确还原（含 elsewhere 变更后失效与新增规则撤除）、boughtType、rowStates。撤销后规则复原用穷举 START × 三种卡断言。）
+- [x] **清单与记录的导出 / 导入** — 对应上游 options 页的设置导出 / 导入，走 `sanitizeSettings`。（完成 2026-12-16：效率增强栏「清单与记录导出 / 导入」折叠组——复制 `{v:1,rules,state}` JSON + textarea 导入，走 `sanitizeApprovalRules` / `sanitizeApprovalState`；导入失败提示在 summary 行。）
 
 ---
 

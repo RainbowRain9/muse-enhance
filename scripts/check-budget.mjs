@@ -36,7 +36,9 @@ console.log(JSON.stringify({ bytes, gzip, lines, tooLong }));
 // AA3 wiring then measured 8,567 lines / 447.1 kB / 127.7 kB — past that projection (§11 undercounted
 // the ported volume) — so Rain approved a second one-shot raise to the revised end state +3%
 // (490 kB / 137 kB / 9,600 lines); still reclaimed at AA8.
-if (bytes > 490000 || gzip > 137000 || lines > 9600 || tooLong.length) {
+// AA7 (trust + export/import) then measured 483.1 kB / 137.7 kB gzip / 9,560 lines with nothing left to
+// cut, so Rain approved a minimal gzip bump 137 -> 138 kB (bytes/lines unchanged) on 2026-12-16.
+if (bytes > 490000 || gzip > 138000 || lines > 9600 || tooLong.length) {
   console.error('Release blocked: userscript or source exceeds the §2.4 budget.');
   process.exitCode = 1;
 }
