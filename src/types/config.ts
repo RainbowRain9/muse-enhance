@@ -19,6 +19,8 @@ export type MsgShadowStyle = 'none' | 'soft' | 'float';
 export type EntryMode = 'native' | 'topbar' | 'floating';
 export type ThemeMode = 'auto' | 'light' | 'dark';
 export type ChatSuggestionStyle = 'rail' | 'pill' | 'soft';
+/** 自动审批总开关；`'off'` 时零点击。上游是 `enabled` + `mode` 两个键，这里合成一个三态。 */
+export type ApprovalMode = 'off' | 'trusted' | 'all';
 export type SettingsTabId = 'appearance' | 'bubbles' | 'typography' | 'markdown' | 'layout' | 'general';
 export type CodeThemeId =
   | 'auto'
@@ -57,7 +59,18 @@ export interface MdPreviewConfig {
   mdPreviewWidth: number;
 }
 
-export interface MuseConfig extends CodeBlockConfig, TimelineConfig, MdPreviewConfig {
+/** 自动审批标量配置；可信清单等活动数据不在这里，见 src/config/approval-rules.ts。 */
+export interface ApprovalConfig {
+  approvalMode: ApprovalMode;
+  /** 「全部放行」下是否含发帖 / 发邮件等操作类（上游 includeActions）。 */
+  approvalActions: boolean;
+  /** 优先点「始终允许」（上游 preferAlways）。 */
+  approvalAlways: boolean;
+  /** 自动展开后台审批（上游 openBackground）。 */
+  approvalBackground: boolean;
+}
+
+export interface MuseConfig extends CodeBlockConfig, TimelineConfig, MdPreviewConfig, ApprovalConfig {
   width: number;
   bubbles: boolean;
   polish: boolean;

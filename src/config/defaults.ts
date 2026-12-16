@@ -1,5 +1,5 @@
 import { clamp, normalizeHex } from '../core/utils';
-import type { CodeBlockConfig, EntryMode, MdPreviewConfig, MuseConfig, TimelineConfig } from '../types/config';
+import type { ApprovalConfig, CodeBlockConfig, EntryMode, MdPreviewConfig, MuseConfig, TimelineConfig } from '../types/config';
 import { BG_PRESETS, FONT_PRESETS, MONO_PRESETS, PHYCAT_THEMES } from './presets';
 
 export const TIMELINE_DEFAULTS: TimelineConfig = {
@@ -26,6 +26,13 @@ export const MD_PREVIEW_DEFAULTS: MdPreviewConfig = {
   mdPreviewPhycat: true,
   mdPreviewWidth: 0,
 };
+/** 与上游 muse-auto-approve 1.6.0 的 SETTINGS_DEFAULTS 逐项对照：enabled:true + mode:'trusted'、preferAlways、openBackground:true、includeActions:false。 */
+export const APPROVAL_DEFAULTS: ApprovalConfig = {
+  approvalMode: 'trusted',
+  approvalActions: false,
+  approvalAlways: true,
+  approvalBackground: true,
+};
 export const MAX_CODE_FOLD_AFTER = 200;
 export const MAX_CUSTOM_CSS = 32768;
 
@@ -48,6 +55,7 @@ export const DEFAULTS: MuseConfig = {
   ...CODE_BLOCK_DEFAULTS,
   ...TIMELINE_DEFAULTS,
   ...MD_PREVIEW_DEFAULTS,
+  ...APPROVAL_DEFAULTS,
   width: 1180,
   bubbles: true,
   polish: true,
@@ -140,6 +148,7 @@ const ENUM_CONFIG_SETS: Partial<Record<keyof MuseConfig, ReadonlySet<string>>> =
   codeTheme: choices('auto one-dark tokyo-night tokyo-night-day github-dark github-light catppuccin-mocha catppuccin-latte nord'),
   themeMode: choices('auto light dark'),
   chatSuggestionStyle: choices('rail pill soft'),
+  approvalMode: choices('off trusted all'),
 };
 
 // Slider step is a UI increment, not the precision of an imported value (e.g. lineHeight 1.78).
