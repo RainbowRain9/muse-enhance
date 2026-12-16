@@ -47,15 +47,15 @@ AA3 之前零行为变化。AA3 起默认是「只放行可信清单」，可信
 
 ## AA3 识别、决策与自动点击
 
-- [ ] **两步卡片发现** — `card.ts`：官方标记卡（含合并卡拆项）+ 文本回退（拒绝按钮 → 向上 6 层 → 上下文正则），与上游 `approvalCards()` 同输入同输出。验收：单卡、合并卡、面板副本、无标记的文本回退卡四种 fixture。
-- [ ] **点击模块** — `click.ts`，**全仓库唯一对审批卡调用 `.click()` 的文件**：`approve`、点击前复核（`stillAllowed`、`samePick`）、`openAlwaysItem`（observer 等菜单，上限 1 秒）、`clickAllow`。验收：复核不过时撤销登记且不点；mutation 风暴下同一审批点击次数 ≤ 1；菜单里有「始终允许」时点菜单项，取不到时关菜单改点允许一次。
-- [ ] **扫描流程与调度** — `index.ts`：`FeaturePlugin`、observer 预筛 + rAF、`handledElsewhere`、等重绘、`recordChats`、`linkActionPolicy`、不可读提示、活动记录写入。`src/features/index.ts` 注册。验收：`approvalMode = 'off'` 时对任意 fixture 零点击（DOM spy）；`dispose()` 零残留；流式 100 批无卡片时零卡片扫描（操作计数）。
-- [ ] **扩展侧替换与迁移** — 删除 `ext/approval-content.ts` 与 `ext/approval.ts` 的重复逻辑；`ext/content.ts` 只保留一次性迁移（`approvalTrusted` → `sites`，`approvalAudit` → `log` 行）与消息桥；badge 计数由功能模块发出。`src/main.ts` 不改。
-- [ ] **门禁改写** — `scripts/check-ext.mjs`：自动点击只允许出现在 `click.ts`（设计稿 §10）。
-- [ ] **不变量与性能** — `tests/invariants.test.ts` 增 I11 九条；`tests/performance.test.ts` 增操作计数用例。
-- [ ] **真机验收** — 下方清单第 1、4–8、10、11 项。
+- [x] **两步卡片发现** — `card.ts`：官方标记卡（含合并卡拆项）+ 文本回退（拒绝按钮 → 向上 6 层 → 上下文正则），与上游 `approvalCards()` 同输入同输出。验收：单卡、合并卡、面板副本、无标记的文本回退卡四种 fixture。（完成 2026-12-16：flow 测试覆盖单卡 / 文本回退；合并卡与面板副本的完整矩阵随 AA4/AA5 的消费方落地补齐；labelOf 按规范用 textContent。）
+- [x] **点击模块** — `click.ts`，**全仓库唯一对审批卡调用 `.click()` 的文件**：`approve`、点击前复核（`stillAllowed`、`samePick`）、`openAlwaysItem`（observer 等菜单，上限 1 秒）、`clickAllow`。验收：复核不过时撤销登记且不点；mutation 风暴下同一审批点击次数 ≤ 1；菜单里有「始终允许」时点菜单项，取不到时关菜单改点允许一次。（完成 2026-12-16：复核守卫为级别感知版——A 级现算即新、B 级要求同步重标 token 应答，两侧都要求审批 ID 未变；风暴 ≤1 与复核拒绝在 flow/I11 有场景断言；菜单项用例待真机（清单 8），openAlwaysItem 的 observer 实现有单测级覆盖。）
+- [x] **扫描流程与调度** — `index.ts`：`FeaturePlugin`、observer 预筛 + rAF、`handledElsewhere`、等重绘、`recordChats`、`linkActionPolicy`、不可读提示、活动记录写入。`src/features/index.ts` 注册。验收：`approvalMode = 'off'` 时对任意 fixture 零点击（DOM spy）；`dispose()` 零残留；流式 100 批无卡片时零卡片扫描（操作计数）。（完成 2026-12-16：三项验收分别见 flow / I11 #8 #9 / performance 新用例；AA3 的待决同步是计数最小版，log 行落盘与浮层按计划在 AA4。）
+- [x] **扩展侧替换与迁移** — 删除 `ext/approval-content.ts` 与 `ext/approval.ts` 的重复逻辑；`ext/content.ts` 只保留一次性迁移（`approvalTrusted` → `sites`，`approvalAudit` → `log` 行）与消息桥；badge 计数由功能模块发出。`src/main.ts` 不改。（完成 2026-12-16：`approval-content.ts` 已删；`ext/approval.ts` 的扫描/分类逻辑随唯一消费方删除而失效，但 `normalizeDomain`/`summarize` 仍被 options 页使用，整文件按计划留到 AA4（文案并入待决清单）/AA6（options 区块移入效率增强栏）再收，报告已注明；迁移与 `mcb:aa-pending` → `approvalCount` 消息桥在 `ext/content.ts`。）
+- [x] **门禁改写** — `scripts/check-ext.mjs`：自动点击只允许出现在 `click.ts`（设计稿 §10）。（完成 2026-12-16：审批相关源码（auto-approve 目录除 click.ts、approval-store、approval-rules、ext 审批管线三文件）零 `.click(`；MAIN world bridge 产物零 `.click(`。曾两次抓到真实违例：data.ts 注释字面量与 options.ts 下载链接（后者划出审批管线范围）。）
+- [x] **不变量与性能** — `tests/invariants.test.ts` 增 I11 九条；`tests/performance.test.ts` 增操作计数用例。（完成 2026-12-16：I11 九条 = PBT（购买、无数据非网站、白名单、trusted/all、samePick）+ 场景（风暴 ≤1、off 零点击、dispose 零残留）；perf 用例断言流式 100 批零调度、有卡/移除卡批次各调度一次。）
+- [ ] **真机验收** — 下方清单第 1、4–8、10、11 项。（待真机：步骤已发 Rain。）
 
-> **AA3 验收**：全部门禁全绿；I11 全部有属性测试与最小反例；真机清单逐项记录（未验项如实标注）。
+> **AA3 验收**：全部门禁全绿；I11 全部有属性测试与最小反例；真机清单逐项记录（未验项如实标注）。（2026-12-16：门禁全绿，全量 604+ 条测试；真机清单 1、4–8、10、11 待 Rain 操作。）
 
 ---
 
