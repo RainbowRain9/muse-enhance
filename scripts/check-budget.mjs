@@ -30,7 +30,10 @@ console.log(JSON.stringify({ bytes, gzip, lines, tooLong }));
 // 112.4 kB / 6,721 lines after compression, so caps rose to 396 kB / 113 kB / 6,740 lines.
 // Callout line-icon set + pill title + fold/watermark motion then measured 397.6 kB / gzip
 // 113.5 kB / 6,757 lines, so caps rose to 399 kB / 114.5 kB / 6,775 lines.
-if (bytes > 399000 || gzip > 114500 || lines > 6775 || tooLong.length) {
+// Stage 6 auto-approve (AA1): ported pure modules alone put src at 7,315 lines with nothing left to
+// cut, and design §11 projects +1,000-1,300 lines / +45-60 kB by AA8. Rain picked a one-shot raise to
+// the projected end state +3% (460 kB / 132 kB / 8,100 lines) on 2026-12-16; slack is reclaimed at AA8.
+if (bytes > 460000 || gzip > 132000 || lines > 8100 || tooLong.length) {
   console.error('Release blocked: userscript or source exceeds the §2.4 budget.');
   process.exitCode = 1;
 }
