@@ -88,19 +88,17 @@ export function mountSettings(
   const focus = (el?: HTMLElement | null) => el?.focus({ preventScroll: true });
   const tabs = settingsEl.querySelectorAll<HTMLButtonElement>('.mcb-v2-tab-btn'), panels = settingsEl.querySelectorAll<HTMLElement>('.mcb-v2-panel');
   const panelOf = (id: SettingsTabId) => q(`[data-v2-panel="${id}"]`);
-  let syncFrame = 0;
-  // Token scrubbing (slider / picker input) previews via root tokens only and coalesces panel sync
-  // to one per frame; the release `change` (and every structural edit) settles with a full commit,
-  // so the resting state is identical to a full applyAppearance.
+  let syncFrame = 0, tokenKey = '';
+  // Scrub: save+token apply coalesce to one frame, no panel sync; release settles once.
   const commit = (key?: string, settle?: boolean) => {
-    clearStaleActiveTheme(cfg, resolveEffectiveTone(cfg.themeMode, isDark())); saveConfig(cfg);
     if (key && TOKEN_KEYS.has(key) && runtime) {
-      if (settle) { cancelAnimationFrame(syncFrame); syncFrame = 0; runtime.settleTokens(); syncAll(); return; }
-      runtime.applyTokens();
-      if (!syncFrame) syncFrame = requestAnimationFrame(() => { syncFrame = 0; syncAll(); });
+      tokenKey = key;
+      if (settle) { cancelAnimationFrame(syncFrame); syncFrame = 0; clearStaleActiveTheme(cfg, resolveEffectiveTone(cfg.themeMode, isDark())); saveConfig(cfg); runtime.settleTokens(); syncAll(); return; }
+      if (!syncFrame) syncFrame = requestAnimationFrame(() => { syncFrame = 0; clearStaleActiveTheme(cfg, resolveEffectiveTone(cfg.themeMode, isDark())); saveConfig(cfg); runtime.applyTokens(tokenKey); });
       return;
     }
     cancelAnimationFrame(syncFrame); syncFrame = 0;
+    clearStaleActiveTheme(cfg, resolveEffectiveTone(cfg.themeMode, isDark())); saveConfig(cfg);
     (applyAppearance ?? onAppearance)?.(); syncAll();
   };
   const saveMsg = q('#mcb-v2-save-msg');

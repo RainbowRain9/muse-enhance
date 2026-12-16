@@ -125,9 +125,9 @@ describe('batch3 commit grading', () => {
       blur.dispatchEvent(new Event('input', { bubbles: true }));
     }
     expect(appearances).toBe(0); // no full applyAppearance while scrubbing
+    expect(document.getElementById('mcb-msg-blur-val')?.textContent).toBe('20px'); // badge paints synchronously
+    await frames(); // save + token apply coalesce to one frame
     expect(document.documentElement.style.getPropertyValue('--mcb-msg-backdrop')).toContain('blur(20px)'); // live preview
-    await frames();
-    expect(document.getElementById('mcb-msg-blur-val')?.textContent).toBe('20px'); // coalesced panel sync
     blur.dispatchEvent(new Event('change', { bubbles: true }));
     expect(appearances).toBe(1); // exactly one settling full apply
 

@@ -47,13 +47,10 @@ export function fields<T extends Partial<MuseConfig>>(cfg: T, commit: (key?: str
     if (extra) col.append(extra);
     if (extra?.classList.contains('mcb-v2-subnote')) input.setAttribute('aria-describedby', extra.id);
     const field = () => key === 'bgOverlay' && cfg.bgMode !== 'image' ? 'bgToneOverlay' : key;
-    input.oninput = () => { values[field()] = sanitizeConfigNumber(key, input.valueAsNumber); save(field()); };
+    const paint = () => { const n = Number(values[field()]); badge.textContent = typeof unit === 'string' ? n + unit : unit(n); input.setAttribute('aria-valuetext', badge.textContent); };
+    input.oninput = () => { values[field()] = sanitizeConfigNumber(key, input.valueAsNumber); paint(); save(field()); };
     input.onchange = () => commit(field(), true); // release/blur settles token scrubbing (no row rescan)
-    syncers.push(() => {
-      const n = Number(values[field()]); input.value = String(Math.max(min, n));
-      badge.textContent = typeof unit === 'string' ? n + unit : unit(n);
-      input.setAttribute('aria-valuetext', badge.textContent);
-    });
+    syncers.push(() => { input.value = String(Math.max(min, Number(values[field()]))); paint(); });
     return col;
   };
   const seg = <K extends Keys<T, string>>(id: string, key: K, attr: string, items: [T[K] & string, string][], label?: string, save = commit) => {

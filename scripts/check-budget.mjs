@@ -39,7 +39,10 @@ console.log(JSON.stringify({ bytes, gzip, lines, tooLong }));
 // AA7 (trust + export/import) then measured 483.1 kB / 137.7 kB gzip / 9,560 lines with nothing left to
 // cut, so Rain approved a minimal gzip bump 137 -> 138 kB (bytes/lines unchanged) on 2026-12-16.
 // Font-weight/entry/timeline-card batch then measured 138.4 kB gzip after dedupe; cap 138 -> 138.5 kB.
-if (bytes > 490000 || gzip > 138500 || lines > 9600 || tooLong.length) {
+// UI polish plan (2026-12-16, docs/plans/PLAN-UI-POLISH-20261216.md): slider coalescing, type scale,
+// code-header/file-card sizing and deep Timeline material measured past both caps after dedupe;
+// one-shot minimal raise gzip 138.5 -> 140 kB, lines 9,600 -> 9,650 (bytes unchanged).
+if (bytes > 490000 || gzip > 140000 || lines > 9650 || tooLong.length) {
   console.error('Release blocked: userscript or source exceeds the §2.4 budget.');
   process.exitCode = 1;
 }

@@ -20,7 +20,7 @@ export function createPhycatControls(cfg: MuseConfig, commit: () => void) {
     <div class="mcb-v2-btn-row">${button('phy-custom-export','复制 JSON')}${button('phy-custom-delete','删除')}</div>
     <a href="https://sumruler.github.io/obsidian-theme-phycat/color-generator/index.html" target="_blank" rel="noopener noreferrer">打开配色生成器 ↗</a>
     <label>配色名称<input type="text" maxlength="24" placeholder="可选"></label>
-    <label>上传 .json 文件<input type="file" accept=".json,application/json"></label>
+    <label class="mcb-btn mcb-upload-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0 4 4m-4-4L8 8"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg><span>上传 .json 文件</span><input type="file" accept=".json,application/json"></label>
     <label>或粘贴 JSON<textarea id="mcb-phy-import-text" spellcheck="false" placeholder="支持浅色、深色或双模"></textarea></label>
     <div class="mcb-v2-btn-row">${button('phy-import-apply','新建并应用')}${button('phy-import-update','补入当前配色')}</div>
     <div class="mcb-v2-io-msg" role="status" aria-live="polite"></div></div>`);
@@ -45,7 +45,7 @@ export function createPhycatControls(cfg: MuseConfig, commit: () => void) {
     const f = file.files?.[0]; if (!f) return;
     file.value = '';
     if (f.size > MAX_PHYCAT_JSON_CHARS) return say(`文件过大，上限 ${MAX_PHYCAT_JSON_CHARS / 1024}KB`);
-    try { text.value = await f.text(); say('已读取文件，请选择新建或补入'); }
+    try { text.value = await f.text(); say(`已读取 ${f.name}，请选择新建或补入`); }
     catch { say('文件读取失败'); }
   };
   const apply = (update: boolean) => {

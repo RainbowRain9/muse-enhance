@@ -18,7 +18,7 @@ export interface RuntimeHooks {
   onAppearance?: () => void; onThemeToneChange?: (dark: boolean) => void; onBgStateChange?: () => void; onConfigSync?: () => void;
 }
 export interface RuntimeHandle {
-  applyAppearance: () => void; applyTokens: () => void; settleTokens: () => void; refreshNow: () => void; cycleWidth: () => void; getChat: () => ChatSnapshot;
+  applyAppearance: () => void; applyTokens: (key?: string) => void; settleTokens: () => void; refreshNow: () => void; cycleWidth: () => void; getChat: () => ChatSnapshot;
   getDiagnostics: () => Record<string, unknown>; getLocalBgUrl: () => string; getBgLoadError: () => string;
   getSampledBgRgb: () => RgbTuple | null; uploadLocalBg: (file: File) => Promise<{ ok: boolean; error?: string }>;
   clearLocalBg: () => Promise<void>; dispose: () => void;
@@ -208,7 +208,7 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
   // Accent follows the same tone signal as the Phycat variables, so light/dark and theme switches stay in step.
   const applyAccent = () => setVars(doc, resolveAccentTokens(cfg, doc.classList.contains('mcb-dark')), '--');
 
-  const applyRootTokens = () => {
+  const applyRootTokens = (light = false) => {
     const bf = resolveBodyFont(cfg), mf = resolveMonoFont(cfg);
     const sz = Number(cfg.fontSize) >= 13, fw = !!bf || Number(cfg.fontWeight) !== 400, lh = Number(cfg.lineHeight) >= 1.4, ls = Number(cfg.letterSpacing) > 0;
     const mdW = !!cfg.mdPreview && Number(cfg.mdPreviewWidth) >= 680;
@@ -222,7 +222,7 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
     setVars(doc, {
       width: `${cfg.width}px`, mdWidth: mdW ? `${cfg.mdPreviewWidth}px` : '',
       fontBody: bf, fontMono: mf, fontSize: sz ? `${cfg.fontSize}px` : '', fw: fw ? String(cfg.fontWeight) : '', lineHeight: lh ? String(cfg.lineHeight) : '', letterSpacing: ls ? `${cfg.letterSpacing}em` : '',
-    });
+    }); if (light) return;
     applyPhycatThemeVars(cfg, doc); applyAccent(); applyBackground(false);
     safe('customCss', () => applyCustomCss(cfg));
   };
@@ -279,7 +279,7 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
 
   // Token-only preview for slider / picker scrubbing: root vars, accent, message style, background
   // paint and webfonts — no DOM marking scans, no plugin refresh. Release settles via applyAppearance.
-  const applyTokens = () => { applyRootTokens(); safe('webFonts', syncWebFonts); };
+  const applyTokens = (key?: string) => { const light = !!key && /^(width|fontSize|fontWeight|lineHeight|letterSpacing|mdPreviewWidth)$/.test(key); applyRootTokens(light); if (!light) safe('webFonts', syncWebFonts); };
   let applying = false;
   const applyAppearance = () => { if (applying) return; applying = true; try { safe('theme', () => syncTheme(false)); try { hooks.onAppearance?.(); } catch {} applyTokens(); runPass({ bg: 'full', rows: 'all', ui: true }); } finally { applying = false; } };
   // Slider/picker release settle: scrubbing already applied every token live, so settling only

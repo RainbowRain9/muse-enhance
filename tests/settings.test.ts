@@ -707,7 +707,7 @@ describe('Stage 3: seven-column workspace', () => {
     // One radius, one 1px border and one secondary-text scale for cards and inputs.
     expect(css).toMatch(/\.mcb-msg-preset,\.mcb-preview,\.mcb-theme-card\) \{ border-radius: var\(--v2-radius\); \}/);
     expect(css).toMatch(
-      /\.mcb-theme-card,\.mcb-v2-peek-btn,\.mcb-v2-top-tabs,\.mcb-btn,\.mcb-code-theme-tile,\.mcb-v2-theme-banner,\.mcb-v2-theme-banner-btn\), #mcb-settings :is\(select,textarea,input\[type="text"\],input\[type="color"\],\.mcb-seg\) \{ border: 1px solid var\(--mcb-border\); \}/,
+      /\.mcb-theme-card,\.mcb-v2-peek-btn,\.mcb-v2-top-tabs,\.mcb-btn,\.mcb-code-theme-tile,\.mcb-v2-theme-banner,\.mcb-v2-theme-banner-btn,\.mcb-upload-btn\), #mcb-settings :is\(select,textarea,input\[type="text"\],input\[type="color"\],\.mcb-seg\) \{ border: 1px solid var\(--mcb-border\); \}/,
     );
     expect(block(/\.mcb-v2-tab-sub,\.mcb-theme-slot-note,\.mcb-theme-desc\), #mcb-settings summary \{/)).toMatch(
       /color: var\(--mcb-muted\); font-size: 11\.5px;/,
