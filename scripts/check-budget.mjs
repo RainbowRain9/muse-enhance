@@ -33,7 +33,10 @@ console.log(JSON.stringify({ bytes, gzip, lines, tooLong }));
 // Stage 6 auto-approve (AA1): ported pure modules alone put src at 7,315 lines with nothing left to
 // cut, and design §11 projects +1,000-1,300 lines / +45-60 kB by AA8. Rain picked a one-shot raise to
 // the projected end state +3% (460 kB / 132 kB / 8,100 lines) on 2026-12-16; slack is reclaimed at AA8.
-if (bytes > 460000 || gzip > 132000 || lines > 8100 || tooLong.length) {
+// AA3 wiring then measured 8,567 lines / 447.1 kB / 127.7 kB — past that projection (§11 undercounted
+// the ported volume) — so Rain approved a second one-shot raise to the revised end state +3%
+// (490 kB / 137 kB / 9,600 lines); still reclaimed at AA8.
+if (bytes > 490000 || gzip > 137000 || lines > 9600 || tooLong.length) {
   console.error('Release blocked: userscript or source exceeds the §2.4 budget.');
   process.exitCode = 1;
 }
