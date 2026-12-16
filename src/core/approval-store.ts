@@ -260,3 +260,12 @@ export function shareEvidence(log: ApprovalLogEntry[], item: Partial<WaitingItem
   const evidence = rows.map(loggedEvidence).reduce(mergeEvidence, evidenceOf(item));
   return { evidence, log: rows.length ? log.map((e) => (rows.includes(e) ? { ...e, ...logEvidence(evidence) } : e)) : log };
 }
+
+// 右側面板和批次卡的等待合併（content.js addWaiting）：同一鍵保留較早時間戳，证据并合；
+// 输入不一致记 inputChanged。keepEarlier 供预览行保留较早的来源信息。
+export function addWaiting(waiting: Map<string, WaitingItem>, item: WaitingItem, keepEarlier = false): void {
+  const prev = waiting.get(item.key);
+  if (!prev) return void waiting.set(item.key, item);
+  const inputChanged = !!prev.inputChanged || !!item.inputChanged || !sameInput(ruleInput(prev), ruleInput(item));
+  waiting.set(item.key, { ...(keepEarlier ? prev : item), ...mergeCards(prev, item), ...(inputChanged && { inputChanged: true }) });
+}

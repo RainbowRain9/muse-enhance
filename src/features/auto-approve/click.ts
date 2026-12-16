@@ -3,17 +3,20 @@
 // approve（登记 + 点击前复核 + 活动记录）、clickAllow（菜单内「始终允许」）、openAlwaysItem、
 // stillAllowed、releaseRefused。调度与状态归 index.ts，经 ScanCtx 注入；存储写入经 approval-store。
 
-import { carriedInput, evidenceOf, logEvidence, markConflicts, markInputChanged, mergeCards, patchApprovalState, shareEvidence } from '../../core/approval-store';
+import { addWaiting, carriedInput, evidenceOf, logEvidence, markConflicts, markInputChanged, mergeCards, patchApprovalState, shareEvidence } from '../../core/approval-store';
 import { LOG_LIMIT } from '../../config/approval-rules';
 import type { ApprovalLogEntry, ApprovalState, WaitingItem } from '../../config/approval-rules';
 import { canAutoApprove, clickTarget, samePick } from './decide';
 import type { ApprovalPolicy } from './decide';
-import { ALWAYS_RE, cardKey, type ApprovalCardInfo } from './labels';
-import { approvalDataLevel, readCard } from './data';
-import { cardOf, cardState, findAllowButtons, isClickable, labelOf, takesTextRulesMarked, type CardButtons } from './card';
+import { ALWAYS_RE, APPROVALS_TAB_RE, cardKey, type ApprovalCardInfo } from './labels';
+import { approvalDataLevel, freshCardData, readCard } from './data';
+import { cardOf, cardState, findAllowButtons, isClickable, labelOf, takesTextRulesMarked, PREVIEW_SELECTOR, BACKGROUND_SURFACE_SELECTOR, previewCardOf, type CardButtons } from './card';
 
 export const MENU_WAIT_MS = 1000;
 export const SETTLE_MS = 1000;
+export const RETRY_AFTER_MS = 5000;
+export const REVIEW_RETRY_MS = 10000;
+export const REVIEW_BLOCK_MS = 10 * 60 * 1000;
 
 /** 扫描流注入给点击模块的共享状态与判定输入（index.ts 持有，单一来源）。 */
 export interface ScanCtx {
@@ -28,6 +31,10 @@ export interface ScanCtx {
   handledKeys: Map<string, { at: number; surface: string }>;
   handledIds: Map<string, number>;
   settleUntil: WeakMap<HTMLElement, number>;
+  /** 自动展开后台审批（上游 openBackground）。 */
+  openBackground: () => boolean;
+  /** AA5 后台冷却状态（index 持有）。 */
+  reviewState: { lastReviewAt: number; lastClickedBanner: string; blockedBanner: { text: string; at: number } };
   /** 只读不点的诊断钩子（AA3 真机/perf 用），调用即代表即将点击。 */
   onApprove?: (key: string) => void;
 }
@@ -176,4 +183,77 @@ export async function approve(ctx: ScanCtx, node: HTMLElement, buttons: CardButt
 
 function sameApprovalId(e: ApprovalLogEntry, card: ApprovalCardInfo): boolean {
   return !!e.approvalId && !!card.approvalId && e.approvalId === card.approvalId;
+}
+
+// ---- AA5 后台审批（content.js reviewPreviews / openBackgroundApproval / backgroundEntry） ----
+
+// 右側面板的待檢閱清單一次只展開一張，其他收成預覽列，預覽列上看得到標題和來源
+export function panelPreviews(): HTMLElement[] {
+  const section = document.querySelector('[data-testid="hatch-inline-approval-card"][data-hatch-approval-surface="panel"]')?.closest('section');
+  if (!section) return [];
+  return [...section.querySelectorAll<HTMLElement>(PREVIEW_SELECTOR)].filter((b) => !b.closest('[data-testid="hatch-inline-approval-card"]:not([data-hatch-background-approval-surface="true"])') && isClickable(b));
+}
+
+// 信任的審批收在預覽列裡就展開它，下一輪再按。展開會把原本那張收起來，所以這輪有卡在按就不動，一輪也只展開一張
+export function reviewPreviews(ctx: ScanCtx, previews: HTMLElement[], now: number, waiting: Map<string, WaitingItem>, canExpand: boolean, trustedKeys: Set<string>): number {
+  let trusted = 0;
+  for (const preview of previews) {
+    const purchase = previewPurchase(preview);
+    const policy = preview.getAttribute('data-mcb-aa-policy') || '';
+    const card: ApprovalCardInfo = {
+      ...previewCardOf(preview),
+      purchase,
+    };
+    const key = cardKey(card);
+    const onceOnly = ctx.allowOnce().includes(key) && !ctx.usedOnce.has(key);
+    if (!canAutoApprove(ctx.policy(), card, onceOnly)) {
+      void policy;
+      addWaiting(waiting, { ts: now, key, host: card.host, chat: card.chat, title: card.title, action: card.action, policy: card.policy, site: card.site, approvalId: card.approvalId, approvalPolicy: card.approvalPolicy, approvalHost: card.approvalHost, purchase: card.purchase ?? null, mixed: !!card.mixed }, true);
+      continue;
+    }
+    if (canExpand && !trusted && ctx.openBackground() && now - (ctx.handledAt.get(preview) || 0) >= RETRY_AFTER_MS) {
+      ctx.handledAt.set(preview, now);
+      preview.click();
+    }
+    trusted++;
+    trustedKeys.add(key);
+  }
+  return trusted;
+}
+
+// 預覽行的購買答案（上游 purchaseState(preview, preview) 的级别感知版）
+function previewPurchase(preview: HTMLElement): boolean | null {
+  const read = freshCardData(preview);
+  return read ? (read.marks ? read.marks.purchase : null) : null;
+}
+
+// 把別的聊天室來的審批叫出來；叫出來都不信任的話，同一批 10 分鐘內不再點
+export function openBackgroundApproval(ctx: ScanCtx, now: number, signature: string, hidden: string[] | null): void {
+  if (!signature || (signature === ctx.reviewState.blockedBanner.text && now - ctx.reviewState.blockedBanner.at < REVIEW_BLOCK_MS)) return;
+  const target = backgroundEntry(hidden);
+  if (!target) return;
+  // 剛點頭像打開面板、接著切到核可頁的話不用等
+  const followUp = target.matches('button[aria-pressed]') && signature === ctx.reviewState.lastClickedBanner;
+  if (now - ctx.reviewState.lastReviewAt < REVIEW_RETRY_MS && !followUp) return;
+  ctx.reviewState.lastReviewAt = now;
+  ctx.reviewState.lastClickedBanner = signature;
+  target.click();
+}
+
+// 有「N 項工作需要檢閱」就點檢閱。這個聊天室自己也有卡在等時 muse 不顯示這個提示，
+// 這時右側面板開著就切到核可頁，關著就點頭像打開（會停在上次的分頁，下一輪再切）
+export function backgroundEntry(hidden: string[] | null): HTMLElement | null {
+  const review = document.querySelector(`${BACKGROUND_SURFACE_SELECTOR} button`);
+  if (review && isClickable(review)) return review as HTMLElement;
+  if (!hidden?.length) return null;
+  const tab = [...document.querySelectorAll<HTMLElement>('button[aria-pressed]')].find((b) => APPROVALS_TAB_RE.test(b.getAttribute('aria-label') || ''));
+  if (tab) return tab.getAttribute('aria-pressed') === 'true' ? null : tab;
+  const avatar = document.querySelector('[data-hatch-avatar-interaction="true"]');
+  return avatar && isClickable(avatar) ? (avatar as HTMLElement) : null;
+}
+
+// 画面外待审（上游 hiddenPending）：全部待審扣掉本页出现过的；拿不到数据回 null
+export function hiddenPending(seenIds: Set<string>, available: boolean, ids: string[]): string[] | null {
+  if (!available) return null;
+  return ids.filter((id) => id && !seenIds.has(id));
 }

@@ -18,6 +18,7 @@ const REGISTERED: Record<string, string> = {
   '.hatch-chat-groupable-bubble': '.hatch-chat-groupable-bubble',
   '.hatch-md-code': '.hatch-md-code',
   'data-floating-ui-portal': '[data-floating-ui-portal]',
+  'data-hatch-avatar-interaction': '[data-hatch-avatar-interaction="true"]',
   'data-hatch-approval-card-deck': '[data-hatch-approval-card-deck]',
   'data-hatch-approval-primary-action': '[data-hatch-approval-primary-action="true"]',
   'data-hatch-approval-surface': '[data-hatch-approval-surface]',
@@ -96,6 +97,7 @@ const fixture = `
       <div data-hatch-approval-card-deck></div>
     </div>
     <div data-testid="hatch-thread-row" data-slot="context-menu-trigger"><span title="副聊天室"></span></div>
+    <div data-hatch-avatar-interaction="true"></div>
   </div>`;
 
 describe('host selector registry contract', () => {

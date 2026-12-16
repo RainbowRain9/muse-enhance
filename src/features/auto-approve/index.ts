@@ -20,9 +20,9 @@ import {
   approvalCards, cardOf, hasDeny, isClickable, PRIMARY_SELECTOR, SUB_APPROVAL_SELECTOR, CHAT_CARD_SELECTOR, prefilterHit,
   type CardButtons,
 } from './card';
-import { approve, type ScanCtx } from './click';
+import { approve, hiddenPending, openBackgroundApproval, panelPreviews, reviewPreviews, type ScanCtx } from './click';
 import { initApprovalPanel } from './panel';
-import { readCard } from './data';
+import { pendingDataAvailable, pendingIds, readCard } from './data';
 
 const RETRY_AFTER_MS = 5000;
 const SEEN_LIMIT = 2000;
@@ -49,6 +49,8 @@ let unreadableSince = new Map<Element, number>();
 let lastUnreadable = { count: 0, at: 0 };
 let lastChats = '';
 let lastReported = '';
+// AA5 后台审批状态（content.js 同名变量）
+const reviewState = { lastReviewAt: 0, lastClickedBanner: '', blockedBanner: { text: '', at: 0 } };
 
 const ctx: ScanCtx = {
   policy: () => {
@@ -57,6 +59,8 @@ const ctx: ScanCtx = {
   },
   preferAlways: () => pluginCtx?.getConfig()?.approvalAlways ?? true,
   allowOnce: () => loadApprovalState().allowOnce,
+  openBackground: () => pluginCtx?.getConfig()?.approvalBackground ?? true,
+  reviewState,
   waitingState, approving, heldRows, usedOnce, handledAt, handledKeys, handledIds, settleUntil,
 };
 
@@ -259,9 +263,12 @@ function scan(tracking: boolean, denyFallback: boolean): void {
   const cards = tracking && cfg ? [...approvalCards(denyFallback)] : [];
   rememberSeen(cards.map(([, b]) => b.approvalId));
   forgetUsedOnce(allowOnce);
+  const previews = tracking && cfg ? panelPreviews() : [];
+  rememberSeen(previews.map((p) => p.getAttribute('data-mcb-aa-approval-id') || ''));
   const waiting = new Map<string, WaitingItem>();
   const busyCards = new Set<HTMLElement>();
   const trustedKeys = new Set<string>();
+  let trusted = 0;
   const policy = cfg ? policyOf(cfg) : ctx.policy();
   for (const [node, buttons] of cards) {
     const card = cardOf(node, buttons);
@@ -269,6 +276,7 @@ function scan(tracking: boolean, denyFallback: boolean): void {
     const key = cardKey(card);
     linkActionPolicy(card, rules);
     if (handledElsewhere(buttons, key, now)) {
+      trusted++;
       trustedKeys.add(key);
       busyCards.add(buttons.body);
       continue;
@@ -284,6 +292,7 @@ function scan(tracking: boolean, denyFallback: boolean): void {
       }
       continue;
     }
+    trusted++;
     trustedKeys.add(key);
     // 批次卡有一項還在處理時 muse 不理同卡其他項目的點擊，一張卡一輪只按一項；
     // 按完 muse 會重畫整張卡（剩一項時變回單張卡、換新節點），等它畫完再按下一項，免得同一項又被按一次
@@ -291,13 +300,29 @@ function scan(tracking: boolean, denyFallback: boolean): void {
     busyCards.add(buttons.body);
     if (now - (handledAt.get(node) || 0) >= RETRY_AFTER_MS) void approve(ctx, node, buttons, card, key, onceOnly);
   }
-  // AA5 接「检阅」横幅后，这里补 upstream 的 banner 保留条件（其他会话收起只剩提示时不当作已处理）
-  syncWaiting([...waiting.values()], now, tracking, trustedKeys);
+  trusted += reviewPreviews(ctx, previews, now, waiting, !trusted, trustedKeys);
+  const banner = bannerText();
+  // 其他聊天室的卡片收起來、只剩「檢閱」提示時保留等你決定，不能當成使用者已經處理
+  if (!(tracking && !cards.length && banner && waitingState.size)) syncWaiting([...waiting.values()], now, tracking, trustedKeys);
   try {
     syncUnreadable(now, tracking);
   } catch (err) {
     console.warn('[Muse 美化][approval] unreadable check failed', err);
   }
+  if (!tracking || !cfg?.approvalBackground || trusted) return;
+  // 沒有能按的卡：有畫面上看不到的審批（別的聊天室、排程）就把右側面板的核可頁打開叫出來；
+  // 打開了還是都不信任，同一批審批先不再點
+  const hidden = hiddenPending(seenIds, pendingDataAvailable(), pendingIds());
+  const signature = hidden?.length ? hidden.join(' ') : banner;
+  const panelOpen = previews.length || cards.some(([, b]) => b.surface === 'panel');
+  if (!panelOpen) openBackgroundApproval(ctx, now, signature, hidden);
+  else reviewState.blockedBanner = { text: reviewState.lastClickedBanner || signature, at: now };
+}
+
+// 右側面板的「檢閱」横幅文本（横幅出现时本页卡片全部收起）
+function bannerText(): string {
+  const el = document.querySelector('[data-testid="hatch-inline-approval-card"][data-hatch-background-approval-surface="true"]');
+  return el ? (el.textContent || '').replace(/\s+/g, ' ').trim() : '';
 }
 
 function scheduleScan(full = false, denyHint = false): void {
@@ -399,6 +424,9 @@ export const approvalPlugin: FeaturePlugin = {
     lastUnreadable = { count: 0, at: 0 };
     lastChats = '';
     lastReported = '';
+    reviewState.lastReviewAt = 0;
+    reviewState.lastClickedBanner = '';
+    reviewState.blockedBanner = { text: '', at: 0 };
     document.removeEventListener('mcb:aa-scan', onScanRequest);
     panelCleanup?.();
     panelCleanup = null;

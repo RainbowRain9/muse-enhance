@@ -278,6 +278,8 @@ describe('扫描与点击流程（AA3）', () => {
       handledKeys: new Map(),
       handledIds: new Map(),
       settleUntil: new WeakMap(),
+      openBackground: () => true,
+      reviewState: { lastReviewAt: 0, lastClickedBanner: '', blockedBanner: { text: '', at: 0 } },
     };
     const btns = approvalCards(false).get(card) as CardButtons;
     expect(btns).toBeTruthy();

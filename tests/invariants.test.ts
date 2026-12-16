@@ -1124,5 +1124,7 @@ function ctxI11(): Parameters<typeof stillAllowed>[0] {
     handledKeys: new Map(),
     handledIds: new Map(),
     settleUntil: new WeakMap(),
+    openBackground: () => true,
+    reviewState: { lastReviewAt: 0, lastClickedBanner: '', blockedBanner: { text: '', at: 0 } },
   };
 }

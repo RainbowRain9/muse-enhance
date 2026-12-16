@@ -13,6 +13,8 @@ export const BUTTON_SELECTOR = 'button, [role="button"]';
 export const PRIMARY_SELECTOR = '[data-hatch-approval-primary-action="true"]';
 export const SUB_APPROVAL_SELECTOR = '[role="button"][aria-expanded]';
 export const MENU_SELECTOR = '[aria-haspopup="menu"]';
+export const PREVIEW_SELECTOR = 'button[aria-expanded="false"]';
+export const BACKGROUND_SURFACE_SELECTOR = '[data-testid="hatch-inline-approval-card"][data-hatch-background-approval-surface="true"]';
 export const CARD_SELECTOR = '[data-testid="hatch-inline-approval-card"]:not([data-hatch-background-approval-surface="true"])';
 export const CHAT_CARD_SELECTOR = `${CARD_SELECTOR}[data-hatch-approval-surface="chat"]`;
 /** 观察器预筛（§5.3）：卡片、横幅、审批容器；拒绝按钮候选另按按钮文本判。 */
@@ -183,5 +185,16 @@ export function cardOf(node: HTMLElement, buttons: CardButtons): ApprovalCardInf
     approvalId: m?.approvalId || '',
     approvalPolicy: m?.policy || '',
     approvalHost: m?.host || '',
+  };
+}
+
+// 面板预览行的卡片（content.js reviewPreviews 的读取段）：标题/来源在预览行文本里。
+export function previewCardOf(preview: Element): ApprovalCardInfo {
+  const policy = preview.getAttribute('data-mcb-aa-policy') || '';
+  return {
+    ...parseCard(labelOf(preview), '', policy, preview.getAttribute('data-mcb-aa-site') || ''),
+    approvalId: preview.getAttribute('data-mcb-aa-approval-id') || '',
+    approvalPolicy: policy,
+    approvalHost: preview.getAttribute('data-mcb-aa-host') || '',
   };
 }
