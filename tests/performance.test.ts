@@ -11,6 +11,7 @@
  * and still catches an O(N) rescan regression: incremental ops stay ~constant as N grows.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { applyMutationBatch } from '../src/features/auto-approve';
 import { DEFAULTS } from '../src/config/defaults';
 import { bootRuntime, type RuntimeHandle } from '../src/runtime';
 import { DomEngine } from '../src/runtime/dom-engine';
@@ -261,5 +262,45 @@ describe('Performance Benchmarks (100x+ Speedup & Zero-Latency Switch)', () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(bq.classList.contains('mcb-callout')).toBe(true);
+  });
+});
+
+describe('阶段六：自动审批调度（I11 性能面，去墙钟）', () => {
+  it('流式 100 批无卡片：零扫描调度（预筛拒绝），有卡片批才调度', () => {
+    const mk = (nodes: Node[]): MutationRecord =>
+      ({
+        addedNodes: nodes,
+        removedNodes: [],
+        type: 'childList',
+        target: document.body,
+        attributeName: null,
+        nextSibling: null,
+        oldValue: null,
+        previousSibling: null,
+      }) as unknown as MutationRecord;
+    let scheduled = 0;
+    // 100 批流式增量：文本段落 / 普通消息按钮（非拒绝文案）——卡片与拒绝候选都不出现
+    for (let i = 0; i < 100; i++) {
+      const div = document.createElement('div');
+      const p = document.createElement('p');
+      p.textContent = `普通流式输出第 ${i} 段，不含审批标记或拒绝按钮候选。`;
+      const btn = document.createElement('button');
+      btn.textContent = i % 2 ? '复制' : '重试';
+      div.append(p, btn);
+      document.body.append(div);
+      if (applyMutationBatch([mk([div])])) scheduled++;
+      document.body.removeChild(div);
+    }
+    expect(scheduled).toBe(0);
+    // 有审批卡的一批：恰调度一次（同一帧合并）
+    const card = document.createElement('div');
+    card.setAttribute('data-testid', 'hatch-inline-approval-card');
+    document.body.append(card);
+    expect(applyMutationBatch([mk([card])])).toBe(true);
+    document.body.removeChild(card);
+    // 移除卡片的一批：也要调度（待决清单要收走消失的卡）
+    expect(
+      applyMutationBatch([{ ...mk([card]), removedNodes: [card], addedNodes: [] } as unknown as MutationRecord]),
+    ).toBe(true);
   });
 });

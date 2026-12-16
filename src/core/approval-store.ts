@@ -4,10 +4,10 @@
 // 数据结构沿用上游，信封 {v:1,…}。轮询 / 点击 / DOM 都不在这里——存储归 core，只读只写。
 
 import {
-  LOG_LIMIT, sanitizeApprovalRules, sanitizeApprovalState,
+  LOG_LIMIT, cardKey, sanitizeApprovalRules, sanitizeApprovalState,
   bareHost, hostMatches, newId,
 } from '../config/approval-rules';
-import type { ActionRule, ApprovalLogEntry, ApprovalRules, ApprovalState, ChatRule, SiteRule } from '../config/approval-rules';
+import type { ActionRule, ApprovalLogEntry, ApprovalRules, ApprovalState, ChatRule, SiteRule, WaitingItem } from '../config/approval-rules';
 import { notifySave, readJsonCached, writeJson } from './storage';
 
 export const APPROVAL_RULES_KEY = 'muse-enhance:approval-rules:v1';
@@ -155,3 +155,108 @@ export function mergePending<T extends PendingLike>(byTab: Record<string, T[]> |
 
 /** 活动记录截断到 LOG_LIMIT（上游内容脚本自行 slice，这里集中一处）。 */
 export const clampLog = (log: ApprovalLogEntry[]): ApprovalLogEntry[] => log.slice(0, LOG_LIMIT);
+
+/** 排队做「读 state → 改 → 写回」（上游 updateLocal 的 chrome.storage 队列；localStorage 同步，但仍串行防交叉）。 */
+let stateQueue: Promise<void> = Promise.resolve();
+export function patchApprovalState(fn: (state: ApprovalState) => Partial<ApprovalState> | null): Promise<void> {
+  stateQueue = stateQueue
+    .then(() => {
+      const data = loadApprovalState();
+      const patch = fn(data);
+      if (patch && Object.keys(patch).length) saveApprovalState({ ...data, ...patch });
+    })
+    .catch(() => {});
+  return stateQueue;
+}
+
+/** 规则表的同款排队补丁（AA4 的信任按钮 / linkActionPolicy 写 sites / actions / chats）。 */
+let rulesQueue: Promise<void> = Promise.resolve();
+export function patchApprovalRules(fn: (rules: ApprovalRules) => Partial<ApprovalRules> | null): Promise<void> {
+  rulesQueue = rulesQueue
+    .then(() => {
+      const data = loadApprovalRules();
+      const patch = fn(data);
+      if (patch && Object.keys(patch).length) saveApprovalRules({ ...data, ...patch });
+    })
+    .catch(() => {});
+  return rulesQueue;
+}
+
+// ---- 以下为 content.js 的证据合并纯函数（记录行的读写方共用；core 无 DOM） ----
+
+export const evidenceOf = (item: Partial<WaitingItem>) => ({
+  approvalId: item.approvalId || '',
+  approvalPolicy: item.approvalPolicy || '',
+  approvalHost: item.approvalHost || '',
+  purchase: item.purchase ?? null,
+  mixed: !!item.mixed,
+});
+export function logEvidence(item: Partial<WaitingItem>) {
+  const e = evidenceOf(item);
+  return { approvalId: e.approvalId, policy: e.approvalPolicy, approvalHost: e.approvalHost, purchase: e.purchase, mixed: e.mixed };
+}
+export const loggedEvidence = (e: ApprovalLogEntry) => evidenceOf({ ...e, approvalPolicy: e.policy });
+const sameApproval = (a: Partial<WaitingItem>, b: Partial<WaitingItem>) => !!a.approvalId && a.approvalId === b.approvalId;
+export { sameApproval };
+
+// The fields ruleChange reads, as the Waiting list holds them for a card. A card's waiting row freezes them as
+// waitingInput, the rows that replace it carry them unchanged, and Trust on the row builds its rule from them only
+const INPUT_FIELDS = ['key', 'host', 'chat', 'action', 'policy', 'site'] as const;
+export const ruleInput = (c: Partial<WaitingItem>): Record<(typeof INPUT_FIELDS)[number], string> => ({
+  key: cardKey(c),
+  host: c.host || '',
+  chat: c.chat || '',
+  action: c.action || '',
+  policy: c.policy || '',
+  site: c.site || '',
+});
+export const sameInput = (a: Record<string, string>, b: Record<string, string> | undefined): boolean => !!b && INPUT_FIELDS.every((f) => a[f] === b[f]);
+
+// Marks the rows of a card whose frozen input some read of it disagrees with; the mark is never lifted. A card's rows are
+// its key's waiting rows and newest row, whatever became of it (skipped in the popup, handled by another tab), and the
+// rows of its approval id
+export function markInputChanged(log: ApprovalLogEntry[], key: string, reads: Partial<WaitingItem>[]): ApprovalLogEntry[] {
+  const newest = log.find((e) => e.key === key);
+  const ofCard = (e: ApprovalLogEntry) => e.key === key && (e === newest || e.result === 'pending' || reads.some((r) => sameApproval(e, r)));
+  const differs = (e: ApprovalLogEntry) => reads.some((r) => r.inputChanged || !sameInput(ruleInput(r), e.waitingInput));
+  return log.map((e) => (ofCard(e) && e.waitingInput && !e.inputChanged && differs(e) ? { ...e, inputChanged: true } : e));
+}
+
+// What the allowed row carries from the waiting rows it replaces: their frozen input when they all hold the same one,
+// marked changed if any of them or any read of the card disagrees. Nothing when a replaced row has none
+export function carriedInput(rows: ApprovalLogEntry[], reads: Partial<WaitingItem>[]): { waitingInput?: Record<string, string>; inputChanged?: boolean } {
+  if (!rows.length || rows.some((e) => !e.waitingInput)) return {};
+  const input = rows[0].waitingInput!;
+  const changed = rows.some((e) => e.inputChanged || !sameInput(e.waitingInput!, input)) || reads.some((r) => r.inputChanged || !sameInput(ruleInput(r), input));
+  return { waitingInput: input, ...(changed && { inputChanged: true }) };
+}
+
+// The approval data a log row's Trust rests on, merged over reads of one approval. A read that found nothing keeps what
+// another read found; two reads that disagree mark it mixed for good, and a purchase seen once stays a purchase, so a later
+// read never makes a row more trustable
+export function mergeEvidence(a: Partial<WaitingItem>, b: Partial<WaitingItem>): ReturnType<typeof evidenceOf> {
+  const out = evidenceOf(a);
+  out.mixed ||= !!b.mixed;
+  for (const field of ['approvalId', 'approvalPolicy', 'approvalHost'] as const) {
+    const value = b[field] || '';
+    if (value && !out[field]) out[field] = value;
+    else if (value && out[field] !== value) out.mixed = true;
+  }
+  out.purchase = out.purchase === true || b.purchase === true ? true : (out.purchase ?? b.purchase ?? null);
+  return out;
+}
+
+// Merges reads of two cards with one key; unless both hold the same approval id, which approval a row is about is unknown
+export function mergeCards(a: Partial<WaitingItem>, b: Partial<WaitingItem>): ReturnType<typeof evidenceOf> {
+  const out = mergeEvidence(a, b);
+  if (!sameApproval(a, b)) out.mixed = true;
+  return out;
+}
+
+// Rows of one approval (same key and approval id) may be written by several tabs and scans. Writing one merges the
+// evidence of all of them and puts it on each, so a row never loses what another read of that approval saw
+export function shareEvidence(log: ApprovalLogEntry[], item: Partial<WaitingItem>): { evidence: ReturnType<typeof evidenceOf>; log: ApprovalLogEntry[] } {
+  const rows = log.filter((e) => e.key === item.key && sameApproval(e, item));
+  const evidence = rows.map(loggedEvidence).reduce(mergeEvidence, evidenceOf(item));
+  return { evidence, log: rows.length ? log.map((e) => (rows.includes(e) ? { ...e, ...logEvidence(evidence) } : e)) : log };
+}

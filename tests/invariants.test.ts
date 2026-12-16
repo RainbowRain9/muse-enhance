@@ -856,3 +856,273 @@ describe('Implicit Invariants: Formal Verification & Counterexample Regressions'
     engine.dispose();
   });
 });
+
+// ---------------------------------------------------------------------------
+// I11 自动审批安全规则（ENGINEERING_SPEC §5 预留条目；APPROVAL_DESIGN §8，AA3 落地）
+// ---------------------------------------------------------------------------
+import { applyMutationBatch, approvalPlugin, scanNow } from '../src/features/auto-approve';
+import { approvalCards, cardOf, type CardButtons } from '../src/features/auto-approve/card';
+import { stillAllowed } from '../src/features/auto-approve/click';
+import { cardKey, isPurchase, parseCard } from '../src/features/auto-approve/labels';
+import { canAutoApprove, optionRole, samePick } from '../src/features/auto-approve/decide';
+import type { ApprovalPolicy } from '../src/features/auto-approve/decide';
+
+describe('I11 自动审批安全规则（九条）', () => {
+  const baseCfg = {
+    approvalMode: 'all',
+    approvalActions: true,
+    approvalAlways: true,
+    approvalBackground: true,
+  } as MuseConfig;
+  const policy = (over: Partial<ApprovalPolicy> = {}): ApprovalPolicy => ({
+    sites: [],
+    chats: [],
+    actions: [],
+    mode: 'all',
+    includeActions: true,
+    ...over,
+  });
+  const infoOf = (text: string, over: Record<string, unknown> = {}) =>
+    ({ ...parseCard(text), ...over }) as Parameters<typeof canAutoApprove>[1];
+
+  it('1. 购买/结账/支付永不自动放行（数据标记或购买文案；仅此一次除外）', () => {
+    forAll(
+      arb.tuple(
+        arb.bool(),
+        arb.bool(),
+        arb.oneOf(arb.constant(true), arb.constant(false), arb.constant(null), arb.constant(undefined)),
+        arb.string({ maxLength: 24, chars: 'xyzwq' }),
+      ),
+      ([modeAll, actions, purchase, word]) => {
+        const settings = policy({ mode: modeAll ? 'all' : 'trusted', includeActions: actions });
+        const marked = infoOf(`${word}? Deny`, { purchase });
+        if (marked.purchase === true) expect(canAutoApprove(settings, marked, false)).toBe(false);
+        const wording = infoOf('Place an order and check out? Deny');
+        expect(isPurchase(wording)).toBe(true);
+        expect(canAutoApprove(settings, wording, false)).toBe(false);
+        const sitePurchase = infoOf('Access shop.example? Deny', { purchase: true, host: 'shop.example' });
+        expect(canAutoApprove(settings, sitePurchase, false)).toBe(false);
+      },
+      { runs: 200, seed: 0x1111 },
+    );
+  });
+
+  it('2. 没有数据答案的非网站卡不放行', () => {
+    forAll(
+      arb.tuple(arb.bool(), arb.bool(), arb.string({ maxLength: 20, chars: 'xyzwq' })),
+      ([modeAll, actions, word]) => {
+        const card = infoOf(word, { host: '', site: '', purchase: null });
+        expect(
+          canAutoApprove(policy({ mode: modeAll ? 'all' : 'trusted', includeActions: actions }), card, false),
+        ).toBe(false);
+      },
+      { runs: 150, seed: 0x1112 },
+    );
+  });
+
+  it('3. 只点白名单或文案确认的允许按钮；拒绝类永不产出可点角色', () => {
+    forAll(
+      arb.tuple(
+        arb.constantFrom('allow_once', 'allow_always', 'deny', 'deny_always', 'allow_for_this_task', 'unknown', ''),
+        arb.constantFrom(
+          'allow_once',
+          'allow_always',
+          'allow_always_scoped',
+          'allow_all_web_access_for_this_task',
+          'deny',
+          '',
+        ),
+        arb.constantFrom(undefined, '', 'destination', 'destination_domain', 'connector_all_actions'),
+      ),
+      ([kind, labelKind, scope]) => {
+        const role = optionRole({ kind, labelKind, scope });
+        expect(['always', 'once', 'deny', '']).toContain(role);
+        if (kind === 'deny' || kind === 'deny_always') expect(role).toBe('deny');
+        else if (role === 'deny') expect(true).toBe(false);
+        else if (role === 'always')
+          expect([kind, labelKind]).toEqual([
+            'allow_always',
+            kind === 'allow_always' && !scope ? 'allow_always' : 'allow_always_scoped',
+          ]);
+        else if (role === 'once')
+          expect(kind === 'allow_once' && (!scope || scope === 'destination' || scope === 'destination_domain')).toBe(
+            true,
+          );
+      },
+      { runs: 300, seed: 0x1113 },
+    );
+  });
+
+  it('4. trusted 未命中规则不放行；5. all 下操作卡须开含操作或命中规则', () => {
+    forAll(
+      arb.tuple(
+        arb.string({ minLength: 3, maxLength: 8, chars: 'abcdefghij' }),
+        arb.bool(),
+        arb.string({ maxLength: 12, chars: 'xyzwq' }),
+      ),
+      ([host, actions, word]) => {
+        const card = infoOf(`${word}? Deny`, { host, purchase: false });
+        // trusted：空清单（无站点/操作/会话命中）永不放行
+        expect(canAutoApprove(policy({ mode: 'trusted' }), card, false)).toBe(false);
+        // all：网站卡放行；操作卡须 includeActions
+        const expected = !!card.host || !!card.site || actions;
+        expect(canAutoApprove(policy({ mode: 'all', includeActions: actions }), card, false)).toBe(expected);
+      },
+      { runs: 200, seed: 0x1114 },
+    );
+  });
+
+  it('6. 点击前复核：审批 ID 或按钮角色变了就不点', () => {
+    // samePick：目标换了角色或卡片状态变了 → false（PBT）
+    const a = document.createElement('button'),
+      b = document.createElement('button'),
+      c = document.createElement('button');
+    forAll(
+      arb.tuple(arb.bool(), arb.bool()),
+      ([swapRole, swapState]) => {
+        const before = { always: a, once: b, data: true, state: 'clean' as const };
+        // 换角色 = 目标 b 从「允许一次」变成「始终允许」（新鲜重挑里它换了角色）
+        const after = swapRole
+          ? { always: b, once: c, data: true, state: 'clean' as const }
+          : { always: a, once: b, data: true, state: swapState ? ('anomalous' as const) : ('clean' as const) };
+        expect(samePick(before, after, b)).toBe(!(swapRole || swapState));
+      },
+      { runs: 150, seed: 0x1115 },
+    );
+    // 场景：数据里审批 ID 变人 → stillAllowed 拒绝
+    const { card, buttons, comp } = grantCardI11();
+    const btns = approvalCards(false).get(card) as CardButtons;
+    const ctx = ctxI11();
+    const key = cardKey(cardOf(card, btns));
+    expect(stillAllowed(ctx, card, btns, key, false, buttons[0], [])).toBe(true);
+    (comp.memoizedProps as { approval: Record<string, unknown> }).approval = {
+      ...(comp.memoizedProps as { approval: Record<string, unknown> }).approval,
+      approvalId: 'i11-other',
+    };
+    expect(stillAllowed(ctx, card, btns, key, false, buttons[0], [])).toBe(false);
+  });
+
+  it('7. 冷却期内同一审批至多点击一次；8. off 零点击；9. dispose 零残留', async () => {
+    const cfg = { ...baseCfg };
+    const pctx = { getConfig: () => ({ ...cfg }) as MuseConfig, isDark: () => false };
+    let clicks = 0;
+    const orig = HTMLElement.prototype.click;
+    HTMLElement.prototype.click = () => {
+      clicks++;
+      return true;
+    };
+    try {
+      // 8. off 零点击
+      cfg.approvalMode = 'off';
+      grantCardI11();
+      approvalPlugin.init?.(pctx);
+      scanNow();
+      expect(clicks).toBe(0);
+      approvalPlugin.dispose?.();
+
+      // 7. 风暴下同一审批至多点击一次
+      cfg.approvalMode = 'all';
+      const { card } = grantCardI11();
+      approvalPlugin.init?.(pctx);
+      const batch = [
+        { addedNodes: [card], removedNodes: [], type: 'childList', target: document.body } as unknown as MutationRecord,
+      ];
+      for (let i = 0; i < 8; i++) {
+        applyMutationBatch(batch);
+        scanNow();
+      }
+      expect(clicks).toBeLessThanOrEqual(1);
+
+      // 9. dispose：observer/监听/内存/事件清空——再无点击、计数归零、重新扫描不再动作
+      let reported = 0;
+      document.addEventListener('mcb:aa-pending', ((e: CustomEvent) => {
+        reported = e.detail.count;
+      }) as EventListener);
+      approvalPlugin.dispose?.();
+      expect(reported).toBe(0);
+      scanNow();
+      expect(clicks).toBeLessThanOrEqual(1);
+      expect(document.querySelectorAll('[data-testid="hatch-inline-approval-card"]').length).toBeGreaterThan(0);
+    } finally {
+      HTMLElement.prototype.click = orig;
+      document.body.innerHTML = '';
+    }
+  });
+});
+
+// I11 场景 fixture：聊天面单批卡 + cta key fiber（与 auto-approve-flow 同构的最小版）
+function grantCardI11(): { card: HTMLElement; buttons: HTMLElement[]; comp: Record<string, unknown> } {
+  const TASK_WEB = { kind: 'allow_once', label: { kind: 'allow_all_web_access_for_this_task' }, labelText: '允許' };
+  const DENY_OPT = { kind: 'deny', label: { kind: 'deny' }, labelText: '拒絕' };
+  const a: Record<string, unknown> = {
+    approvalId: 'i11-appr',
+    policySubject: 'tool.web_fetch',
+    host: 'example.org',
+    payloadPreview: '',
+    decisionOptions: ['allow_once', 'deny'],
+    serverPresentation: { decisionOptions: [TASK_WEB, DENY_OPT] },
+  };
+  const card = document.createElement('div');
+  card.setAttribute('data-testid', 'hatch-inline-approval-card');
+  card.setAttribute('data-hatch-approval-surface', 'chat');
+  card.setAttribute('data-hatch-single-approval', 'true');
+  const p = document.createElement('p');
+  p.textContent = '是否允許Nova存取網路以執行此任務？ 此任務來自測試聊天室。';
+  const row = document.createElement('div');
+  const buttons = [TASK_WEB, DENY_OPT].map((o, i) => {
+    const b = document.createElement('button');
+    b.textContent = o.labelText;
+    if (i === 0) b.setAttribute('data-hatch-approval-primary-action', 'true');
+    row.append(b);
+    return b;
+  });
+  card.append(p, row);
+  document.body.append(card);
+  const container: { current?: unknown } = {};
+  const rootF: Record<string, unknown> = { stateNode: container, memoizedProps: {} };
+  container.current = rootF;
+  const comp: Record<string, unknown> = { memoizedProps: { approval: a } };
+  const host: Record<string, unknown> = { memoizedProps: {} };
+  const rowF: Record<string, unknown> = { memoizedProps: {} };
+  const link = (parent: Record<string, unknown>, children: Record<string, unknown>[]) => {
+    parent.child = children[0] ?? null;
+    children.forEach((c, i) => {
+      c.return = parent;
+      c.sibling = children[i + 1] ?? null;
+    });
+  };
+  link(rootF, [comp]);
+  link(comp, [host]);
+  link(host, [rowF]);
+  const wrappers = buttons.map((b, i) => {
+    const button: Record<string, unknown> = {
+      key: `i11-appr-cta-${i}-${i === 0 ? 'allow_once' : 'deny'}`,
+      memoizedProps: { variant: 'primary' },
+    };
+    const span: Record<string, unknown> = { memoizedProps: {} };
+    const leaf: Record<string, unknown> = { memoizedProps: { type: 'button' } };
+    link(button, [span]);
+    link(span, [leaf]);
+    (b as unknown as Record<string, unknown>).__reactFiber$test = leaf;
+    return button;
+  });
+  link(rowF, wrappers);
+  (card as unknown as Record<string, unknown>).__reactFiber$test = host;
+  return { card, buttons, comp };
+}
+
+function ctxI11(): Parameters<typeof stillAllowed>[0] {
+  return {
+    policy: () => ({ sites: [], chats: [], actions: [], mode: 'all', includeActions: true }),
+    preferAlways: () => true,
+    allowOnce: () => [],
+    waitingState: new Map(),
+    approving: new Map(),
+    heldRows: new Set(),
+    usedOnce: new Set(),
+    handledAt: new WeakMap(),
+    handledKeys: new Map(),
+    handledIds: new Map(),
+    settleUntil: new WeakMap(),
+  };
+}

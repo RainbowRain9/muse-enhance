@@ -10,8 +10,6 @@ import {
   LOG_LIMIT,
   normalizeHost,
   permissionRule,
-  purchaseKey,
-  purchasePoliciesIn,
   sanitizeApprovalRules,
   sanitizeApprovalState,
   UPLOAD_POLICY,
@@ -633,17 +631,10 @@ describe('sanitizeApprovalRules / sanitizeApprovalState（上游 import/export �
     ]);
   });
 
-  it('购买权限类型键（purchaseKey / purchasePoliciesIn）', () => {
-    expect(purchaseKey('connector.a')).toBe(`purchasePolicy:${encodeURIComponent('connector.a')}`);
-    const snapshot = {
-      [purchaseKey('a')]: 1,
-      [purchaseKey('b b')]: true,
-      'purchasePolicy:%zz': 1,
-      [purchaseKey('c')]: 0,
-      unrelated: 2,
-    };
-    expect(purchasePoliciesIn(snapshot).sort()).toEqual(['a', 'b b']);
-    expect(purchasePoliciesIn(null)).toEqual([]);
+  it('购买权限类型列表字段（purchasePolicies，上游 purchasePolicy:* 键的等价形态）', () => {
+    const out = sanitizeApprovalState({ purchasePolicies: ['connector.a', 'b b', 7, '', 'c'.repeat(300)] });
+    expect(out.purchasePolicies).toEqual(['connector.a', 'b b', 'c'.repeat(200)]);
+    expect(sanitizeApprovalState(null).purchasePolicies).toEqual([]);
   });
 
   it('clampLog 截断', () => {
@@ -1152,14 +1143,16 @@ describe('approval-store 存储', () => {
 
 // ---- AA1 门禁 canary：审批模块中不允许出现任何 .click( 调用（AA3 起由 check-ext 改写为仅 click.ts） ----
 
-describe('产物无审批卡点击代码（AA1 验收）', () => {
-  it('src/features/auto-approve 与审批存储层零 .click(', () => {
+describe('产物无审批卡点击代码（AA1 验收，AA3 起豁免 click.ts）', () => {
+  it('审批模块中除 click.ts 外零 .click(（完整边界在 scripts/check-ext.mjs）', () => {
     const dir = join(__dirname, '../src');
     const files = readdirSync(join(dir, 'features/auto-approve'))
       .map((f) => join(dir, 'features/auto-approve', f))
-      .filter((f) => /\.ts$/.test(f));
+      .filter((f) => /\.ts$/.test(f) && !f.endsWith('click.ts'));
     files.push(join(dir, 'core/approval-store.ts'), join(dir, 'config/approval-rules.ts'));
     expect(files.length).toBeGreaterThanOrEqual(4);
     for (const f of files) expect(readFileSync(f, 'utf8'), f).not.toMatch(/\.click\s*\(/);
+    // click.ts 是唯一例外：它必须真的在做点击（有 .click( 调用），否则边界名存实亡
+    expect(readFileSync(join(dir, 'features/auto-approve/click.ts'), 'utf8')).toMatch(/\.click\s*\(/);
   });
 });

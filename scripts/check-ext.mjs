@@ -11,6 +11,20 @@ const readAll = (dir) =>
     .filter((f) => /\.(js|html|json|css)$/.test(f))
     .map((f) => readFileSync(join(dir, f), 'utf8'))
     .join('\n');
+// Approval-related sources: the feature directory (click.ts exempt), the approval storage/config
+// layers, and the extension's approval pipeline (content / MAIN bridge / assistant helpers).
+// ext/options.ts is the settings page — its one .click() is the audit-export download link.
+const approvalSources = () =>
+  readdirSync(join(root, 'src/features/auto-approve'), { withFileTypes: true })
+    .filter((e) => e.isFile() && e.name.endsWith('.ts') && e.name !== 'click.ts')
+    .map((e) => `src/features/auto-approve/${e.name}`)
+    .concat([
+      'src/core/approval-store.ts',
+      'src/config/approval-rules.ts',
+      'ext/content.ts',
+      'ext/bridge.ts',
+      'ext/approval.ts',
+    ]);
 for (const [dir, subset] of [
   ['dist-ext', false],
   ['dist-ext-store', true],
@@ -48,10 +62,15 @@ for (const [dir, subset] of [
   if (!coreCss.includes('#mcb-settings') || !coreCss.includes('.mcb-native-nav-btn'))
     fail(`${dir} core.css missing settings CSS (CSP-exempt panel styles)`);
   const all = readAll(out);
-  // Approval boundary: approval sources must contain no programmatic clicking at all.
-  for (const f of ['ext/approval.ts', 'ext/approval-content.ts'])
+  // Approval boundary (stage 6, design §10): programmatic clicking on approval cards is allowed in
+  // exactly one file — src/features/auto-approve/click.ts (pre-click re-check enforced there).
+  // Every other approval-related source must contain none, and the MAIN-world bridge bundle must
+  // never click anything (it marks; the reader decides).
+  for (const f of approvalSources())
     if (/\.click\s*\(/.test(readFileSync(join(root, f), 'utf8')))
-      fail(`${f} contains .click() — auto-approval forbidden`);
+      fail(`${f} contains .click() — only src/features/auto-approve/click.ts may click approval cards`);
+  if (/\.click\s*\(/.test(readFileSync(join(out, 'bridge.js'), 'utf8')))
+    fail(`${dir}/bridge.js contains .click() — the MAIN-world bridge must stay read-only`);
   if (subset) {
     for (const marker of ['mcb-v2-custom-css', 'mcb-font-url', '分享码附带自定义 CSS'])
       if (all.includes(marker)) fail(`store subset still contains ${marker}`);

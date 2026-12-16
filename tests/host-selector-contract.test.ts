@@ -18,7 +18,10 @@ const REGISTERED: Record<string, string> = {
   '.hatch-chat-groupable-bubble': '.hatch-chat-groupable-bubble',
   '.hatch-md-code': '.hatch-md-code',
   'data-floating-ui-portal': '[data-floating-ui-portal]',
+  'data-hatch-approval-card-deck': '[data-hatch-approval-card-deck]',
+  'data-hatch-approval-primary-action': '[data-hatch-approval-primary-action="true"]',
   'data-hatch-approval-surface': '[data-hatch-approval-surface]',
+  'data-hatch-composer-approval-stack': '[data-hatch-composer-approval-stack]',
   'data-hatch-background-approval-surface': '[data-hatch-background-approval-surface="true"]',
   'data-hatch-chat-column': '[data-hatch-chat-column]',
   'data-hatch-chat-composer-anchor': '[data-hatch-chat-composer-anchor]',
@@ -42,6 +45,7 @@ const REGISTERED: Record<string, string> = {
   'hatch-chat-groupable-bubble': '.hatch-chat-groupable-bubble',
   'hatch-chat-scroll': '#hatch-chat-scroll',
   'hatch-inline-approval-card': '[data-testid="hatch-inline-approval-card"]',
+  'hatch-thread-row': '[data-testid="hatch-thread-row"]',
 };
 
 const extractHostTokens = (): Set<string> => {
@@ -88,6 +92,10 @@ const fixture = `
       <button data-hatch-approval-primary-action="true" aria-haspopup="menu" aria-controls="aa-menu"></button>
     </div>
     <div data-testid="hatch-inline-approval-card" data-hatch-background-approval-surface="true"></div>
+    <div data-hatch-composer-approval-stack>
+      <div data-hatch-approval-card-deck></div>
+    </div>
+    <div data-testid="hatch-thread-row" data-slot="context-menu-trigger"><span title="副聊天室"></span></div>
   </div>`;
 
 describe('host selector registry contract', () => {

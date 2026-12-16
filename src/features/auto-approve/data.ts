@@ -444,6 +444,16 @@ export function freshMark(el: Element): boolean {
   return el.getAttribute(MARKED_ATTR) === el.getAttribute(MARK_REQUEST_ATTR);
 }
 
+/** 点击路径的新鲜读取（上游 freshPurchase / cardOf 的属性读取的级别感知版）：A 级现算即新；B 级要求桥应答；C 级或桥未应答为 null。 */
+export function freshCardData(el: Element): CardRead | null {
+  if (approvalDataLevel() === 'C') return null;
+  if (approvalDataLevel() === 'A') return readCard(el);
+  return freshMark(el) ? readCard(el) : null;
+}
+
+/** 待审列表是否可读（A：查得到查询；B：桥在）。供 AA5 的后台审批判断「拿不到数据」的形态。 */
+export const pendingDataAvailable = (): boolean => (approvalDataLevel() === 'A' ? !!findPending() : approvalDataLevel() === 'B');
+
 /** 画面外待审列表（A：react-query；B：桥写的属性；C：无）。 */
 export function pendingIds(): string[] {
   if (approvalDataLevel() === 'A') {

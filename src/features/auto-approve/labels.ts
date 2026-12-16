@@ -4,6 +4,9 @@
 
 import { cleanText, normalizeHost, UPLOAD_POLICY } from '../../config/approval-rules';
 
+// cardKey 的唯一实现在 config/approval-rules.ts（core 的 ruleInput 也要用）；这里按 §5.1 的归属再导出。
+export { cardKey } from '../../config/approval-rules';
+
 const HOST_RE = /(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}/i;
 // 來源：副聊天室寫「此任務來自…」，排程任務寫「這是針對排定的…任務」，排程名稱也當成聊天室，才能用信任清單涵蓋
 // 日本語は「このタスクは…から」「予定されたタスク「…」」のような言い回しになる
@@ -70,11 +73,6 @@ export function parseCard(text: string, heading = '', policy = '', site = ''): A
   const host = hostMatch ? hostMatch[0].toLowerCase() : '';
   const uploadSite = !host && policy === UPLOAD_POLICY ? normalizeHost(site) : '';
   return { host, chat, title, action: host ? '' : title, policy: host ? '' : policy || '', site: uploadSite };
-}
-
-export function cardKey(card: { host?: string; policy?: string; action?: string; site?: string; chat?: string }): string {
-  const subject = card.host || card.policy || card.action || '';
-  return `${card.site ? `${subject}@${card.site}` : subject}|${card.chat || ''}`;
 }
 
 // 結帳、下單、購買的卡會花到錢，不管信任設定都不自動按，只接受使用者在待決清單按的「仅此一次」

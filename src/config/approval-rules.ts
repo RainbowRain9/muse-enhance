@@ -19,7 +19,6 @@ export const UPLOAD_POLICY = 'connector.browser.page.upload';
 export const LOG_LIMIT = 200;
 /** 设计稿 §6.2：sites / chats / actions 三张表各 200 条（上游存 chrome.storage.sync 无显式上限）。 */
 export const RULES_LIMIT = 200;
-const PURCHASE_KEY_PREFIX = 'purchasePolicy:';
 
 const INVISIBLE_RE = /[‎‏⁦-⁩]/g;
 const HOST_RE = /(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}/i;
@@ -46,10 +45,33 @@ export function hostMatches(rule: { host: string; sub?: boolean }, host: string)
   return h === r || (!!rule.sub && h.endsWith(`.${r}`));
 }
 
+/** 处理单元的键（上游 cardKey）：主体（主机 / 权限类型 / 动作）+ 上传目标 + 来源会话。 */
+export function cardKey(card: { host?: string; policy?: string; action?: string; site?: string; chat?: string }): string {
+  const subject = card.host || card.policy || card.action || '';
+  return `${card.site ? `${subject}@${card.site}` : subject}|${card.chat || ''}`;
+}
+
 export function newId(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 }
 
+/** 待决条目（content.js 的 pendingItem / waitingState 形态）：卡片五字段 + 数据证据 + 冻结前的可变标记。 */
+export interface WaitingItem {
+  key: string;
+  ts: number;
+  host?: string;
+  chat?: string;
+  title?: string;
+  action?: string;
+  policy?: string;
+  site?: string;
+  approvalId?: string;
+  approvalPolicy?: string;
+  approvalHost?: string;
+  purchase?: boolean | null;
+  mixed?: boolean;
+  inputChanged?: boolean;
+}
 export interface ApprovalLogEntry {
   ts: number;
   key: string;
@@ -65,23 +87,15 @@ export interface ApprovalState {
   dismissed: string[];
   approvals: number;
   museChats: string[];
+  /** 见过购买的权限类型（上游为 chrome.storage.local 顶层的 purchasePolicy:* 键；收进单信封后改列表，语义等价）。 */
+  purchasePolicies: string[];
   unreadable: UnreadableState;
 }
 export const EMPTY_RULES: ApprovalRules = { sites: [], chats: [], actions: [] };
 /** 空状态工厂：状态对象带数组字段，共享常量会被 push 污染，必须每次新建。 */
-export const emptyApprovalState = (): ApprovalState => ({ log: [], allowOnce: [], dismissed: [], approvals: 0, museChats: [], unreadable: { count: 0, lastSeen: 0, lang: '' } });
+export const emptyApprovalState = (): ApprovalState => ({ log: [], allowOnce: [], dismissed: [], approvals: 0, museChats: [], purchasePolicies: [], unreadable: { count: 0, lastSeen: 0, lang: '' } });
 
-/** 见过购买的权限类型在 state 对象里的键（上游存 chrome.storage.local 顶层，本项目收进 state 信封）。 */
-export const purchaseKey = (policy: string): string => PURCHASE_KEY_PREFIX + encodeURIComponent(policy);
-/** snapshot 里的购买权限类型；解不开的键跳过。 */
-export function purchasePoliciesIn(state: Record<string, unknown> | null | undefined): string[] {
-  const out: string[] = [];
-  for (const [key, value] of Object.entries(state ?? {})) {
-    if (!key.startsWith(PURCHASE_KEY_PREFIX) || !value) continue;
-    try { out.push(decodeURIComponent(key.slice(PURCHASE_KEY_PREFIX.length))); } catch {}
-  }
-  return out;
-}
+/** 见过购买的权限类型存进 state.purchasePolicies（上游 purchasePolicy:* 顶层键的等价形态，见类型注释）。 */
 
 const strList = (v: unknown, cap = 512): string[] => Array.isArray(v) ? v.filter((c): c is string => typeof c === 'string' && !!c).slice(0, cap) : [];
 
@@ -160,6 +174,7 @@ export function sanitizeApprovalState(raw: unknown, limit = LOG_LIMIT): Approval
   out.allowOnce = strList(r.allowOnce, 64);
   out.dismissed = strList(r.dismissed, 512);
   out.museChats = strList(r.museChats, 200).map((c) => c.slice(0, 200));
+  out.purchasePolicies = strList(r.purchasePolicies, 100).map((c) => c.slice(0, 200));
   if (typeof r.approvals === 'number' && Number.isFinite(r.approvals) && r.approvals >= 0) out.approvals = Math.floor(r.approvals);
   const u = r.unreadable;
   if (u && typeof u === 'object') {
