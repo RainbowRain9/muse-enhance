@@ -143,10 +143,10 @@ describe('code header and file preview sizing', () => {
 });
 
 describe('timeline deep material customization', () => {
-  it('sanitizes the new dimensions and keeps defaults at the old glass look', async () => {
+  it('sanitizes the new dimensions and keeps defaults following the bubble material', async () => {
     const { ALL_CONFIG_KEYS, sanitizeConfigPatch } = await import('../src/config/defaults');
     expect(DEFAULTS).toMatchObject({
-      timelineFollow: false,
+      timelineFollow: true,
       timelineMode: 'auto',
       timelineOpacity: 70,
       timelineBlur: 26,
@@ -157,7 +157,7 @@ describe('timeline deep material customization', () => {
     });
     const { patch } = sanitizeConfigPatch(
       {
-        timelineFollow: true,
+        timelineFollow: false,
         timelineMode: 'gradient',
         timelineColor: '#ABC',
         timelineOpacity: 999,
@@ -169,7 +169,7 @@ describe('timeline deep material customization', () => {
       ALL_CONFIG_KEYS,
     );
     expect(patch).toMatchObject({
-      timelineFollow: true,
+      timelineFollow: false,
       timelineMode: 'gradient',
       timelineColor: '#aabbcc',
       timelineOpacity: 100,

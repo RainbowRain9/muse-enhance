@@ -95,7 +95,6 @@ describe('theme bundles', () => {
     expect(findActiveTheme({ ...DEFAULTS })).toBe('default');
 
     for (const [id, phycatTheme, lightBg, darkBg] of [
-      ['claude', 'terracotta', '#faf9f5', '#262624'],
       ['gemini', 'sky', '#faf9f9', '#131314'],
       ['codex', 'mono', '#ffffff', '#212121'],
     ] as const) {
@@ -120,6 +119,37 @@ describe('theme bundles', () => {
       expect(themePreview(bundle.light, 'light').aiFrameless).toBe(true);
       expect(themePreview(bundle.dark, 'dark').aiFrameless).toBe(true);
     }
+
+    // Claude is a translucent warm card since 2026-12-16 (Rain's exported state), not frameless.
+    const claude = getBuiltInTheme('claude')!;
+    for (const tone of ['light', 'dark'] as const) {
+      expect(claude[tone]).toMatchObject({
+        bgMode: 'color',
+        bgScope: 'global',
+        msgPreset: 'custom',
+        msgAiMode: 'color',
+        msgAiOpacity: 24,
+        msgUserMode: 'color',
+        msgUserOpacity: 90,
+        msgBlur: 16,
+        msgSaturate: 160,
+        msgRadius: 19,
+        msgBorder: 'subtle',
+        msgShadow: 'soft',
+        phycatTheme: 'golden',
+        phycatH1Align: 'center',
+        fontPreset: 'noto-serif',
+        fontSize: 17,
+        lineHeight: 1.85,
+        letterSpacing: 0.005,
+        timelineOpacity: 14,
+        timelineBlur: 22,
+        timelineRadius: 15,
+        timelineBorder: 'luminous',
+        timelineShadow: 'float',
+      });
+      expect(themePreview(claude[tone], tone).aiFrameless).toBe(false);
+    }
   });
 
   it('auto-switches bound dual-mode themes on light/dark change while preserving orthogonal surface material', () => {
@@ -130,8 +160,10 @@ describe('theme bundles', () => {
       activeThemeId: 'claude',
       bgColor: '#faf9f5',
       msgUserColor: '#ece7dc',
-      msgPreset: 'minimal',
-      msgAiMode: 'transparent',
+      msgPreset: 'custom',
+      msgAiMode: 'color',
+      phycatTheme: 'golden',
+      fontSize: 17,
     });
 
     // 叠加正交磨砂材质：保留 Claude 配色与绑定状态
@@ -140,7 +172,7 @@ describe('theme bundles', () => {
       activeThemeId: 'claude',
       bgColor: '#faf9f5',
       msgUserColor: '#ece7dc',
-      phycatTheme: 'terracotta',
+      phycatTheme: 'golden',
       fontPreset: 'noto-serif',
       msgPreset: 'frosted',
       msgAiMode: 'color',
@@ -154,7 +186,7 @@ describe('theme bundles', () => {
       activeThemeId: 'claude',
       bgColor: '#262624',
       msgUserColor: '#30302e',
-      phycatTheme: 'terracotta',
+      phycatTheme: 'golden',
       msgPreset: 'frosted',
       msgAiMode: 'color',
       msgBlur: 16,
@@ -182,7 +214,22 @@ describe('theme bundles', () => {
       bgPreset: 'aurora-mist',
       msgPreset: 'crystal',
       fontSize: 15,
-      phycatTheme: 'sky',
+      // Rain's exported light state (2026-12-16) is now the shipped default of this theme.
+      fontPreset: 'noto-serif',
+      monoPreset: 'maple',
+      fontWeight: 450,
+      lineHeight: 1.7,
+      letterSpacing: 0.01,
+      phycatTheme: 'mint',
+      timelineFollow: true,
+      msgAiColor: '#ffffff',
+      msgUserColor: '#5b8cff',
+      msgUserColor2: '#b47cff',
+      msgAiOpacity: 54,
+      msgUserOpacity: 30,
+      msgBlur: 24,
+      msgSaturate: 165,
+      msgRadius: 20,
       activeThemeId: 'aurora-glass',
     });
     expect(findActiveTheme(cfg, [], 'light')).toBe('aurora-glass');
@@ -503,9 +550,9 @@ describe('theme bundles', () => {
     expect(cfg).toMatchObject({
       bgColor: '#262624',
       fontPreset: 'noto-serif',
-      fontSize: 15.5,
-      msgPreset: 'minimal',
-      msgRadius: 14,
+      fontSize: 17,
+      msgPreset: 'custom',
+      msgRadius: 19,
       msgAiColor: '#2d2c29',
     });
   });

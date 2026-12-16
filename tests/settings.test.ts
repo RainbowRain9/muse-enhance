@@ -486,10 +486,10 @@ describe('Stage 3: seven-column workspace', () => {
     expect(titles('markdown')).toEqual(['Phycat 风格与配色', '标题、高亮与 Callout', '代码块', '文件预览 Markdown']);
   });
 
-  it('carries a live Phycat preview card in the Markdown column', () => {
+  it('carries a live Phycat preview card in the MD风格 column, its Callout sample dressed like chat', () => {
     mountSettings('0.19.1');
     const card = panel('markdown').querySelector<HTMLElement>('.mcb-preview[data-mcb-md-phy="preview"]')!;
-    expect([...card.children].map((c) => c.tagName)).toEqual(['H1', 'H2', 'DIV', 'DIV']);
+    expect([...card.children].map((c) => c.tagName)).toEqual(['H1', 'H2', 'DIV', 'BLOCKQUOTE']);
     expect(card.querySelector('h1')!.textContent).toBe('一级标题');
     expect(card.querySelector('h2')!.textContent).toBe('二级标题');
     expect(card.querySelector('strong')!.textContent).toBe('强调色加粗');
@@ -498,10 +498,28 @@ describe('Stage 3: seven-column workspace', () => {
     expect(
       [...card.querySelectorAll('mark[data-mcb-hl]')].map((m) => [m.getAttribute('data-mcb-hl'), m.textContent]),
     ).toEqual(Object.entries(HL_EMOJI));
-    expect(card.querySelector('.mcb-phy-pv-co')!.textContent).toContain('[!type]');
-    // The Phycat heading rules are scoped to [data-mcb-md-phy], so the card is painted exactly like the chat.
+    // The sample is a real `[!tip]+` source that the chat enhancer turns into the current Callout: title bar,
+    // line icon, an operable fold control, and the raw header hidden away.
+    const callout = card.querySelector<HTMLElement>('blockquote.mcb-callout')!;
+    expect(callout.dataset.mcbCallout).toBe('tip');
+    expect(callout.querySelector('.mcb-callout-title-text')?.textContent).toBe('点击折叠');
+    expect(callout.querySelector('.mcb-callout-icon')).not.toBeNull();
+    expect(callout.querySelector('.mcb-callout-fold')?.getAttribute('role')).toBe('button');
+    expect(callout.textContent).toContain('标题栏、图标和折叠按钮都跟随当前的 Callout 样式。');
+    expect([...card.querySelectorAll('[data-mcb-callout-src="1"]')].map((n) => n.textContent).join('')).toBe(
+      '[!tip]+ 点击折叠\n',
+    );
+    // Live: switching Callout parsing off reverts the sample to its raw source, switching it on dresses it again.
+    const toggle = panel('markdown').querySelector<HTMLInputElement>('#mcb-phy-callout')!;
+    toggle.click();
+    expect(card.querySelector('blockquote.mcb-callout')).toBeNull();
+    expect(card.querySelector('blockquote')!.textContent).toContain('[!tip]+ 点击折叠');
+    toggle.click();
+    expect(card.querySelector<HTMLElement>('blockquote.mcb-callout')!.dataset.mcbCallout).toBe('tip');
+    // The Phycat heading and Callout rules are shared with chat, so the card is painted exactly like it.
     expect(runtimeCss).toMatch(/html\.mcb-phycat-heading :is\(\[data-message-item\],\[data-mcb-md-phy\]\) h2 \{/);
-    expect(settingsCss).toMatch(/\.mcb-phy-pv-co\s*\{[^}]*var\(--phycat-callout-tip-background\)/);
+    expect(runtimeCss).toMatch(/html\.mcb-phycat-callout blockquote\.mcb-callout \{/);
+    expect(settingsCss).not.toContain('mcb-phy-pv-co');
   });
 
   it('routes Alt+F and Alt+P to their own column: open, switch, press again to close', () => {
@@ -535,7 +553,10 @@ describe('Stage 3: seven-column workspace', () => {
     expect(handle.getActiveTab()).toBe('bubbles');
     const kbd = panel('general').querySelector('.mcb-v2-kbd-grid')!.textContent!;
     expect(kbd).toContain('字体排版Alt+F');
-    expect(kbd).toContain('MarkdownAlt+P');
+    expect(kbd).toContain('MD风格Alt+P');
+    // The column is labelled MD风格 everywhere it is named; the id and every alias keep routing to it.
+    expect(document.getElementById('mcb-v2-tab-markdown')!.textContent).toBe('MD风格');
+    expect(document.getElementById('mcb-v2-tab-markdown')!.getAttribute('title')).toBe('MD风格');
   });
 
   it('switches columns in place while embedded in the native Muse dialog', () => {
@@ -696,6 +717,11 @@ describe('Stage 3: seven-column workspace', () => {
       /\.mcb-badge,\.mcb-chip\.mcb-chip-on,\.mcb-theme-badge\) \{ color: var\(--v2-active-fg\); background: var\(--v2-active-bg\); \}/,
       /\.mcb-native-nav-btn\.is-active \{[^}]*var\(--v2-active-bg\)[^}]*var\(--v2-active-fg\)[^}]*var\(--v2-ring\)/,
       /#mcb-native-nav-btn:focus-visible[^{]*\{ outline: 2px solid var\(--v2-ring\)/,
+      // The native nav row borrows Muse's own metrics: 32px tall, 14px/20px regular text, a 15px glyph in a 20px box.
+      /\.mcb-native-nav-btn \{[^}]*height: 32px; padding: 4px 8px;[^}]*border-radius: 12px;[^}]*font-size: 14px; line-height: 20px; font-weight: 400;/,
+      /\.mcb-native-nav-ic \{[^}]*width: 20px; height: 20px; \}/,
+      /\.mcb-native-nav-btn svg \{ width: 15px; height: 15px;/,
+      /\.mcb-native-nav-btn\.is-active \{[^}]*font-weight: 500 !important;/,
       /\.mcb-link-btn \{[^}]*color: var\(--mcb-accent\)/,
       /:is\(select,input\[type="text"\],textarea\):focus \{ border-color: var\(--v2-ring\); \}/,
       // The selection ring is state-gated: resting theme cards and code theme tiles keep the neutral border and only tint it on hover.

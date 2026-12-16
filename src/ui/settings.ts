@@ -14,7 +14,7 @@ import { createCodeBlockControls } from '../features/code-block/settings';
 import { createMdPreviewControls } from '../features/md-preview/settings';
 import { createTimelineControls } from '../features/timeline/settings';
 import type { RuntimeHandle } from '../runtime';
-import { HL_EMOJI } from '../runtime/phycat';
+import { enhancePhycat, HL_EMOJI } from '../runtime/phycat';
 import { resolveBgView, resolveScrimColor } from '../runtime/tokens';
 import { settingsCss } from '../styles';
 import type { MuseConfig, SettingsTabId } from '../types/config';
@@ -29,7 +29,7 @@ const TABS: readonly [SettingsTabId, string, string, string][] = [
   ['appearance', '外观主题', '主题、背景和遮罩', '<path d="M12 3a9 9 0 1 0 0 18c4 0-1-5 3-5h2a5 5 0 0 0 5-5c0-4-5-8-10-8ZM7 11h.1M10 7h.1M15 8h.1M18 11h.1"/>'],
   ['bubbles', '气泡材质', '配色、渐变和毛玻璃', '<path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/>'],
   ['typography', '字体排版', '字体、间距与阅读增强', '<path d="M4 7V4h16v3M12 4v16m-3 0h6"/>'],
-  ['markdown', 'Markdown', 'Phycat、代码块与文件预览', '<path d="M3 5v14M21 5v14M7 15V9l3 3 3-3v6M17 9v6m3-6-3 3-3-3"/>'],
+  ['markdown', 'MD风格', 'Phycat、代码块与文件预览', '<path d="M3 5v14M21 5v14M7 15V9l3 3 3-3v6M17 9v6m3-6-3 3-3-3"/>'],
   ['layout', '布局导航', '列宽与提问目录', '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18m5-12h4m-4 5h4"/>'],
   ['productivity', '效率增强', '自动审批与工作流', '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z"/>'],
   ['general', '通用与数据', '入口、快捷键、备份与诊断', '<path d="M21 4h-7m-4 0H3m18 8h-9m-4 0H3m18 8h-5m-4 0H3M14 2v4M8 10v4m8 4v4"/>'],
@@ -109,9 +109,11 @@ export function mountSettings(
   const clearImage = runtime?.clearLocalBg ?? deleteLocalBgRecord;
   const scope = (id: string, key: 'fontScope' | 'bgScope', attr: string) =>
     mkSeg(id, key, attr, [['chat', '仅聊天区'], ['global', '全局页面']], '作用范围');
-  // Tab 1: Appearance
+  // Tab 1: Appearance. The share action lives in the group title row, out of the card body.
   const themes = createThemeBundleControls(cfg, commit, isDark);
-  const shareRow = el(`<div class="mcb-v2-share-row">${button('v2-share-btn', '复制分享码')}${ioMsg('share')}</div>`);
+  const themeGroup = group('主题预设包', [themes.controls]);
+  themeGroup.querySelector('.mcb-v2-group-title')!.append(el(ioMsg('share')),
+    el(`<button type="button" class="mcb-v2-title-action" id="mcb-v2-share-btn">${ico('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>')}<span>复制分享码</span></button>`));
   const bgPresetWrap = el(`<div id="mcb-bg-preset-wrap" class="mcb-col" hidden><label>渐变预设</label><div class="mcb-bg-grid" id="mcb-bg-grid">${BG_PRESETS.map((p) => `<button class="mcb-bg-tile" type="button" data-bg-preset="${p.id}" style="background:${p.css}"><span>${p.label}</span></button>`).join('')}</div></div>`);
   const { colorPair, swatches } = colorFields(cfg, syncers);
   const saveColor = (key?: string, settle?: boolean) => { const was = cfg.bgMode; cfg.bgMode = 'color'; commit(was === 'color' ? key : undefined, was === 'color' ? settle : undefined); };
@@ -133,7 +135,7 @@ export function mountSettings(
     mkChk('mcb-bg-glass-toggle', 'bgGlass', '消息和输入框毛玻璃'), gotoMsg,
   );
   panelOf('appearance').append(
-    group('主题预设包', [shareRow, themes.controls]),
+    themeGroup,
     note('切换前自动备份，自定义主题仅存本机。'),
     group(null, [el('<div class="mcb-bg-preview"><div id="mcb-bg-preview-media"></div><div id="mcb-bg-preview-scrim"></div><div id="mcb-bg-preview-card"></div></div>')], 'mcb-v2-card-preview'),
     group('背景画布', [mkSeg('mcb-bg-mode-seg', 'bgMode', 'bg-mode', [['off', '关闭'], ['preset', '渐变'], ['color', '纯色'], ['image', '图片']]), bgPresetWrap, bgColorWrap, bgImageWrap]),
@@ -216,9 +218,12 @@ export function mountSettings(
     fontGrp, note('在线字体由 jsDelivr 加载，关闭「自动加载在线 WebFont」后只用本机已安装的字体；HarmonyOS Sans 版权归华为，MiSans 版权归小米。'),
     group('基础视觉增强', [mkChk('mcb-polish-toggle', 'polish', '阅读排版与视觉增强')]),
   );
-  // Tab 4: Markdown. The preview card carries data-mcb-md-phy so the live Phycat rules paint it.
+  // Tab 4: MD风格. The preview card carries data-mcb-md-phy so the live Phycat rules paint it, and its Callout
+  // sample is a real `[!tip]+` blockquote that the chat enhancer (enhancePhycat, run from syncAll) dresses up.
+  const phyPreview = el(`<div class="mcb-preview" data-mcb-md-phy="preview"><h1>一级标题</h1><h2>二级标题</h2><div><strong>强调色加粗</strong>、<mark>荧光高亮</mark> ${Object.entries(HL_EMOJI).map(([c, e]) => `<mark data-mcb-hl="${c}">${e}</mark>`).join('')} 与 <em>波浪斜体</em></div><blockquote><p>[!tip]+ 点击折叠
+标题栏、图标和折叠按钮都跟随当前的 Callout 样式。</p></blockquote></div>`);
   panelOf('markdown').append(
-    group(null, [el(`<div class="mcb-preview" data-mcb-md-phy="preview"><h1>一级标题</h1><h2>二级标题</h2><div><strong>强调色加粗</strong>、<mark>荧光高亮</mark> ${Object.entries(HL_EMOJI).map(([c, e]) => `<mark data-mcb-hl="${c}">${e}</mark>`).join('')} 与 <em>波浪斜体</em></div><div class="mcb-phy-pv-co">💡 Tip 提示框：&gt; [!type]，+/- 折叠</div></div>`)], 'mcb-v2-card-preview'),
+    group(null, [phyPreview], 'mcb-v2-card-preview'),
     phy.controls, group('代码块', [codeBlock.controls]), group('文件预览 Markdown', [mdPreview.controls]),
   );
   // Tab 5 & 6: Layout & General
@@ -243,7 +248,7 @@ export function mountSettings(
       mkChk('mcb-v2-default-peek', 'settingsPeek', '默认贴边预览', (on) => { saveConfig(cfg); if (!embedded) setPeek(on); }),
     ]),
     note('窄屏点顶栏或侧边图标、单栏「美化设置」打开抽屉。'),
-    group('快捷键速查', [el(`<div class="mcb-v2-kbd-grid">${[['设置', ','], ['聊天宽度', 'W'], ['提问目录', 'T'], ['外观主题', 'B'], ['气泡材质', 'M'], ['字体排版', 'F'], ['Markdown', 'P']].map(([l, k]) => `<div class="mcb-v2-kbd-item"><span>${l}</span><span><kbd>Alt</kbd>+<kbd>${k}</kbd></span></div>`).join('')}</div>`)]),
+    group('快捷键速查', [el(`<div class="mcb-v2-kbd-grid">${[['设置', ','], ['聊天宽度', 'W'], ['提问目录', 'T'], ['外观主题', 'B'], ['气泡材质', 'M'], ['字体排版', 'F'], ['MD风格', 'P']].map(([l, k]) => `<div class="mcb-v2-kbd-item"><span>${l}</span><span><kbd>Alt</kbd>+<kbd>${k}</kbd></span></div>`).join('')}</div>`)]),
     group('配置备份与分享', [
       el(`<div class="mcb-v2-io-actions">${button('v2-export-btn', '复制配置 JSON')}${button('v2-share-code-btn', '复制分享码')}</div>`),
       ...(__MCB_STORE_SUBSET__ ? [] : [el('<div class="mcb-row"><label for="mcb-v2-share-css">分享码附带自定义 CSS</label><input id="mcb-v2-share-css" type="checkbox"></div>')]),
@@ -282,7 +287,7 @@ export function mountSettings(
     sync();
     const dark = isDark(), tone = resolveEffectiveTone(cfg.themeMode, dark), sampled = runtime?.getSampledBgRgb() ?? null;
     root!.classList.toggle('mcb-dark', dark);
-    themes.sync(); timeline.sync(); codeBlock.sync(); mdPreview.sync(); phy.sync(); approval.sync();
+    themes.sync(); timeline.sync(); codeBlock.sync(); mdPreview.sync(); phy.sync(); approval.sync(); enhancePhycat(cfg, [phyPreview]);
     const bound = cfg.activeThemeId ? getThemeBundleOrCustom(cfg.activeThemeId) : undefined;
     if (!bound || bound.id === 'default' || !themeIsBound(cfg, bound, tone)) bubbleBanner.hidden = true;
     else {

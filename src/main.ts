@@ -84,7 +84,7 @@ if (window.top === window.self && (!__MCB_EXT__ || extEnabled())) {
     GM_registerMenuCommand('打开美化设置 (Alt+,)', () => settings?.toggle());
     for (const [title, tab] of [
       ['外观主题 (Alt+B)', 'appearance'], ['气泡材质 (Alt+M)', 'bubbles'],
-      ['字体排版 (Alt+F)', 'typography'], ['Markdown (Alt+P)', 'markdown'],
+      ['字体排版 (Alt+F)', 'typography'], ['MD风格 (Alt+P)', 'markdown'],
     ] as const) GM_registerMenuCommand(title, () => settings?.open(tab));
     GM_registerMenuCommand('切换聊天宽度 (Alt+W)', () => { runtime?.cycleWidth(); settings?.sync(); });
     GM_registerMenuCommand('开关 Timeline 目录 (Alt+T)', () => {

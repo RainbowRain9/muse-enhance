@@ -28,10 +28,10 @@ it('checks the built asset before either release path and blocks every budget in
       expect(status).toBe(expected);
       return JSON.parse(stdout);
     };
-    // Caps: 500 kB raw, 142 kB gzip, 9,760 source lines (stage-6 raise + AA7/UI-polish/settings redesign
+    // Caps: 501 kB raw, 142 kB gzip, 9,760 source lines (stage-6 raise + AA7/UI-polish/settings redesign
     // bumps), 450 effective lines per file (500 for the two core files).
-    expect(measure('x'.repeat(500000), '\n'.repeat(9760), 0).lines).toBe(9760);
-    expect(measure('x'.repeat(500001), '', 1).bytes).toBe(500001);
+    expect(measure('x'.repeat(501000), '\n'.repeat(9760), 0).lines).toBe(9760);
+    expect(measure('x'.repeat(501001), '', 1).bytes).toBe(501001);
     // Incompressible payload: past the retired 106 kB gzip cap, still inside the 142 kB one.
     expect(measure(randomBytes(108000), '', 0).gzip).toBeGreaterThan(106000);
     expect(measure(randomBytes(143000), '', 1).gzip).toBeGreaterThan(142000);

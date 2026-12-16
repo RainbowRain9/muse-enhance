@@ -184,6 +184,8 @@ html.mcb-phycat-heading :is([data-message-item],[data-mcb-md-phy]) h2 { width: f
 html.mcb-phycat-heading:not(.mcb-phycat-h2-twin) :is([data-message-item],[data-mcb-md-phy]) h2:hover { box-shadow: 0 6px 15px var(--phycat-h2-shadow-hover); }
 html.mcb-phycat-heading :is([data-message-item],[data-mcb-md-phy]) :is(h1,h2,h3,h4,h5,h6) :is(strong,code,em) { color: inherit !important; }
 html.mcb-phycat-h2-twin :is([data-message-item],[data-mcb-md-phy]) h2 { border-radius: 0 !important; padding-left: 20px !important; background: linear-gradient(var(--phycat-primary) 0 0) left center/5px 90% no-repeat, linear-gradient(var(--phycat-secondary) 0 0) 9px center/3px 60% no-repeat !important; box-shadow: none; color: var(--phycat-h2) !important; }
+html.mcb-phycat-h2-twin :is([data-message-item],[data-mcb-md-phy]) h2:hover { color: var(--phycat-primary) !important; background-size: 7px 100%, 5px 84% !important; }
+@media (prefers-reduced-motion: no-preference) { html.mcb-phycat-h2-twin :is([data-message-item],[data-mcb-md-phy]) h2 { transition: color .25s ease, background-size .3s var(--co-ease, cubic-bezier(0.34, 1.56, 0.64, 1)); } }
 html.mcb-phycat-heading :is([data-message-item],[data-mcb-md-phy]) h3 { color: var(--phycat-h3) !important; --phy-dot: .48em; }
 html.mcb-phycat-heading :is([data-message-item],[data-mcb-md-phy]) h4 { color: var(--phycat-h4) !important; --phy-dot: .4em; }
 html.mcb-phycat-heading :is([data-message-item],[data-mcb-md-phy]) h5 { color: var(--phycat-h5) !important; --phy-dot: .34em; }

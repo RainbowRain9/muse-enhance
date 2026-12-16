@@ -120,7 +120,7 @@ describe('Implicit Invariants: Formal Verification & Counterexample Regressions'
   // I2: Config Sanitizer Totality, Idempotence & Lossless Round-Trip
   // -------------------------------------------------------------------------
   it('I2: sanitizer is total & idempotent on hostile JSON and export->import round-trips all themes including letterSpacing=0.005', () => {
-    // Counterexample 2a: claude & aurora-glass letterSpacing=0.005 previously truncated to 0.01 via .toFixed(2).
+    // Counterexample 2a: claude (and aurora-glass until 2026-12-16) shipped letterSpacing=0.005, once truncated to 0.01 via .toFixed(2).
     for (const theme of BUILT_IN_THEMES) {
       for (const tone of ['light', 'dark'] as const) {
         const cfg: MuseConfig = { ...DEFAULTS };

@@ -117,14 +117,14 @@ it('routes Alt+F / Alt+P through the booted app and keeps the accent variables i
   const menu = (title: string) => menuCommands.get(title)!;
   menu('字体排版 (Alt+F)')();
   expect(active()).toBe('typography');
-  menu('Markdown (Alt+P)')();
+  menu('MD风格 (Alt+P)')();
   expect(active()).toBe('markdown');
   expect([...menuCommands.keys()]).toEqual([
     '打开美化设置 (Alt+,)',
     '外观主题 (Alt+B)',
     '气泡材质 (Alt+M)',
     '字体排版 (Alt+F)',
-    'Markdown (Alt+P)',
+    'MD风格 (Alt+P)',
     '切换聊天宽度 (Alt+W)',
     '开关 Timeline 目录 (Alt+T)',
     '安全模式：紧急停用自定义 CSS',

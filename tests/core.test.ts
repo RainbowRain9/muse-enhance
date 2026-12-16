@@ -87,6 +87,15 @@ describe('storage & config merge', () => {
     localStorage.setItem(STORE_KEY, JSON.stringify({ v: 2, cfg: { bgScope: 'chat' } }));
     expect(loadConfig().bgScope).toBe('chat');
   });
+
+  it('defaults the Timeline card to follow the bubble material without overriding a saved choice', () => {
+    localStorage.clear();
+    expect(DEFAULTS.timelineFollow).toBe(true);
+    expect(loadConfig().timelineFollow).toBe(true);
+
+    localStorage.setItem(STORE_KEY, JSON.stringify({ v: 2, cfg: { timelineFollow: false } }));
+    expect(loadConfig().timelineFollow).toBe(false);
+  });
 });
 
 describe('FeatureRegistry', () => {

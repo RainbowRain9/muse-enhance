@@ -253,7 +253,7 @@ function kitchenSinkConfig(): MuseConfig {
       loadWebFont: false,
       customFontUrl: 'https://example.com/font.css',
       timelineStyle: 'solid',
-      timelineFollow: true,
+      timelineFollow: false,
       timelineMode: 'gradient',
       timelineColor: '#123456',
       timelineColor2: '#abcdef',

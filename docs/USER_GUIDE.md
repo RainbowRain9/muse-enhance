@@ -146,10 +146,10 @@ Chrome 138 及以上如果没反应，右键 Tampermonkey 图标 →「管理扩
 
 ## 8. Markdown 配色和提示框
 
-「Markdown」栏最上面是一块实时预览卡，改任何一项它都会跟着变。
+「MD风格」栏最上面是一块实时预览卡，改任何一项它都会跟着变。卡里的提示框示例按当前 Callout 样式实时渲染，点标题栏可以折叠、展开。
 
-<!-- 待补截图：tab-markdown.png，「Markdown」栏，顶部是实时预览卡
-![Markdown 栏](assets/guide/tab-markdown.png)
+<!-- 待补截图：tab-markdown.png，「MD风格」栏，顶部是实时预览卡
+![MD风格 栏](assets/guide/tab-markdown.png)
 -->
 
 「Phycat 风格与配色」里有 16 个配色按钮，点一下换一套。提示框、表格、高亮、二级标题的渐变色都跟着配色走。
@@ -174,9 +174,9 @@ Chrome 138 及以上如果没反应，右键 Tampermonkey 图标 →「管理扩
 
 ## 9. 代码块
 
-代码块的设置也在「Markdown」栏，往下滚动到「代码块」。
+代码块的设置也在「MD风格」栏，往下滚动到「代码块」。
 
-<!-- 待补截图：code-settings.png，「Markdown」栏往下滚到「代码块」那一段
+<!-- 待补截图：code-settings.png，「MD风格」栏往下滚到「代码块」那一段
 ![代码块设置](assets/guide/code-settings.png)
 -->
 
@@ -222,7 +222,7 @@ Chrome 138 及以上如果没反应，右键 Tampermonkey 图标 →「管理扩
 ![列宽 960 像素和 1680 像素的对比](assets/guide/width.png)
 -->
 
-下面是 Timeline 提问目录。对话里有两条以上提问时，聊天区内侧会出现一列刻度，鼠标移上去（或点一下，看「展开方式」怎么设）就展开目录。
+下面是 Timeline 提问目录。对话里有两条以上提问时，聊天区内侧会出现一列刻度，鼠标移上去（或点一下，看「展开方式」怎么设）就展开目录。「目录卡片跟随气泡材质」默认开着：目录卡片的底色、模糊、圆角、边框和阴影直接沿用当前气泡的材质；关掉它，才会出现目录自己的颜色、不透明度、模糊等选项。
 
 <!-- 待补截图：timeline-open.png，展开的提问目录
 ![展开的提问目录](assets/guide/timeline-open.png)

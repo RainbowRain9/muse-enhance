@@ -142,7 +142,7 @@ export class NativeSettingsHost {
   constructor(private readonly callbacks: NativeSettingsHostCallbacks) {
     const { navBtn, embed } = this;
     navBtn.type = 'button'; navBtn.id = navBtn.className = 'mcb-native-nav-btn';
-    navBtn.innerHTML = `${SPARKLES_SVG}<span>美化设置</span>`;
+    navBtn.innerHTML = `<span class="mcb-native-nav-ic">${SPARKLES_SVG}</span><span>美化设置</span>`;
     navBtn.dataset.mcbGen = embed.dataset.mcbGen = '1';
     embed.id = embed.className = 'mcb-native-embed'; embed.hidden = true;
     navBtn.setAttribute('role', 'tab'); navBtn.setAttribute('aria-selected', 'false'); navBtn.setAttribute('aria-controls', embed.id);

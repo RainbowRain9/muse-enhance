@@ -83,7 +83,8 @@ const coIcon = (kind: string) => `<svg class="mcb-callout-icon" aria-hidden="tru
 const BLOCK_TAGS = /^(?:P|DIV|UL|OL|PRE|BLOCKQUOTE|TABLE|HR|H\d)$/;
 
 function enhanceCalloutBlock(bq: HTMLElement, keep?: string): void {
-  if (bq.classList.contains('mcb-callout') || bq.closest(`${OWN},[contenteditable="true"]`)) return;
+  // Own UI is never dressed up, except the live sample inside the settings preview card.
+  if (bq.classList.contains('mcb-callout') || (bq.closest(`${OWN},[contenteditable="true"]`) && !bq.closest('[data-mcb-md-phy="preview"]'))) return;
   let host: HTMLElement = bq;
   for (let d = 0; d < 4; d++) {
     const first = [...host.childNodes].find((n) => (n.nodeType === 3 && n.nodeValue?.trim()) || n.nodeType === 1);

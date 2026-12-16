@@ -271,6 +271,11 @@ describe('entry capsule fallback + native icon rows + timeline card style', () =
     const btn = nav.querySelector('#mcb-native-nav-btn')!;
     expect(btn).toBeTruthy();
     expect(btn.nextElementSibling?.textContent).toContain('退出');
+    // Same anatomy as Muse's own rows: a 20px icon box holding a 15px glyph, then the label.
+    expect([...btn.children].map((c) => c.tagName)).toEqual(['SPAN', 'SPAN']);
+    expect(btn.firstElementChild!.className).toBe('mcb-native-nav-ic');
+    expect(btn.querySelector('.mcb-native-nav-ic > svg')).not.toBeNull();
+    expect(btn.lastElementChild!.textContent).toBe('美化设置');
     host.cleanup();
   });
 

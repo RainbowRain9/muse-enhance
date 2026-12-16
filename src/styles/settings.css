@@ -23,20 +23,23 @@
 #mcb-root.mcb-v2.mcb-dark #mcb-settings option, html.mcb-dark #mcb-native-embed #mcb-settings option { background: #23262c; color: var(--mcb-fg); }
 
 /* Native settings tab & embed host */
+/* Metrics mirror Muse's own nav rows: h-8, px-2, gap-2.5, rounded-12, 14px/20px, a 15px glyph in a 20px icon box. */
 .mcb-native-nav-btn {
-  appearance: none; border: 0; background: #0000; color: #374151; display: flex; align-items: center; gap: 10px;
-  width: 100%; box-sizing: border-box; flex: none; min-height: 36px; padding: 8px 12px; margin: 0; border-radius: 10px;
-  font: 500 13.5px/1.3 inherit; text-align: left; cursor: pointer; transition: background-color .14s, color .14s, box-shadow .14s;
+  appearance: none; border: 0; background: #0000; color: var(--color-text-primary, #374151); display: flex; align-items: center; gap: 10px;
+  width: 100%; box-sizing: border-box; flex: none; height: 32px; padding: 4px 8px; margin: 0; border-radius: 12px;
+  font-size: 14px; line-height: 20px; font-weight: 400; text-align: left; cursor: pointer; transition: background-color .14s, color .14s, box-shadow .14s;
 }
-html.mcb-dark .mcb-native-nav-btn { color: #d1d5db; }
-/* The nav button lives outside the token roots above, so it keeps literal colors. */
-#mcb-root.mcb-v2 .mcb-trigger svg, .mcb-native-nav-btn svg, .mcb-v2-close-btn svg { width: 16px; height: 16px; flex: none; }
+html.mcb-dark .mcb-native-nav-btn { color: var(--color-text-primary, #d1d5db); }
+/* The nav button lives outside the token roots above: Muse's text color with a literal fallback. */
+#mcb-root.mcb-v2 .mcb-trigger svg, .mcb-v2-close-btn svg { width: 16px; height: 16px; flex: none; }
+.mcb-native-nav-ic { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 20px; height: 20px; }
+.mcb-native-nav-btn svg { width: 15px; height: 15px; flex: none; }
 .mcb-native-nav-btn:hover { background: #0f172a0d; color: #111827; }
 html.mcb-dark .mcb-native-nav-btn:hover { background: #ffffff12; color: #f9fafb; }
-.mcb-native-nav-btn.is-active { background: var(--v2-active-bg) !important; color: var(--v2-active-fg) !important; font-weight: 600 !important; box-shadow: inset 0 0 0 1.5px var(--v2-ring) !important; }
+.mcb-native-nav-btn.is-active { background: var(--v2-active-bg) !important; color: var(--v2-active-fg) !important; font-weight: 500 !important; box-shadow: inset 0 0 0 1.5px var(--v2-ring) !important; }
 .mcb-native-nav-btn.is-active svg { color: var(--v2-ring) !important; }
 .mcb-native-beautify-selected [data-mcb-native-item="1"] { color: inherit !important; background: #0000 !important; border-color: #0000 !important; box-shadow: none !important; }
-#mcb-native-nav-btn:focus-visible, #mcb-settings :is(button,input,select,textarea,summary,[tabindex]):focus-visible, #mcb-root .mcb-trigger:focus-visible { outline: 2px solid var(--v2-ring); outline-offset: 2px; }
+#mcb-native-nav-btn:focus-visible, #mcb-settings :is(button,input,select,textarea,summary,[tabindex],a[href]):focus-visible, #mcb-root .mcb-trigger:focus-visible { outline: 2px solid var(--v2-ring); outline-offset: 2px; }
 #mcb-settings input[type="range"]:focus-visible { outline: 2px solid var(--v2-ring); outline-offset: 6px; }
 :has(> #mcb-native-nav-btn) { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 @media (max-height: 780px) { [role="tablist"]:has(> #mcb-native-nav-btn) { row-gap: 1px; } }
@@ -107,7 +110,10 @@ html.mcb-sheet-lock, html.mcb-sheet-lock body { overflow: hidden !important; ove
 .mcb-v2-content { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 20px 22px; scrollbar-width: thin; }
 .mcb-v2-group { margin-bottom: 15px; }
 .mcb-v2-group:last-child { margin-bottom: 0; }
-.mcb-v2-group-title { font-weight: 550; padding: 0 4px 6px; }
+.mcb-v2-group-title { display: flex; align-items: center; gap: 8px; font-weight: 550; padding: 0 4px 6px; }
+.mcb-v2-group-title > .mcb-v2-io-msg { flex: 1 1 auto; min-width: 0; padding-top: 0; text-align: right; }
+.mcb-v2-title-action { display: inline-flex; align-items: center; gap: 5px; flex: none; height: 26px; padding: 0 10px; border-radius: 99px; background: var(--v2-card-bg); border: 1px solid var(--mcb-border); color: var(--mcb-muted); font-size: 11.5px; font-weight: 550; cursor: pointer; transition: background-color .14s, color .14s; }
+.mcb-v2-title-action:hover { color: var(--mcb-fg); background: var(--mcb-hover); }
 :is(.mcb-v2-card,.mcb-bg-preview,.mcb-msg-preview,.mcb-msg-preset,.mcb-preview,.mcb-theme-card) { border-radius: var(--v2-radius); }
 :is(.mcb-v2-card,.mcb-bg-preview,.mcb-msg-preview,.mcb-msg-preset,.mcb-preview,.mcb-theme-card,.mcb-v2-peek-btn,.mcb-v2-top-tabs,.mcb-btn,.mcb-code-theme-tile,.mcb-v2-theme-banner,.mcb-v2-theme-banner-btn,.mcb-upload-btn), #mcb-settings :is(select,textarea,input[type="text"],input[type="color"],.mcb-seg) { border: 1px solid var(--mcb-border); }
 .mcb-v2-card { background: var(--v2-card-bg); padding: 6px 16px; }
@@ -147,13 +153,10 @@ html.mcb-sheet-lock, html.mcb-sheet-lock body { overflow: hidden !important; ove
 .mcb-upload-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: background-color .14s, transform .1s; } .mcb-upload-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; } .mcb-upload-btn:hover { background: var(--mcb-hover); } #mcb-settings .mcb-btn:active { transform: scale(.98); } .mcb-upload-btn:focus-within { outline: 2px solid var(--v2-ring); outline-offset: 2px; } .mcb-upload-btn input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; }
 #mcb-settings .mcb-btn:hover { background: var(--mcb-hover); }
 .mcb-link-btn { border: 0; background: #0000; color: var(--mcb-accent); font-size: 11.5px; font-weight: 550; padding: 6px 0 2px; text-align: left; }
-#mcb-settings .mcb-field { display: flex; flex-direction: column; gap: 6px; }
-#mcb-settings .mcb-field > span { font-size: 13px; }
-#mcb-settings .mcb-link-out { display: inline-flex; align-items: center; gap: 5px; padding: 0 11px; border-radius: 999px; color: var(--mcb-muted); text-decoration: none; font-size: 12px; font-weight: 550; }
-#mcb-settings .mcb-link-out svg { width: 13px; height: 13px; flex: none; }
+#mcb-settings .mcb-link-out { display: inline-flex; align-items: center; gap: 5px; padding: 0 11px; border-radius: 999px; color: var(--mcb-muted); text-decoration: none; font-size: 12px; }
+:is(#mcb-settings .mcb-link-out, .mcb-v2-title-action) svg { width: 13px; height: 13px; flex: none; }
 #mcb-settings .mcb-link-out:hover { color: var(--v2-ring); background: var(--v2-active-bg); border-color: color-mix(in srgb, var(--v2-ring) 34%, var(--mcb-border)); }
 #mcb-settings .mcb-link-out:active { transform: scale(.97); }
-#mcb-settings .mcb-link-out:focus-visible { outline: 2px solid var(--v2-ring); outline-offset: 2px; }
 #mcb-settings details { padding: 8px 0; }
 #mcb-settings summary { cursor: pointer; user-select: none; }
 
@@ -169,7 +172,6 @@ html.mcb-sheet-lock, html.mcb-sheet-lock body { overflow: hidden !important; ove
 #mcb-settings .aa-item-head b { font-size: 12.5px; font-weight: 600; }
 #mcb-settings .aa-item-head small { flex: none; color: var(--mcb-muted); font-size: 11.5px; white-space: nowrap; }
 #mcb-settings .aa-reason { display: block; margin-top: 4px; color: #b45309; font-size: 11.5px; line-height: 1.5; }
-#mcb-root.mcb-v2.mcb-dark #mcb-settings .aa-reason, html.mcb-dark #mcb-native-embed #mcb-settings .aa-reason { color: #fbbf24; }
 #mcb-settings .aa-scopes { display: flex; flex-wrap: wrap; gap: 6px; }
 #mcb-settings .aa-pending-box .aa-scopes { margin-top: 8px; }
 #mcb-settings :is(.aa-mini, .aa-scopes button) { appearance: none; cursor: pointer; border: 1px solid var(--mcb-border); background: var(--v2-card-elev); color: var(--mcb-fg); border-radius: 999px; padding: 4px 10px; min-height: 28px; font-size: 11.5px; font-weight: 550; line-height: 1.2; transition: background-color .14s, border-color .14s, transform .1s; }
@@ -225,7 +227,6 @@ html.mcb-msg-user-on #mcb-msg-pv-user { background: var(--mcb-user-bg,var(--mcb-
 .mcb-preview :is(h1,h2) { margin: 0 0 6px; }
 .mcb-preview h1 { font-size: 16px; }
 .mcb-preview h2 { font-size: 13px; }
-.mcb-phy-pv-co { border-radius: 8px; padding: 5px 9px; background: var(--phycat-callout-tip-background); border-left: 3px solid var(--phycat-callout-tip-title-color); }
 #mcb-phy-themes { display: grid; grid-template-columns: repeat(auto-fill,minmax(108px,1fr)); gap: 8px; }
 /* One selection ring, worn only by the selected theme card, code theme tile or mcb-btn; resting tiles keep the neutral border and only tint it on hover. */
 #mcb-settings :is(.mcb-theme-card,.mcb-code-theme-tile,.mcb-btn).is-active { color: var(--mcb-fg); border-color: var(--v2-ring); box-shadow: 0 0 0 1.5px var(--v2-ring); }
@@ -279,13 +280,10 @@ html.mcb-msg-user-on #mcb-msg-pv-user { background: var(--mcb-user-bg,var(--mcb-
 .mcb-v2-io-box { padding: 8px 0 6px; display: flex; flex-direction: column; gap: 8px; }
 
 /* Share code & advanced custom CSS */
-.mcb-v2-share-row { align-items: center; flex-wrap: wrap; padding: 2px 0 10px; margin-bottom: 8px; border-bottom: 1px solid var(--v2-divider); }
-.mcb-v2-share-row .mcb-btn { flex: none; }
-.mcb-v2-share-row .mcb-v2-io-msg { flex: 1 1 auto; min-width: 0; padding-top: 0; text-align: right; }
 #mcb-settings .mcb-v2-css-editor textarea { min-height: 132px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; line-height: 1.55; tab-size: 2; }
 .mcb-v2-css-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 #mcb-settings .mcb-v2-safe-note { margin: 0; padding: 7px 10px; border-radius: 9px; background: #f59e0b1f; border: 1px solid #f59e0b6b; color: #b45309; }
-#mcb-root.mcb-v2.mcb-dark .mcb-v2-safe-note, html.mcb-dark #mcb-native-embed .mcb-v2-safe-note { color: #fbbf24; }
+#mcb-root.mcb-v2.mcb-dark :is(.mcb-v2-safe-note,.aa-reason), html.mcb-dark #mcb-native-embed :is(.mcb-v2-safe-note,.aa-reason) { color: #fbbf24; }
 
 /* Phones: standalone settings becomes a full-width bottom sheet; triggers stay clear of the notch and composer. */
 @media (max-width: 640px) {

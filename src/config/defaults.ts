@@ -10,7 +10,7 @@ export const TIMELINE_DEFAULTS: TimelineConfig = {
   timelineWidth: 300,
   timelineCompact: false,
   timelineStyle: 'glass',
-  timelineFollow: false, timelineMode: 'auto', timelineColor: '#ffffff', timelineColor2: '#eef2ff',
+  timelineFollow: true, timelineMode: 'auto', timelineColor: '#ffffff', timelineColor2: '#eef2ff',
   timelineOpacity: 70, timelineBlur: 26, timelineSaturate: 145, timelineRadius: 16,
   timelineBorder: 'subtle', timelineShadow: 'soft',
   timelineDock: 50,

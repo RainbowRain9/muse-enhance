@@ -51,7 +51,7 @@ it('registers the full GM menu and each command drives the booted app', async ()
     '外观主题 (Alt+B)',
     '气泡材质 (Alt+M)',
     '字体排版 (Alt+F)',
-    'Markdown (Alt+P)',
+    'MD风格 (Alt+P)',
     '切换聊天宽度 (Alt+W)',
     '开关 Timeline 目录 (Alt+T)',
     '安全模式：紧急停用自定义 CSS',

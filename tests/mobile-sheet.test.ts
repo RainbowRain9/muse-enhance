@@ -276,7 +276,9 @@ describe('360px overflow guards', () => {
 
     const css = injectedCss();
     expect(css).toMatch(/#mcb-settings :is\(select,input\[type=["']?text["']?\],textarea\)\s*\{[^}]*min-width:\s*0/);
-    expect(css).toMatch(/\.mcb-v2-share-row\s*\{[^}]*flex-wrap:\s*wrap/);
+    // The share action lives in the group title row: fixed-size pill, status text shrinks.
+    expect(css).toMatch(/\.mcb-v2-group-title\s*\{[^}]*display:\s*flex/);
+    expect(css).toMatch(/\.mcb-v2-title-action\s*\{[^}]*flex:\s*none/);
     expect(css).toMatch(/\.mcb-theme-save-form\s*\{[^}]*flex-wrap:\s*wrap/);
     expect(css).toMatch(/\.mcb-v2-css-actions\s*\{[^}]*flex-wrap:\s*wrap/);
     expect(css).toMatch(/\.mcb-theme-status,\s*\.mcb-v2-io-msg\s*\{[^}]*overflow-wrap:\s*anywhere/);

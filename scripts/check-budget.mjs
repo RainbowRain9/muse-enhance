@@ -46,7 +46,9 @@ console.log(JSON.stringify({ bytes, gzip, lines, tooLong }));
 // 2026-12-16 review fixes then measured 494.4 kB / 140.7 kB gzip / 9,696 lines, still within caps.
 // Settings panel redesign (productivity layout, unified row/tile metrics, palette link) then measured
 // 499.9 kB / 141.6 kB gzip / 9,750 lines; Rain approved minimal raise -> 500 kB / 142 kB / 9,760 lines.
-if (bytes > 500000 || gzip > 142000 || lines > 9760 || tooLong.length) {
+// Share-in-title + native-row alignment + MD-preview callout sample then measured 500.5 kB; Rain approved
+// a bytes-only bump 500 -> 501 kB (gzip 142 kB / 9,760 lines unchanged) on 2026-12-16.
+if (bytes > 501000 || gzip > 142000 || lines > 9760 || tooLong.length) {
   console.error('Release blocked: userscript or source exceeds the §2.4 budget.');
   process.exitCode = 1;
 }
