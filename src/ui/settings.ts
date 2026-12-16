@@ -1,7 +1,7 @@
 import { EDITOR, OWN, ROW, afterExit, mountStyle, queryIn } from '../core/dom';
 import { icon as ico } from '../core/icons';
 import { version as APP_VERSION } from '../../package.json';
-import { DEFAULTS, MAX_CUSTOM_CSS, WIDTH_PRESETS } from '../config/defaults';
+import { DEFAULTS, WIDTH_PRESETS } from '../config/defaults';
 import { loadCustomPhycatPalettes, MAX_PHY_PALETTES, saveCustomPhycatPalettes } from '../config/phycat-palettes';
 import { BG_COLOR_SWATCHES, BG_PRESETS, getBgPreset, FONT_PRESETS, MONO_PRESETS, MSG_AI_SWATCHES, MSG_USER_SWATCHES } from '../config/presets';
 import { SURFACE_MATERIALS, THEME_GROUPS, adoptThemeOrigin, applyMaterialOverlay, applyThemeEntry, clearStaleActiveTheme, getThemeBundleOrCustom, resolveEffectiveTone, resolveThemePatch, themeIsBound, type MaterialId } from '../config/theme-bundles';
@@ -9,6 +9,7 @@ import { exportConfigToJson, exportWarnings } from '../core/config-io';
 import { encodeThemeShareCode, parseConfigInput, SHARE_KEYS } from '../core/share-code';
 import { deleteLocalBgRecord, loadConfig, onSaveError, saveConfig, watchConfigSync } from '../core/storage';
 import { debounce } from '../core/utils';
+import { createApprovalControls } from '../features/auto-approve/settings';
 import { createCodeBlockControls } from '../features/code-block/settings';
 import { createMdPreviewControls } from '../features/md-preview/settings';
 import { createTimelineControls } from '../features/timeline/settings';
@@ -19,6 +20,7 @@ import { settingsCss } from '../styles';
 import type { MuseConfig, SettingsTabId } from '../types/config';
 import { EntryTriggerController, INPUTS } from './entry-trigger';
 import { colorFields, fields, el, group, note, pendingExternalRow, trapTab, button, selectButton, TOKEN_KEYS } from './controls';
+import { createCustomCssControls } from './custom-css-controls';
 import { NativeSettingsHost } from './native-settings-host';
 import { createPhycatControls } from './phycat-controls';
 import { createThemeBundleControls } from './theme-bundles';
@@ -29,6 +31,7 @@ const TABS: readonly [SettingsTabId, string, string, string][] = [
   ['typography', '字体排版', '字体、间距与阅读增强', '<path d="M4 7V4h16v3M12 4v16m-3 0h6"/>'],
   ['markdown', 'Markdown', 'Phycat、代码块与文件预览', '<path d="M3 5v14M21 5v14M7 15V9l3 3 3-3v6M17 9v6m3-6-3 3-3-3"/>'],
   ['layout', '布局导航', '列宽与提问目录', '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18m5-12h4m-4 5h4"/>'],
+  ['productivity', '效率增强', '自动审批与工作流', '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z"/>'],
   ['general', '通用与数据', '入口、快捷键、备份与诊断', '<path d="M21 4h-7m-4 0H3m18 8h-9m-4 0H3m18 8h-5m-4 0H3M14 2v4M8 10v4m8 4v4"/>'],
 ];
 
@@ -37,7 +40,7 @@ export const mapLegacyTab = (raw?: string): SettingsTabId =>
   raw === 'msg' || raw === 'bubbles' ? 'bubbles'
   : raw === 'font' || raw === 'typography' ? 'typography'
   : raw === 'phycat' || raw === 'markdown' ? 'markdown'
-  : raw === 'layout' || raw === 'general' ? raw : 'appearance';
+  : raw === 'layout' || raw === 'general' || raw === 'productivity' ? raw : 'appearance';
 
 const status = (id: string) => `<div class="mcb-v2-io-msg" id="mcb-v2-${id}-msg" role="status" aria-live="polite"></div>`;
 
@@ -225,23 +228,14 @@ export function mountSettings(
     group('Timeline 提问目录', [mkChk('mcb-timeline-toggle', 'timeline', '显示提问目录'), timeline.controls]),
     note('至少两条提问时显示，窄屏点击展开；手机上按住目录按钮可拖动位置。'),
   );
-  const cssSafeNote = note('安全模式：移除 mcb-safe 并刷新以恢复 CSS。');
-  cssSafeNote.classList.add('mcb-v2-safe-note'); cssSafeNote.hidden = true;
-  const cssEditor = __MCB_STORE_SUBSET__ ? el('<div hidden></div>') : el(`<div class="mcb-col mcb-v2-css-editor"><div class="mcb-col-head"><label for="mcb-v2-custom-css">自定义 CSS</label><span class="mcb-v2-css-count" id="mcb-v2-css-count"></span></div><textarea id="mcb-v2-custom-css" maxlength="${MAX_CUSTOM_CSS}" spellcheck="false" placeholder="/* 仅作用于本机聊天页 */"></textarea><div class="mcb-v2-css-actions">${button('v2-css-apply', '应用')}${button('v2-css-clear', '清空')}</div></div>`);
-  const cssText = cssEditor.querySelector<HTMLTextAreaElement>('textarea') ?? document.createElement('textarea'), cssCount = cssEditor.querySelector<HTMLElement>('span') ?? document.createElement('span');
-  const cssSave = () => { cfg.customCss = cssText.value.slice(0, MAX_CUSTOM_CSS); commit(); };
-  const countCss = () => { cssCount.textContent = `${cssText.value.length} / ${MAX_CUSTOM_CSS} 字符`; };
-  const cssLive = debounce(cssSave, 180);
-  cssText.oninput = () => { countCss(); if (cfg.customCssLive && cfg.customCssEnabled) cssLive(); };
-  cssText.onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing) { e.preventDefault(); cssSave(); } };
-  cssEditor.querySelector<HTMLElement>('#mcb-v2-css-apply')?.addEventListener('click', cssSave);
-  cssEditor.querySelector<HTMLElement>('#mcb-v2-css-clear')?.addEventListener('click', () => { cssText.value = ''; cfg.customCss = ''; commit(); });
-  let cssBound: string | null = null;
-  syncers.push(() => {
-    if (cfg.customCss !== cssBound) { if (cssText.value !== cfg.customCss) cssText.value = cfg.customCss; cssBound = cfg.customCss; }
-    countCss();
-    cssSafeNote.hidden = !doc.hasAttribute('data-mcb-safe-mode');
-  });
+  // Tab 6: Productivity（效率增强，自动审批是第一个分组）
+  const approval = createApprovalControls(cfg, () => { saveConfig(cfg); (applyAppearance ?? onAppearance)?.(); });
+  panelOf('productivity').append(
+    group('自动审批', [approval.controls]),
+    note('购买 / 结账 / 支付类永不自动放行；没有数据答案的非网站卡不放行。'),
+  );
+  const cssSave = () => { commit(); };
+  const { editor: cssEditor, safeNote: cssSafeNote, invalidate: cssInvalidate } = createCustomCssControls(cfg, cssSave, syncers);
   panelOf('general').append(
     group('入口与打开方式', [
       mkSeg('mcb-v2-entry-seg', 'entryMode', 'entry', [['native', '仅原生设置'], ['topbar', '右上胶囊'], ['floating', '左下悬浮']], '额外快捷入口', () => { saveConfig(cfg); syncAll(); triggerCtrl.update(); }),
@@ -287,7 +281,7 @@ export function mountSettings(
     sync();
     const dark = isDark(), tone = resolveEffectiveTone(cfg.themeMode, dark), sampled = runtime?.getSampledBgRgb() ?? null;
     root!.classList.toggle('mcb-dark', dark);
-    themes.sync(); timeline.sync(); codeBlock.sync(); mdPreview.sync(); phy.sync();
+    themes.sync(); timeline.sync(); codeBlock.sync(); mdPreview.sync(); phy.sync(); approval.sync();
     const bound = cfg.activeThemeId ? getThemeBundleOrCustom(cfg.activeThemeId) : undefined;
     if (!bound || bound.id === 'default' || !themeIsBound(cfg, bound, tone)) bubbleBanner.hidden = true;
     else {
@@ -439,7 +433,7 @@ export function mountSettings(
   };
   q('#mcb-reset').onclick = async () => {
     await clearImage();
-    cssBound = null; Object.assign(cfg, DEFAULTS); refreshConfig();
+    cssInvalidate(); Object.assign(cfg, DEFAULTS); refreshConfig();
   };
 
   document.addEventListener('focusin', e => { if (settingsEl.isConnected && settingsEl.hasAttribute('aria-modal') && !settingsEl.contains(e.target as Node)) focus(closeBtn); }, { capture: true, signal });
@@ -491,7 +485,7 @@ export function mountSettings(
     getActiveTab: () => activeTab, getTriggerTarget: () => triggerCtrl.getActiveTarget(),
     isEmbeddedInNative: () => embedded && nativeHost.isBeautifyActive(), isMounted: () => root!.isConnected && settingsEl.isConnected,
     dispose: () => { // zero residue: global listeners, host observer, triggers, nodes, classes, sheet
-      abort.abort(); offSaveError(); hostObs.disconnect(); cancelAnimationFrame(syncFrame); cancelAnimationFrame(syncRaf);
+      abort.abort(); offSaveError(); hostObs.disconnect(); cancelAnimationFrame(syncFrame); cancelAnimationFrame(syncRaf); approval.dispose();
       nativeHost.cleanup(); triggerCtrl.dispose(); backdrop.remove(); settingsEl.remove();
       root!.classList.remove('mcb-v2', 'mcb-dark', 'mcb-v2-peek', 'mcb-v2-scrubbing'); doc.classList.remove('mcb-sheet-lock');
       document.getElementById('mcb-v2-style')?.remove();

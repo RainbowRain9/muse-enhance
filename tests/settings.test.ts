@@ -246,11 +246,12 @@ describe('Native Muse Settings tab integration & 6-tab workspace', () => {
     expect(mapLegacyTab('font')).toBe('typography');
     expect(mapLegacyTab('phycat')).toBe('markdown');
     expect(mapLegacyTab('layout')).toBe('layout');
+    expect(mapLegacyTab('productivity')).toBe('productivity');
     expect(mapLegacyTab('general')).toBe('general');
   });
 
   it('routes the six ids and every pre-split alias to exactly one Stage 3 tab', () => {
-    const ids = ['appearance', 'bubbles', 'typography', 'markdown', 'layout', 'general'] as const;
+    const ids = ['appearance', 'bubbles', 'typography', 'markdown', 'layout', 'productivity', 'general'] as const;
     for (const id of ids) expect(mapLegacyTab(id)).toBe(id);
     // msg/bubbles were one tab, font/phycat shared the old 排版阅读 tab: each alias keeps landing on the tab that now owns it.
     expect(mapLegacyTab('msg')).toBe('bubbles');
@@ -338,7 +339,7 @@ describe('Native Muse Settings tab integration & 6-tab workspace', () => {
     host.cleanup();
   });
 
-  it('injects 美化设置 tab into native Muse Settings dialog and embeds 6 top sub-tabs cleanly', () => {
+  it('injects 美化设置 tab into native Muse Settings dialog and embeds 7 top sub-tabs cleanly', () => {
     const { dialog, nativeGeneralBtn, nativeCloseBtn } = appendNativeMuseSettingsDialog();
     const closeSpy = vi.fn(() => dialog.remove());
     nativeCloseBtn.addEventListener('click', closeSpy);
@@ -359,13 +360,13 @@ describe('Native Muse Settings tab integration & 6-tab workspace', () => {
     expect(injectedTab).not.toBeNull();
     expect(injectedTab?.textContent).toContain('美化设置');
 
-    // Click 美化设置 -> embeds #mcb-settings with 6 top tabs inside native content column
+    // Click 美化设置 -> embeds #mcb-settings with 7 top tabs inside native content column
     injectedTab!.click();
     expect(handle!.isEmbeddedInNative()).toBe(true);
     const settingsEl = document.getElementById('mcb-settings')!;
     expect(settingsEl.classList.contains('mcb-v2-embedded')).toBe(true);
     expect(settingsEl.closest('#mcb-native-embed')).not.toBeNull();
-    expect(settingsEl.querySelectorAll('.mcb-v2-tab-btn')).toHaveLength(6);
+    expect(settingsEl.querySelectorAll('.mcb-v2-tab-btn')).toHaveLength(7);
 
     // Live control listeners remain intact while embedded
     document.getElementById('mcb-width-range')!.dispatchEvent(new Event('input'));
@@ -395,14 +396,14 @@ describe('Native Muse Settings tab integration & 6-tab workspace', () => {
   });
 });
 
-describe('Stage 3: six-column workspace', () => {
+describe('Stage 3: seven-column workspace', () => {
   beforeEach(() => {
     localStorage.clear();
     document.head.innerHTML = '';
     createBaseScriptDom();
   });
 
-  const TAB_ORDER = ['appearance', 'bubbles', 'typography', 'markdown', 'layout', 'general'];
+  const TAB_ORDER = ['appearance', 'bubbles', 'typography', 'markdown', 'layout', 'productivity', 'general'];
   const tabBtn = (id: string) => document.querySelector<HTMLButtonElement>(`.mcb-v2-tab-btn[data-v2-tab="${id}"]`)!;
   const panel = (id: string) => document.querySelector<HTMLElement>(`.mcb-v2-panel[data-v2-panel="${id}"]`)!;
   const shownPanels = () =>
@@ -413,7 +414,7 @@ describe('Stage 3: six-column workspace', () => {
     return event;
   };
 
-  it('renders six columns in order and shows exactly one panel per tab', () => {
+  it('renders seven columns in order and shows exactly one panel per tab', () => {
     const handle = mountSettings('0.19.1')!;
     expect([...document.querySelectorAll<HTMLElement>('.mcb-v2-tab-btn')].map((b) => b.dataset.v2Tab)).toEqual(
       TAB_ORDER,
@@ -432,7 +433,7 @@ describe('Stage 3: six-column workspace', () => {
       expect(tabBtn(id).querySelector('svg')).not.toBeNull();
       subtitles.add(document.getElementById('mcb-v2-subtitle')!.textContent!);
     }
-    expect(subtitles.size).toBe(6);
+    expect(subtitles.size).toBe(7);
     // Pre-split ids land on the column that now owns their content.
     handle.switchTab('phycat');
     expect(shownPanels()).toEqual(['markdown']);
@@ -664,7 +665,7 @@ describe('Stage 3: six-column workspace', () => {
       return '';
     };
     // Six equal columns on wide surfaces; a no-wrap capsule below 520 whose labels are never squeezed or cut.
-    expect(css).toMatch(/\.mcb-v2-top-tabs \{[^}]*grid-template-columns: repeat\(6,minmax\(0,1fr\)\)/);
+    expect(css).toMatch(/\.mcb-v2-top-tabs \{[^}]*grid-template-columns: repeat\(7,minmax\(0,1fr\)\)/);
     expect(css).not.toMatch(/repeat\(5,/);
     expect(block(/\.mcb-v2-tab-btn \{[^}]*white-space/)).toMatch(/white-space: nowrap/);
     const capsule = block(/@container \(max-width: 520px\)/);

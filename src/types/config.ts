@@ -21,7 +21,7 @@ export type ThemeMode = 'auto' | 'light' | 'dark';
 export type ChatSuggestionStyle = 'rail' | 'pill' | 'soft';
 /** 自动审批总开关；`'off'` 时零点击。上游是 `enabled` + `mode` 两个键，这里合成一个三态。 */
 export type ApprovalMode = 'off' | 'trusted' | 'all';
-export type SettingsTabId = 'appearance' | 'bubbles' | 'typography' | 'markdown' | 'layout' | 'general';
+export type SettingsTabId = 'appearance' | 'bubbles' | 'typography' | 'markdown' | 'layout' | 'productivity' | 'general';
 export type CodeThemeId =
   | 'auto'
   | 'one-dark'

@@ -185,13 +185,13 @@ describe('batch4 U3 settings a11y + dispose + focus restore', () => {
       () => {},
     )!;
     const tabs = [...document.querySelectorAll<HTMLButtonElement>('.mcb-v2-tab-btn')];
-    expect(tabs).toHaveLength(6);
+    expect(tabs).toHaveLength(7);
     for (const t of tabs) {
       const panel = document.getElementById(t.getAttribute('aria-controls')!)!;
       expect(panel.getAttribute('role')).toBe('tabpanel');
       expect(panel.getAttribute('aria-labelledby')).toBe(t.id);
     }
-    expect(tabs.map((t) => t.tabIndex)).toEqual([0, -1, -1, -1, -1, -1]);
+    expect(tabs.map((t) => t.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1]);
     outside.focus();
     ui.open();
     expect(document.activeElement?.id).toBe('mcb-v2-close');
@@ -199,7 +199,7 @@ describe('batch4 U3 settings a11y + dispose + focus restore', () => {
     tabs[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     expect(ui.getActiveTab()).toBe('bubbles');
     expect(document.activeElement).toBe(tabs[1]);
-    expect(tabs.map((t) => t.tabIndex)).toEqual([-1, 0, -1, -1, -1, -1]);
+    expect(tabs.map((t) => t.tabIndex)).toEqual([-1, 0, -1, -1, -1, -1, -1]);
     tabs[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
     expect(ui.getActiveTab()).toBe('general');
     tabs[5].dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));

@@ -60,7 +60,8 @@ async function allowPending(item: WaitingItem, scope: string): Promise<void> {
   document.dispatchEvent(new CustomEvent('mcb:aa-scan'));
 }
 
-function itemNode(item: WaitingItem, mode: string, includeActions: boolean): HTMLElement {
+/** 待决项节点（浮层与「效率增强」栏共用）：标签、来源、原因与作用范围按钮。onAllowed 在写入后调用。 */
+export function buildPendingItem(item: WaitingItem, mode: string, includeActions: boolean, onAllow?: () => void): HTMLElement {
   const card = document.createElement('div');
   card.className = 'aa-item';
   const head = document.createElement('div');
@@ -86,13 +87,18 @@ function itemNode(item: WaitingItem, mode: string, includeActions: boolean): HTM
     btn.textContent = SCOPE_LABEL[scope] ?? scope;
     btn.addEventListener('click', () => {
       void allowPending(item, scope);
-      card.remove();
+      onAllow?.();
     });
     scopes.append(btn);
   }
   card.append(scopes);
   return card;
 }
+
+function itemNode(item: WaitingItem, mode: string, includeActions: boolean): HTMLElement {
+  return buildPendingItem(item, mode, includeActions, () => itemNodeRemove(item));
+}
+let itemNodeRemove = (_item: WaitingItem) => {};
 
 // 首次出现审批卡时的一次性说明（上游欢迎页的对应物，默认值相同）
 function introNode(): HTMLElement {
@@ -106,7 +112,11 @@ function introNode(): HTMLElement {
   return wrap;
 }
 
+itemNodeRemove = () => render(lastDetail);
+let lastDetail: { count: number; items: WaitingItem[]; mode?: string; includeActions?: boolean } = { count: 0, items: [] };
+
 function render(detail: { count: number; items: WaitingItem[]; mode?: string; includeActions?: boolean }): void {
+  lastDetail = detail;
   if (!detail.count || !detail.items.length) {
     panel?.remove();
     panel = null;

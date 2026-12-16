@@ -65,7 +65,9 @@ describe('extension popup open-settings contract', () => {
   });
   it('content handler mounts settings before opening and never fakes success', () => {
     const main = readFileSync(resolve(process.cwd(), 'src/main.ts'), 'utf8');
-    expect(main).toContain("settings.open(); const el = document.getElementById('mcb-settings')");
+    expect(main).toContain(
+      "settings.open(typeof msg.tab === 'string' ? msg.tab : undefined); const el = document.getElementById('mcb-settings')",
+    );
     expect(main).toContain("reason: 'not-visible'");
     expect(main).toContain('settings && !settings.isMounted()'); // host-wiped root remounts
   });

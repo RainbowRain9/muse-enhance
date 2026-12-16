@@ -24,7 +24,7 @@ it('boots safely without GM_registerMenuCommand or unsafeWindow', async () => {
   expect(document.getElementById('mcb-style')?.isConnected).toBe(true);
   const settings = document.getElementById('mcb-settings')!;
   expect(settings).toBeTruthy();
-  expect(settings.querySelectorAll('[data-v2-tab]')).toHaveLength(6);
+  expect(settings.querySelectorAll('[data-v2-tab]')).toHaveLength(7);
   expect(settings.hidden).toBe(true);
 
   document.dispatchEvent(

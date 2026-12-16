@@ -93,7 +93,7 @@ html.mcb-sheet-lock, html.mcb-sheet-lock body { overflow: hidden !important; ove
 #mcb-root.mcb-v2 :is(.mcb-trigger-topbar.is-open, .mcb-v2-peek-btn[aria-pressed="true"]) { background: var(--v2-active-bg); color: var(--v2-active-fg); box-shadow: inset 0 0 0 1.5px var(--v2-active-ring); }
 .mcb-v2-close-btn { border: 0; background: #0000; color: var(--mcb-muted); width: 30px; height: 30px; border-radius: 999px; display: grid; place-items: center; }
 .mcb-v2-top-tabs-wrap { padding: 2px 20px 12px; border-bottom: 1px solid var(--v2-divider); flex: none; }
-.mcb-v2-top-tabs { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 3px; padding: 3px; border-radius: 12px; background: var(--v2-tab-track); }
+.mcb-v2-top-tabs { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 3px; padding: 3px; border-radius: 12px; background: var(--v2-tab-track); }
 /* Selector lists, not :is(): each tab keeps its own (0,1,0) so the <=520px capsule rules below still win. */
 .mcb-v2-tab-btn, #mcb-settings .mcb-seg button { border: 0; background: #0000; color: var(--mcb-muted); border-radius: 8px; }
 .mcb-v2-tab-btn { justify-content: center; height: 32px; padding: 0 6px; font: 550 12.5px/1 inherit; white-space: nowrap; }

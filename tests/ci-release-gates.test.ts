@@ -90,7 +90,7 @@ describe('verify chain and dependabot (batch 2 T2 / L)', () => {
     expect(existsSync('scripts/check.mjs')).toBe(true);
     expect(existsSync('.agents/skills/scriptcat-userscript/scripts/check.mjs')).toBe(true);
     const checkWeb = read('scripts/check-web.mjs');
-    expect(checkWeb).toContain("querySelectorAll('[data-v2-tab]').length, 6");
+    expect(checkWeb).toContain("querySelectorAll('[data-v2-tab]').length, 7");
     expect(checkWeb).toContain('process.exit(0)');
     expect(checkWeb).toContain('process.exit(1)');
   });

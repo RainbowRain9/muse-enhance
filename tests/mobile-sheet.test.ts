@@ -225,10 +225,10 @@ describe('narrow entry triggers', () => {
 });
 
 describe('phone tab strip and touch controls', () => {
-  it('keeps six tabs in one no-wrap capsule with a hidden scrollbar at <=520', () => {
+  it('keeps seven tabs in one no-wrap capsule with a hidden scrollbar at <=520', () => {
     mount();
-    expect(document.querySelectorAll('.mcb-v2-tab-btn')).toHaveLength(6);
-    expect(document.querySelectorAll('.mcb-v2-panel')).toHaveLength(6);
+    expect(document.querySelectorAll('.mcb-v2-tab-btn')).toHaveLength(7);
+    expect(document.querySelectorAll('.mcb-v2-panel')).toHaveLength(7);
 
     const tabs = cssBlock(injectedCss(), TABS_520);
     expect(tabs).not.toBe('');

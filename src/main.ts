@@ -103,7 +103,7 @@ if (window.top === window.self && (!__MCB_EXT__ || extEnabled())) {
       if (!msg || typeof msg.type !== 'string') return;
       if (msg.type === 'getState') reply(state());
       else if (msg.type === 'openSettings') { try { refresh(); if (!settings) reply({ ok: false, reason: document.documentElement.dataset.museEnhanceUserscript ? 'co-install' : 'not-ready' });
-        else { settings.open(); const el = document.getElementById('mcb-settings');
+        else { settings.open(typeof msg.tab === 'string' ? msg.tab : undefined); const el = document.getElementById('mcb-settings');
           reply(el?.isConnected && !el.hidden ? { ok: true } : { ok: false, reason: 'not-visible' }); } }
         catch (e) { console.warn('[muse-enhance] openSettings failed', e); reply({ ok: false, reason: 'error' }); } }
       else if (msg.type === 'setTheme') { const t = getBuiltInTheme(String(msg.id)); if (t) { applyThemeEntry(config, t, ctx.isDark() ? 'dark' : 'light'); saveConfig(config); runtime?.applyAppearance(); applyPlugins(); settings?.sync(); } reply(state()); }
