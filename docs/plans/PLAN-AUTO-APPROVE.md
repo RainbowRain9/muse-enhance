@@ -78,12 +78,12 @@ AA3 之前零行为变化。AA3 起默认是「只放行可信清单」，可信
 
 ## AA6 「效率增强」栏与扩展侧
 
-- [ ] **设置壳瘦身（前置）** — 把自定义 CSS 编辑器控件抽成 `src/ui/custom-css-controls.ts`，`src/ui/settings.ts` 回到 500 行以内。验收：`custom-css`、`settings`、`security-data` 既有测试全绿；行为零变化。
-- [ ] **第 7 栏** — `SettingsTabId` 增 `productivity`，按设计稿 §9.1 排在「布局导航」之后、「通用与数据」之前；自动审批分组（状态行、四个开关、待你决定、折叠的最近活动与可信清单）；`src/styles/settings.css` 分栏网格 6 → 7。验收：分栏断言 6 → 7（`tests/settings.test.ts` 的 `TAB_ORDER`、`tests/settings-runtime.test.ts`、`tests/mobile-sheet.test.ts`、`tests/batch4.test.ts`、`scripts/check-web.mjs`）。
-- [ ] **扩展侧** — popup 增加待决计数与「打开效率增强设置」；`ext/options.html` 的审批区块移入效率增强栏，文案同步。
-- [ ] **设置懒构建复评** — 触发条件「设置增至第七栏」已满足（见 [HARDENING_TODO.md](../archive/HARDENING_TODO.md) 批次 4）：记录 `mountSettings` 预建节点数与耗时，写明是否需要拆壳。
+- [x] **设置壳瘦身（前置）** — 把自定义 CSS 编辑器控件抽成 `src/ui/custom-css-controls.ts`，`src/ui/settings.ts` 回到 500 行以内。验收：`custom-css`、`settings`、`security-data` 既有测试全绿；行为零变化。（完成 2026-12-16：501 → 486 行，工厂含 editor/safeNote/invalidate；57 条回归全绿。）
+- [x] **第 7 栏** — `SettingsTabId` 增 `productivity`，按设计稿 §9.1 排在「布局导航」之后、「通用与数据」之前；自动审批分组（状态行、四个开关、待你决定、折叠的最近活动与可信清单）；`src/styles/settings.css` 分栏网格 6 → 7。验收：分栏断言 6 → 7（`tests/settings.test.ts` 的 `TAB_ORDER`、`tests/settings-runtime.test.ts`、`tests/mobile-sheet.test.ts`、`tests/batch4.test.ts`、`scripts/check-web.mjs`）。（完成 2026-12-16：分组在 `src/features/auto-approve/settings.ts`（fields 工厂 + `buildPendingItem` 与浮层复用）；待你决定由 `mcb:aa-pending` 事件驱动、规则表可停用/删除；7 处断言更新为 7 栏。信任/撤销与导出导入按计划在 AA7。）
+- [x] **扩展侧** — popup 增加待决计数与「打开效率增强设置」；`ext/options.html` 的审批区块移入效率增强栏，文案同步。（完成 2026-12-16：popup 计数取自徽标（sw.ts 已有接收端），新按钮发 `openSettings` 带 `tab: 'productivity'`（protocol/main.ts 支持带 tab 打开）；options 页审批区块替换为指向说明，`ext/approval.ts` 与 `tests/ext-approval.test.ts` 删除（其纯函数职责已由 `tests/auto-approve.test.ts` 与 approval-store 覆盖，AA3 报备过的收编在此完成），`check:ext` 审批管线清单同步收窄。）
+- [x] **设置懒构建复评** — 触发条件「设置增至第七栏」已满足（见 [HARDENING_TODO.md](../archive/HARDENING_TODO.md) 批次 4）：记录 `mountSettings` 预建节点数与耗时，写明是否需要拆壳。（完成 2026-12-16：happy-dom 冷启动实测 899 节点 / ~165ms（含模块首次初始化，浏览器真机显著更快）；7 栏下构建仍是一次性开销、折叠分组不进主路径，**暂不需要拆壳**；再增分组时优先按需 details 展开。）
 
-> **AA6 验收**：全部门禁全绿；手机 393px 视口下第 7 栏与浮层可达、可操作（opencli 手机 harness）；键盘可达。
+> **AA6 验收**：全部门禁全绿；手机 393px 视口下第 7 栏与浮层可达、可操作（opencli 手机 harness）；键盘可达。（2026-12-16：门禁全绿 605 条测试；手机视口与键盘可达待真机（清单 12），opencli harness 由 Rain 授权后执行。）
 
 ---
 

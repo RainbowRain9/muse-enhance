@@ -111,7 +111,7 @@ await check('设置入口可打开 / 关闭，快捷键可再次呼出', async (
   entry.click();
   assert.equal(settings().hidden, false, '点击入口后设置面板仍隐藏');
   assert.ok(win.document.getElementById('mcb-root').classList.contains('mcb-v2'));
-  assert.equal(settings().querySelectorAll('[data-v2-tab]').length, 6, '设置分栏应恰为 6 栏');
+  assert.equal(settings().querySelectorAll('[data-v2-tab]').length, 7, '设置分栏应恰为 7 栏');
   win.document.getElementById('mcb-v2-close').click();
   assert.equal(settings().hidden, true, '关闭按钮未隐藏设置面板');
   win.document.dispatchEvent(
