@@ -36,7 +36,15 @@ if (window.top === window.self && (!__MCB_EXT__ || extEnabled())) {
     // Host SPA/hydration can wipe #mcb-root: a stale handle would open a detached panel forever.
     if (settings && !settings.isMounted()) { try { settings.dispose(); } catch {} settings = null; }
     if (settings) settings.refreshHost();
-    else settings = mountSettings(APP_VERSION, config, applyPlugins, runtime.applyAppearance, runtime);
+    else {
+      try { settings = mountSettings(APP_VERSION, config, applyPlugins, runtime.applyAppearance, runtime); }
+      catch (e) { // A half-built panel leaves #mcb-root.mcb-v2 behind and every retry returns null; roll back so the next refresh can remount.
+        console.warn('[muse-enhance] settings mount failed, will retry', e);
+        document.getElementById('mcb-root')?.classList.remove('mcb-v2');
+        document.getElementById('mcb-settings')?.remove();
+        settings = null;
+      }
+    }
     registry.runRefresh(ctx);
   };
   const handleToneChange = (dark: boolean) => {

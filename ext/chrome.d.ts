@@ -6,14 +6,19 @@ declare namespace chrome {
     const onInstalled: { addListener(fn: (d: { reason: string }) => void): void };
     function sendMessage(msg: any): Promise<any>;
     function openOptionsPage(): Promise<void>;
+    function getManifest(): { version: string };
   }
   namespace tabs {
     function query(q: any): Promise<any[]>;
     function sendMessage(id: number, msg: any): Promise<any>;
     function create(p: any): Promise<any>;
+    function update(id: number, p: any): Promise<any>;
     function reload(id?: number): Promise<void>;
     const onUpdated: { addListener(fn: (id: number, info: any, tab: any) => void): void };
     const onActivated: { addListener(fn: (info: any) => void): void };
+  }
+  namespace windows {
+    function update(id: number, p: any): Promise<any>;
   }
   namespace storage {
     interface Area {

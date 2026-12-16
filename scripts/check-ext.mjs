@@ -51,6 +51,16 @@ for (const [dir, subset] of [
     '_locales/en/messages.json',
   ])
     if (!existsSync(join(out, f))) fail(`${dir} missing ${f}`);
+  // Classic-script entries must stay IIFE-wrapped: unwrapped top-level vars land on window,
+  // where accessors like window.status convert them to strings (v0.21.1 panel never mounted).
+  for (const f of ['content.js', 'bridge.js', 'sw.js']) {
+    const js = existsSync(join(out, f)) ? readFileSync(join(out, f), 'utf8') : '';
+    if (!/^\(function|^\(\(\) ?=>/.test(js.trimStart())) fail(`${dir} ${f} not IIFE-wrapped`);
+    if (/^var status\b/m.test(js)) fail(`${dir} ${f} top-level var status collides with window.status`);
+  }
+  const optionsHtml = existsSync(join(out, 'options.html')) ? readFileSync(join(out, 'options.html'), 'utf8') : '';
+  if (!optionsHtml.includes('id="open-settings"') || !optionsHtml.includes('id="open-productivity"'))
+    fail(`${dir} options page missing open-settings buttons`);
   const coreCss = existsSync(join(out, 'core.css')) ? readFileSync(join(out, 'core.css'), 'utf8') : '';
   if (!coreCss.includes('#mcb-settings') || !coreCss.includes('.mcb-native-nav-btn'))
     fail(`${dir} core.css missing settings CSS (CSP-exempt panel styles)`);

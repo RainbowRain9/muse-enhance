@@ -52,6 +52,9 @@ export default defineConfig(({ mode }) => {
             return { [name]: entries[name] };
           })(),
           output: {
+            // Classic-script entries must be IIFE-wrapped: unwrapped top-level `var`s land on
+            // window, where accessors like window.status silently convert them to strings.
+            format: ['content', 'bridge', 'sw'].includes(process.env.MCB_EXT_ENTRY || 'content') ? 'iife' : undefined,
             entryFileNames: '[name].js',
             chunkFileNames: 'chunks/[name].js',
             assetFileNames: '[name][extname]',

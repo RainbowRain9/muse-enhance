@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DEFAULTS } from '../src/config/defaults';
 import { isSettingsTabLabel } from '../src/ui/native-settings-host';
@@ -33,6 +34,20 @@ describe('extension content-script robustness', () => {
     );
     expect(isSettingsTabLabel('这是一条很长的聊天消息内容啊')).toBe(false);
     expect(isSettingsTabLabel('')).toBe(false);
+  });
+
+  it('no top-level `status` binding in settings (window.status swallows classic-script vars)', () => {
+    // v0.21.1 real-device: ext content.js is a classic script, so Rollup hoisted the module
+    // helper to `var status = …`, which assigned to the window.status string accessor;
+    // status('share') then threw and the half-built panel blocked every remount.
+    const src = readFileSync('src/ui/settings.ts', 'utf8');
+    expect(src).not.toMatch(/^const status\b/m);
+    expect(src).toContain('const ioMsg');
+    const vite = readFileSync('vite.config.ts', 'utf8');
+    expect(vite).toContain("'iife'");
+    const options = readFileSync('ext/options.html', 'utf8');
+    expect(options).toContain('id="open-settings"');
+    expect(options).toContain('id="open-productivity"');
   });
 
   it('settings handle reports unmounted after host wipes #mcb-root, and remount recovers', () => {

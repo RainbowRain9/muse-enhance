@@ -42,7 +42,9 @@ export const mapLegacyTab = (raw?: string): SettingsTabId =>
   : raw === 'phycat' || raw === 'markdown' ? 'markdown'
   : raw === 'layout' || raw === 'general' || raw === 'productivity' ? raw : 'appearance';
 
-const status = (id: string) => `<div class="mcb-v2-io-msg" id="mcb-v2-${id}-msg" role="status" aria-live="polite"></div>`;
+// Named ioMsg, not `status`: the ext content script is a classic script, so a top-level
+// `var status` would assign to window.status (a string accessor) and stop being a function.
+const ioMsg = (id: string) => `<div class="mcb-v2-io-msg" id="mcb-v2-${id}-msg" role="status" aria-live="polite"></div>`;
 
 export interface SettingsHandle {
   open: (tab?: string) => void;
@@ -111,7 +113,7 @@ export function mountSettings(
     mkSeg(id, key, attr, [['chat', '仅聊天区'], ['global', '全局页面']], '作用范围');
   // Tab 1: Appearance
   const themes = createThemeBundleControls(cfg, commit, isDark);
-  const shareRow = el(`<div class="mcb-v2-share-row">${button('v2-share-btn', '复制分享码')}${status('share')}</div>`);
+  const shareRow = el(`<div class="mcb-v2-share-row">${button('v2-share-btn', '复制分享码')}${ioMsg('share')}</div>`);
   const bgPresetWrap = el(`<div id="mcb-bg-preset-wrap" class="mcb-col" hidden><label>渐变预设</label><div class="mcb-bg-grid" id="mcb-bg-grid">${BG_PRESETS.map((p) => `<button class="mcb-bg-tile" type="button" data-bg-preset="${p.id}" style="background:${p.css}"><span>${p.label}</span></button>`).join('')}</div></div>`);
   const { colorPair, swatches } = colorFields(cfg, syncers);
   const saveColor = (key?: string, settle?: boolean) => { const was = cfg.bgMode; cfg.bgMode = 'color'; commit(was === 'color' ? key : undefined, was === 'color' ? settle : undefined); };
@@ -249,7 +251,7 @@ export function mountSettings(
       el('<div class="mcb-row"><label for="mcb-v2-share-phycat">分享码附带当前自定义 Phycat 配色</label><input id="mcb-v2-share-phycat" type="checkbox"></div>'),
       el(`<div class="mcb-v2-btn-row">${button('v2-import-toggle', '导入配置或分享码')}</div>`),
       el(`<div class="mcb-v2-io-box" id="mcb-v2-import-box" hidden><textarea id="mcb-v2-import-text" placeholder="粘贴分享码（MUSE1:...）或配置 JSON"></textarea>${button('v2-import-apply', '应用导入')}</div>`),
-      el('<div id="mcb-v2-pending-ext"></div>'), el(status('io')),
+      el('<div id="mcb-v2-pending-ext"></div>'), el(ioMsg('io')),
     ]),
     ...(__MCB_STORE_SUBSET__ ? [note('商店版不含自定义 CSS / 任意字体 URL，完整版见 GitHub。')] : [group('高级自定义', [
       mkChk('mcb-v2-css-enable', 'customCssEnabled', '启用自定义 CSS', cssSave),
