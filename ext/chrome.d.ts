@@ -26,6 +26,7 @@ declare namespace chrome {
     const onChanged: { addListener(fn: (changes: any, area: string) => void): void };
   }
   namespace action {
+    function getBadgeText(p: { tabId: number }): Promise<string>;
     function setBadgeText(p: any): Promise<void>;
     function setBadgeBackgroundColor(p: any): Promise<void>;
     function setTitle(p: any): Promise<void>;

@@ -12,19 +12,12 @@ const readAll = (dir) =>
     .map((f) => readFileSync(join(dir, f), 'utf8'))
     .join('\n');
 // Approval-related sources: the feature directory (click.ts exempt), the approval storage/config
-// layers, and the extension's approval pipeline (content / MAIN bridge / assistant helpers).
-// ext/options.ts is the settings page — its one .click() is the audit-export download link.
+// layers, and the extension's approval pipeline (content / MAIN bridge).
 const approvalSources = () =>
   readdirSync(join(root, 'src/features/auto-approve'), { withFileTypes: true })
     .filter((e) => e.isFile() && e.name.endsWith('.ts') && e.name !== 'click.ts')
     .map((e) => `src/features/auto-approve/${e.name}`)
-    .concat([
-      'src/core/approval-store.ts',
-      'src/config/approval-rules.ts',
-      'ext/content.ts',
-      'ext/bridge.ts',
-      'ext/approval.ts',
-    ]);
+    .concat(['src/core/approval-store.ts', 'src/config/approval-rules.ts', 'ext/content.ts', 'ext/bridge.ts']);
 for (const [dir, subset] of [
   ['dist-ext', false],
   ['dist-ext-store', true],

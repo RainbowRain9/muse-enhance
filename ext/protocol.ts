@@ -1,7 +1,7 @@
 export type ExtThemeMode = 'auto' | 'light' | 'dark';
 export type ExtMessage =
   | { type: 'getState' }
-  | { type: 'openSettings' }
+  | { type: 'openSettings'; tab?: string }
   | { type: 'setTheme'; id: string }
   | { type: 'setThemeMode'; mode: ExtThemeMode }
   | { type: 'setTimeline'; on: boolean }

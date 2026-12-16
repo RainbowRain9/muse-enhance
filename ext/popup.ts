@@ -37,6 +37,23 @@ void (async () => {
   tabId = tab?.id;
   if (!isMuseUrl(tab?.url)) return render(null);
   render(await send({ type: 'getState' }), true);
+  // 待决计数来自徽标（sw.ts 由页面的 mcb:aa-pending 事件驱动）
+  try {
+    const badge = tabId == null ? '' : await chrome.action.getBadgeText({ tabId });
+    const n = Number(badge) || 0;
+    if (n) {
+      ($('pending-row') as HTMLElement).style.display = 'flex';
+      $('pending-n').textContent = String(n);
+      ($('pending-text') as HTMLElement).textContent = '在页面内浮层或效率增强栏处理';
+    }
+  } catch {}
+  $('open-productivity').addEventListener('click', async () => {
+    const r = await send({ type: 'openSettings', tab: 'productivity' });
+    if (r && 'ok' in r && r.ok) return window.close();
+    const err = $('error');
+    err.textContent = '没能打开设置：请刷新 Muse 页面后重试。';
+    err.style.display = 'block';
+  });
   $('enabled').addEventListener('change', async (e) =>
     render(await send({ type: 'setEnabled', on: (e.target as HTMLInputElement).checked })),
   );

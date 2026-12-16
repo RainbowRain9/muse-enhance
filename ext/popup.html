@@ -38,8 +38,10 @@ body.dark #error{color:#fbbf24}
 <label class="row"><span class="t">主题</span><select id="theme"></select></label>
 <div class="row"><span class="t">明暗</span><span class="seg" id="mode"><button type="button" data-mode="auto">跟随</button><button type="button" data-mode="light">浅</button><button type="button" data-mode="dark">深</button></span></div>
 <label class="row"><span><span class="t">Timeline 目录</span><div class="d">提问快速定位</div></span><input type="checkbox" class="switch" id="timeline"></label>
+<div class="row" id="pending-row" hidden><span><span class="t">等你决定</span><div class="d" id="pending-text">审批卡等待处理</div></span><span class="t" id="pending-n">0</span></div>
 </div>
 <button type="button" class="primary" id="open-settings">打开美化设置</button>
+<button type="button" class="primary" id="open-productivity" style="margin-top:8px;background:#d97706">打开效率增强设置</button>
 <div id="error" role="alert"></div>
 <div class="hint">快捷键 Alt+Shift+M · 页面内 Alt+,</div>
 </main><script type="module" src="./popup.ts"></script></body></html>
