@@ -350,10 +350,10 @@ describe('PNG 绘制编码与图片策略（§10.4/§10.5）', () => {
     openExportDialog({ ...DEFAULTS });
     document.querySelector<HTMLButtonElement>('[data-format="png"]')!.click();
     expect(document.querySelector('[data-ext]')!.textContent).toBe('.png');
-    expect(document.querySelector('[data-png-row]')!.hasAttribute('hidden')).toBe(false);
-    // 默认跟随当前明暗（mcb-dark → 深色），可切浅色与宽度
-    expect(document.querySelector('[data-png-theme="dark"]')!.classList.contains('is-on')).toBe(true);
-    document.querySelector<HTMLButtonElement>('[data-png-theme="light"]')!.click();
+    expect(document.querySelector('[data-visual]')!.hasAttribute('hidden')).toBe(false);
+    // 明暗默认跟随（mcb-dark → 深色），可切浅色与宽度
+    expect(document.querySelector('[data-seg="tone"][data-value="auto"]')!.classList.contains('is-on')).toBe(true);
+    document.querySelector<HTMLButtonElement>('[data-seg="tone"][data-value="light"]')!.click();
     document.querySelector<HTMLButtonElement>('[data-png-width="720"]')!.click();
     document.querySelector<HTMLButtonElement>('[data-act="export"]')!.click();
     await vi.waitFor(() => expect(downloads).toHaveLength(1));

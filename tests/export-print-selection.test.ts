@@ -392,18 +392,18 @@ describe('勾选状态与范围选择（§12.5）', () => {
 });
 
 describe('导出窗口 PDF 与勾选互通', () => {
-  it('格式含 Markdown/JSON/PNG/PDF；PDF 显示打印说明与视觉样式、隐藏宽度，扩展名 .pdf', () => {
+  it('格式含 Markdown/JSON/PNG/PDF；PDF 显示打印说明与样式选择器、隐藏宽度，扩展名 .pdf', () => {
     chat(2);
     openExportDialog(cfg({ exportFormat: 'pdf' }));
     expect(qa('[data-format]').map((b) => b.dataset.format)).toEqual(['markdown', 'json', 'png', 'pdf']);
     expect(q('[data-ext]').textContent).toBe('.pdf');
     expect(q('[data-pdf-note]').hidden).toBe(false);
     expect(q('[data-pdf-note]').textContent).toContain('另存为 PDF');
-    expect(q('[data-png-row]').hidden).toBe(false);
-    expect(q('[data-png-widths]').hidden).toBe(true);
+    expect(q('[data-visual]').hidden).toBe(false);
+    expect(q('[data-width-row]').hidden).toBe(true);
     expect(q('[data-act="export"]').textContent).toContain('打印 / 保存 PDF');
     q('[data-format="png"]').click();
-    expect(q('[data-png-widths]').hidden).toBe(false);
+    expect(q('[data-width-row]').hidden).toBe(false);
     expect(q('[data-pdf-note]').hidden).toBe(true);
   });
 

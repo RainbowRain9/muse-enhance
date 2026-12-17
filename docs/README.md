@@ -16,6 +16,8 @@
 |---|---|---|
 | [APPROVAL_DESIGN.md](./design/APPROVAL_DESIGN.md) | 阶段六：自动审批（参考 homieyangg/muse-auto-approve） | 已实现（AA1–AA7 已提交；真机验收与商店口径收尾中） |
 | [EXTENSION_DESIGN.md](./design/EXTENSION_DESIGN.md) | 阶段五：Chrome / Edge 扩展版 | 已实现；真机验收与商店提交待 Rain |
+| [EXPORT_DESIGN.md](./design/EXPORT_DESIGN.md) | 对话导出（v0.22 文本、v0.23 PNG/PDF、v0.24 多风格） | 已实现（批次 1–3）；真机验收与发版待做 |
+| [EXPORT_STYLES.md](./design/EXPORT_STYLES.md) | v0.24 导出多风格调研与设计（S1–S12） | 已实现；真机视觉验收待做 |
 
 ## plans/ — 进行中
 

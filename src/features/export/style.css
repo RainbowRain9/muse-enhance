@@ -125,3 +125,55 @@ html.mcb-dark #mcb-export-select {
 .mcb-export-history .mcb-export-note { flex-basis: 100%; margin: 0; }
 .mcb-export-history .mcb-export-btn:disabled { opacity: .45; cursor: default; }
 @media (max-width: 640px) { .mcb-export-history .mcb-export-btn { min-height: 44px; } }
+/* 样式选择器（v0.24 批次 3，调研设计 §8.3）：CSS 模拟缩略图，颜色只来自解析器
+   style.colors 变量（--tb/--tf/--ta…），零正文预览、零 Canvas/图片；窄屏两列三行。 */
+.mcb-export-thumbs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 2px 0 6px; }
+.mcb-export-thumb {
+  border: 1.5px solid var(--ex-border); background: #0000; color: var(--ex-muted); border-radius: 12px;
+  padding: 6px 6px 4px; cursor: pointer; font: inherit; position: relative; text-align: center;
+}
+.mcb-export-thumb.is-on { border-color: var(--ex-accent); color: var(--ex-fg); font-weight: 600; }
+.mcb-export-thumb.is-on::after {
+  content: "✓"; position: absolute; top: -7px; right: -7px; width: 18px; height: 18px; border-radius: 999px;
+  background: var(--ex-accent); color: #fff; font-size: 12px; line-height: 18px; font-weight: 700;
+}
+.mcb-export-thumb:disabled { opacity: .45; cursor: default; }
+.mcb-export-thumb .tb {
+  display: block; height: 64px; border-radius: 8px; overflow: hidden; background: var(--tb);
+  border: 1px solid var(--tbd); box-sizing: border-box; padding: 7px 8px;
+}
+.mcb-export-thumb .tb-card { display: flex; flex-direction: column; gap: 5px; height: 100%; box-sizing: border-box; }
+.mcb-export-thumb i { display: block; border-radius: 3px; }
+.mcb-export-thumb .tb-h { width: 42%; height: 7px; background: var(--ta); }
+.mcb-export-thumb .tb-u { width: 72%; height: 13px; background: var(--tu); }
+.mcb-export-thumb .tb-a { flex: 1; background: repeating-linear-gradient(var(--tm) 0 3px, #0000 3px 8px); opacity: .75; }
+.mcb-export-thumb .tb-c { width: 58%; height: 9px; background: var(--tc); border: 1px solid var(--tbd); box-sizing: border-box; }
+.mcb-export-thumb .tb-label { display: block; margin-top: 4px; font-size: 12px; }
+.mcb-export-thumb[data-layout="phycat"] .tb-h { width: 56%; height: 10px; border-radius: 999px; background: linear-gradient(90deg, var(--ta), var(--tg)); }
+.mcb-export-thumb[data-layout="phycat"] .tb-a { border-left: 3px solid var(--ta); }
+.mcb-export-thumb[data-layout="bubble"] .tb-u { align-self: flex-end; width: 56%; height: 15px; border-radius: 9px 9px 3px 9px; background: var(--tbu); }
+.mcb-export-thumb[data-layout="bubble"] .tb-a { align-self: flex-start; width: 78%; border-radius: 9px 9px 9px 3px; background: var(--tba); border: 1px solid var(--tbd); }
+.mcb-export-thumb[data-layout="bubble"] .tb-h, .mcb-export-thumb[data-layout="bubble"] .tb-c { display: none; }
+.mcb-export-thumb[data-layout="document"] .tb-h { background: var(--tf); width: 34%; }
+.mcb-export-thumb[data-layout="document"] .tb-u { background: #0000; border-top: 1.5px solid var(--tbd); border-radius: 0; height: 8px; width: 100%; }
+.mcb-export-thumb[data-layout="poster"] .tb { background: linear-gradient(150deg, var(--touter), var(--touter2)); padding: 9px; }
+.mcb-export-thumb[data-layout="poster"] .tb-card { background: var(--tcard); border-radius: 7px; padding: 6px 7px; }
+.mcb-export-thumb[data-layout="poster"] .tb-h { width: 64%; height: 9px; align-self: center; }
+.mcb-export-thumb[data-layout="terminal"] .tb { font-family: monospace; }
+.mcb-export-thumb[data-layout="terminal"] .tb-h { width: 30%; }
+.mcb-export-thumb[data-layout="terminal"] .tb-u { background: #0000; border-left: 3px solid var(--ta); border-radius: 0; height: 10px; }
+.mcb-export-thumb[data-layout="terminal"] .tb-c { width: 82%; }
+.mcb-export-select {
+  max-width: 320px; box-sizing: border-box; border: 1px solid var(--ex-border); background: var(--ex-input);
+  color: var(--ex-fg); border-radius: 10px; padding: 7px 10px; font: inherit; min-height: 34px;
+}
+.mcb-export-remember { display: flex; gap: 8px; align-items: center; min-height: 32px; cursor: pointer; }
+.mcb-export-backdrop select:focus-visible { outline: 2px solid var(--ex-accent); outline-offset: 2px; }
+@media (max-width: 640px) {
+  .mcb-export-thumbs { grid-template-columns: repeat(2, 1fr); }
+  .mcb-export-thumb { min-height: 44px; }
+  .mcb-export-select, .mcb-export-remember { min-height: 44px; }
+  .mcb-export-field { flex-wrap: wrap; }
+  .mcb-export-row { flex-wrap: wrap; }
+  .mcb-export-row > span:first-child { white-space: nowrap; }
+}

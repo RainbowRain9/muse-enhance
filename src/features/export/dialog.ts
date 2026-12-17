@@ -2,14 +2,12 @@
 // 图片链接每次单独确认（默认关、不持久化）；有降级警告时先展开摘要确认再下载。
 import { mountStyle } from '../../core/dom';
 import { exportCss } from '../../styles';
-import { loadCustomPhycatPalettes } from '../../config/phycat-palettes';
 import type { MuseConfig } from '../../types/config';
-import { EXPORT_TEMPLATES, resolveExportStyle, resolvePdfStyle } from './appearance';
+import { applyStyleSel, createStylePicker } from './picker';
 import type { ExportWarning, ExportWarningCode } from '../../types/export';
 import { el, trapTab } from '../../ui/controls';
 import { renderJson } from './json';
 import { ROLE_LABEL, renderMarkdown } from './markdown';
-import type { PngTheme } from './layout';
 import { byteLength, downloadBlob, downloadText } from './output';
 import { generatePng, harvestImages, PngLimitError } from './png';
 import { cancelActivePrint, printSnapshot } from './print';
@@ -76,10 +74,8 @@ export function openExportDialog(cfg: MuseConfig, preselected?: ReadonlySet<stri
   let format: MuseConfig['exportFormat'] = cfg.exportFormat;
   let keepImages = false; // 每次单独确认：默认关、不持久化（§13.3）
   let reviewed = false;
-  // PNG（§10）：明暗默认跟随样式偏好/当前明暗、宽度默认 1080，仅本次窗口内选择；
-  // 模板/配色/字体/密度取持久化样式偏好（选择器 UI 在 v0.24 批次 3），生成时冻结快照。
-  let pngTheme: PngTheme = cfg.exportTone === 'light' || cfg.exportTone === 'dark' ? cfg.exportTone
-    : document.documentElement.classList.contains('mcb-dark') ? 'dark' : 'light';
+  // 样式选择器（v0.24 批次 3）：模板/配色/明暗/字体/密度/MD 结构取持久化偏好，
+  // 记住开时写回 cfg、关时只经 opts 覆盖本次；宽度默认 1080，仅本次窗口内选择。
   let pngWidth = 1080;
   let generating = false;
   let backfilling = false;
@@ -107,9 +103,9 @@ export function openExportDialog(cfg: MuseConfig, preselected?: ReadonlySet<stri
     <div class="mcb-export-row"><span>文件格式</span><div class="mcb-export-seg" role="group" aria-label="文件格式">
       <button type="button" data-format="markdown">Markdown</button><button type="button" data-format="json">JSON</button><button type="button" data-format="png">PNG 长图</button><button type="button" data-format="pdf">PDF 打印</button></div></div>
     <p class="mcb-export-note" data-pdf-note hidden>将打开浏览器打印窗口，在里面选择「另存为 PDF」保存；脚本无法确认你是否已经保存。</p>
-    <div class="mcb-export-row" data-png-row hidden><span>视觉样式</span><div class="mcb-export-seg" role="group" aria-label="长图主题">
-      <button type="button" data-png-theme="light">浅色</button><button type="button" data-png-theme="dark">深色</button></div>
-      <div class="mcb-export-seg" role="group" aria-label="长图宽度" data-png-widths>
+    <div data-style-slot></div>
+    <div class="mcb-export-row" data-width-row hidden><span>图片宽度</span>
+      <div class="mcb-export-seg" role="group" aria-label="长图宽度">
       <button type="button" data-png-width="720">720</button><button type="button" data-png-width="1080">1080</button><button type="button" data-png-width="1440">1440</button></div></div>
     <div class="mcb-export-shards" hidden></div>
     <label class="mcb-export-field">标题<input type="text" data-field="title" value="Muse 对话导出"></label>
@@ -134,6 +130,8 @@ export function openExportDialog(cfg: MuseConfig, preselected?: ReadonlySet<stri
   opt('frontmatter').checked = cfg.exportFrontmatter;
   opt('timestamps').checked = cfg.exportTimestamps;
 
+  const picker = createStylePicker(cfg, (sel) => { applyStyleSel(cfg, sel); invalidate(); render(); });
+  q('[data-style-slot]').appendChild(picker.root);
   const chosen = () => (scope === 'loaded' ? session.refs : session.refs.filter((r) => session.selected.has(r.key)));
   const clearShards = (): void => { shardBlobs = []; const box = q('.mcb-export-shards'); box.hidden = true; box.replaceChildren(); };
   const invalidate = (): void => { reviewed = false; genAbort?.abort(); clearShards(); session.invalidate(); };
@@ -176,17 +174,10 @@ export function openExportDialog(cfg: MuseConfig, preselected?: ReadonlySet<stri
     pickEl.hidden = scope !== 'selected' || !session.found;
     q('[data-pick-count]').textContent = `已选择 ${session.selected.size} / ${n}`;
     q('[data-ext]').textContent = format === 'json' ? '.json' : format === 'png' ? '.png' : format === 'pdf' ? '.pdf' : '.md';
-    q('[data-png-row]').hidden = format !== 'png' && format !== 'pdf';
-    q('[data-png-widths]').hidden = format !== 'png';
-    const pdfNote = q('[data-pdf-note]');
-    pdfNote.hidden = format !== 'pdf';
-    if (format === 'pdf') pdfNote.textContent = '将打开浏览器打印窗口，在里面选择「另存为 PDF」保存；脚本无法确认你是否已经保存。'
-      + (EXPORT_TEMPLATES[cfg.exportLayout].pdf ? '' : `当前「${EXPORT_TEMPLATES[cfg.exportLayout].label}」风格不支持 PDF，将按阅读长图版式打印（配色保留）。`)
-      + (pngTheme === 'dark' ? '深色打印请在打印窗口开启「背景图形」，否则底色可能不显示。' : '');
-    for (const b of root.querySelectorAll<HTMLButtonElement>('[data-png-theme]')) {
-      const on = b.dataset.pngTheme === pngTheme;
-      b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on));
-    }
+    q('[data-width-row]').hidden = format !== 'png';
+    q('[data-pdf-note]').hidden = format !== 'pdf';
+    picker.sync(format);
+    picker.setDisabled(generating || backfilling);
     for (const b of root.querySelectorAll<HTMLButtonElement>('[data-png-width]')) {
       const on = Number(b.dataset.pngWidth) === pngWidth;
       b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on));
@@ -267,9 +258,9 @@ export function openExportDialog(cfg: MuseConfig, preselected?: ReadonlySet<stri
     try {
       const { bitmaps, aspects } = harvestImages(chosen(), snapshot);
       const conservative = window.innerWidth < 720 || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
-      const style = resolveExportStyle(cfg, { tone: pngTheme, dark: pngTheme === 'dark', customPalettes: loadCustomPhycatPalettes() });
+      const style = picker.resolved('png');
       const { blobs, error } = await generatePng(snapshot,
-        { width: pngWidth, theme: pngTheme, style, timestamps: opt('timestamps').checked, conservative, bitmaps, aspects },
+        { width: pngWidth, theme: style.tone, style, timestamps: opt('timestamps').checked, conservative, bitmaps, aspects },
         genAbort.signal);
       if (!session.checkRoute()) return;
       if (!blobs.length) { session.limit = error ?? '长图生成失败，请改用更窄宽度或减少选择范围。'; invalidate(); return; }
@@ -300,9 +291,9 @@ export function openExportDialog(cfg: MuseConfig, preselected?: ReadonlySet<stri
       const snapshot = session.snapshot;
       if (!snapshot || !session.checkRoute()) { render(); return; }
       generating = true; render();
+      const pdfStyle = picker.resolved('pdf');
       void printSnapshot(snapshot, {
-        theme: pngTheme, timestamps: opt('timestamps').checked,
-        style: resolvePdfStyle(cfg, { tone: pngTheme, dark: pngTheme === 'dark', customPalettes: loadCustomPhycatPalettes() }),
+        theme: pdfStyle.tone, timestamps: opt('timestamps').checked, style: pdfStyle,
         title: titleEl.value.trim() || 'Muse 对话导出',
         docTitle: sanitizeFilename(filenameEl.value, 'pdf').replace(/\.pdf$/, ''),
       }).then(() => { if (dialogClosed) cancelActivePrint(); else close(); }) // 打印文档独立存活，afterprint/超时清理；不提示「已保存」（§11.2）
@@ -315,7 +306,7 @@ export function openExportDialog(cfg: MuseConfig, preselected?: ReadonlySet<stri
     const snapshot = session.snapshot;
     if (!snapshot || !session.checkRoute()) { render(); return; }
     const text = format === 'json' ? renderJson(snapshot)
-      : renderMarkdown(snapshot, { frontmatter: opt('frontmatter').checked, timestamps: opt('timestamps').checked, style: cfg.exportMdStyle });
+      : renderMarkdown(snapshot, { frontmatter: opt('frontmatter').checked, timestamps: opt('timestamps').checked, style: picker.sel.mdStyle });
     if (byteLength(text) > EXPORT_LIMITS.totalBytes) {
       session.limit = `生成文件超过 ${EXPORT_LIMITS.totalBytes / 1024 / 1024} MiB 上限，未下载，请改选较小范围。`;
       invalidate(); render(); return;
@@ -335,8 +326,6 @@ export function openExportDialog(cfg: MuseConfig, preselected?: ReadonlySet<stri
     }
     const formatBtn = t?.closest<HTMLButtonElement>('[data-format]');
     if (formatBtn) { format = formatBtn.dataset.format as typeof format; invalidate(); render(); return; }
-    const themeBtn = t?.closest<HTMLButtonElement>('[data-png-theme]');
-    if (themeBtn) { pngTheme = themeBtn.dataset.pngTheme as PngTheme; invalidate(); render(); return; }
     const widthBtn = t?.closest<HTMLButtonElement>('[data-png-width]');
     if (widthBtn) { pngWidth = Number(widthBtn.dataset.pngWidth); invalidate(); render(); return; }
     const act = t?.closest<HTMLElement>('[data-act]')?.dataset.act;
