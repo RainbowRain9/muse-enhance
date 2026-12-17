@@ -7,8 +7,10 @@ import type { ExportWarning, ExportWarningCode } from '../../types/export';
 import { el, trapTab } from '../../ui/controls';
 import { renderJson } from './json';
 import { renderMarkdown } from './markdown';
-import { byteLength, downloadText } from './output';
-import { defaultFilename, EXPORT_LIMITS, sanitizeFilename } from './policy';
+import type { PngTheme } from './layout';
+import { byteLength, downloadBlob, downloadText } from './output';
+import { generatePng, harvestImages, PngLimitError } from './png';
+import { defaultFilename, EXPORT_LIMITS, pngShardFilename, sanitizeFilename } from './policy';
 import { ExportSession } from './session';
 
 const ROLE_LABEL = { user: '用户', assistant: '助手', tool: '工具', unknown: '未知角色' } as const;
@@ -70,6 +72,12 @@ export function openExportDialog(cfg: ExportConfig): HTMLElement | null {
   let format: ExportConfig['exportFormat'] = cfg.exportFormat;
   let keepImages = false; // 每次单独确认：默认关、不持久化（§13.3）
   let reviewed = false;
+  // PNG（§10）：主题默认跟随当前明暗、宽度默认 1080，仅本次窗口内选择，不持久化。
+  let pngTheme: PngTheme = document.documentElement.classList.contains('mcb-dark') ? 'dark' : 'light';
+  let pngWidth = 1080;
+  let generating = false;
+  let genAbort: AbortController | null = null;
+  let shardBlobs: Blob[] = [];
   const root = el(`<div id="mcb-export" class="mcb-export-backdrop" data-mcb-gen="1"><section class="mcb-export-card" role="dialog" aria-modal="true" aria-label="导出对话" tabindex="-1">
     <div class="mcb-export-head"><h3>导出对话</h3><button type="button" class="mcb-export-x" data-act="close" aria-label="关闭导出窗口">×</button></div>
     <div class="mcb-export-status" role="status" aria-live="polite"></div>
@@ -81,7 +89,12 @@ export function openExportDialog(cfg: ExportConfig): HTMLElement | null {
       <button type="button" class="mcb-export-btn" data-act="none">清空</button></span></div>
       <div class="mcb-export-list" role="group" aria-label="勾选要导出的消息"></div></div>
     <div class="mcb-export-row"><span>文件格式</span><div class="mcb-export-seg" role="group" aria-label="文件格式">
-      <button type="button" data-format="markdown">Markdown</button><button type="button" data-format="json">JSON</button></div></div>
+      <button type="button" data-format="markdown">Markdown</button><button type="button" data-format="json">JSON</button><button type="button" data-format="png">PNG 长图</button></div></div>
+    <div class="mcb-export-row" data-png-row hidden><span>长图样式</span><div class="mcb-export-seg" role="group" aria-label="长图主题">
+      <button type="button" data-png-theme="light">浅色</button><button type="button" data-png-theme="dark">深色</button></div>
+      <div class="mcb-export-seg" role="group" aria-label="长图宽度">
+      <button type="button" data-png-width="720">720</button><button type="button" data-png-width="1080">1080</button><button type="button" data-png-width="1440">1440</button></div></div>
+    <div class="mcb-export-shards" hidden></div>
     <label class="mcb-export-field">标题<input type="text" data-field="title" value="Muse 对话导出"></label>
     <label class="mcb-export-field">文件名<span class="mcb-export-name"><input type="text" data-field="filename"><span data-ext></span></span></label>
     <div class="mcb-export-opts">
@@ -100,12 +113,13 @@ export function openExportDialog(cfg: ExportConfig): HTMLElement | null {
   const exportBtn = q<HTMLButtonElement>('[data-act="export"]');
   const filenameEl = q<HTMLInputElement>('[data-field="filename"]'), titleEl = q<HTMLInputElement>('[data-field="title"]');
   const opt = (name: string): HTMLInputElement => q<HTMLInputElement>(`[data-opt="${name}"]`);
-  filenameEl.value = defaultFilename(format).replace(/\.(md|json)$/, '');
+  filenameEl.value = defaultFilename(format).replace(/\.(md|json|png)$/, '');
   opt('frontmatter').checked = cfg.exportFrontmatter;
   opt('timestamps').checked = cfg.exportTimestamps;
 
   const chosen = () => (scope === 'loaded' ? session.refs : session.refs.filter((r) => session.selected.has(r.key)));
-  const invalidate = (): void => { reviewed = false; session.invalidate(); };
+  const clearShards = (): void => { shardBlobs = []; const box = q('.mcb-export-shards'); box.hidden = true; box.replaceChildren(); };
+  const invalidate = (): void => { reviewed = false; genAbort?.abort(); clearShards(); session.invalidate(); };
   const renderList = (): void => {
     listEl.replaceChildren(...session.refs.map((ref) => {
       const row = el('<label class="mcb-export-item"><input type="checkbox"><span></span></label>');
@@ -133,8 +147,17 @@ export function openExportDialog(cfg: ExportConfig): HTMLElement | null {
     }
     pickEl.hidden = scope !== 'selected' || !session.found;
     q('[data-pick-count]').textContent = `已选择 ${session.selected.size} / ${n}`;
-    q('[data-ext]').textContent = format === 'json' ? '.json' : '.md';
-    opt('frontmatter').disabled = format === 'json';
+    q('[data-ext]').textContent = format === 'json' ? '.json' : format === 'png' ? '.png' : '.md';
+    q('[data-png-row]').hidden = format !== 'png';
+    for (const b of root.querySelectorAll<HTMLButtonElement>('[data-png-theme]')) {
+      const on = b.dataset.pngTheme === pngTheme;
+      b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on));
+    }
+    for (const b of root.querySelectorAll<HTMLButtonElement>('[data-png-width]')) {
+      const on = Number(b.dataset.pngWidth) === pngWidth;
+      b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on));
+    }
+    opt('frontmatter').disabled = format !== 'markdown';
     opt('timestamps').disabled = format === 'json';
     q('[data-image-note]').hidden = !keepImages;
     const warnings = warningSummary(session.snapshot
@@ -145,13 +168,15 @@ export function openExportDialog(cfg: ExportConfig): HTMLElement | null {
       box.querySelector('summary')!.textContent = `降级警告（${warnings.length} 项）`;
       box.querySelector('ul')!.replaceChildren(...warnings.map((w) => { const li = document.createElement('li'); li.textContent = w; return li; }));
     }
-    const blocked = !session.found || stale || count === 0 || (scope === 'loaded' && session.truncated) || session.state === 'collecting';
+    const blocked = generating || shardBlobs.length > 0 || !session.found || stale || count === 0 || (scope === 'loaded' && session.truncated) || session.state === 'collecting';
     exportBtn.disabled = blocked;
-    exportBtn.textContent = session.state === 'collecting' ? '正在采集…'
+    exportBtn.textContent = generating ? '正在生成长图…'
+      : session.state === 'collecting' ? '正在采集…'
       : reviewed && session.snapshot ? `确认导出 ${count} 条` : `导出 ${count} 条`;
   };
   const close = (): void => {
     if (current?.root === root) current = null;
+    genAbort?.abort(); genAbort = null; clearShards();
     session.close();
     document.removeEventListener('keydown', onKey, true);
     root.remove();
@@ -171,7 +196,41 @@ export function openExportDialog(cfg: ExportConfig): HTMLElement | null {
     if (warnings.length) { reviewed = true; render(); q<HTMLDetailsElement>('.mcb-export-warnings').open = true; return; }
     download();
   };
+  const downloadPng = async (): Promise<void> => {
+    const snapshot = session.snapshot;
+    if (!snapshot || !session.checkRoute()) { render(); return; }
+    generating = true; genAbort = new AbortController(); render();
+    try {
+      const { bitmaps, aspects } = harvestImages(chosen(), snapshot);
+      const conservative = window.innerWidth < 720 || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
+      const { blobs, error } = await generatePng(snapshot,
+        { width: pngWidth, theme: pngTheme, timestamps: opt('timestamps').checked, conservative, bitmaps, aspects },
+        genAbort.signal);
+      if (!session.checkRoute()) return;
+      if (!blobs.length) { session.limit = error ?? '长图生成失败，请改用更窄宽度或减少选择范围。'; invalidate(); return; }
+      if (blobs.length === 1 && !error) { downloadBlob(pngShardFilename(filenameEl.value, 0, 1), blobs[0]); close(); return; }
+      shardBlobs = blobs;
+      if (error) session.limit = error;
+      const box = q('.mcb-export-shards');
+      box.hidden = false;
+      const note = document.createElement('p');
+      note.className = 'mcb-export-note';
+      note.textContent = `长图已生成 ${blobs.length} 张，逐张点击下载（避免浏览器拦截连续下载）。`;
+      box.replaceChildren(note, ...blobs.map((blob, i) => {
+        const btn = document.createElement('button');
+        btn.type = 'button'; btn.className = 'mcb-export-btn'; btn.dataset.shard = String(i);
+        btn.textContent = `下载第 ${i + 1} / ${blobs.length} 张`;
+        btn.onclick = () => downloadBlob(pngShardFilename(filenameEl.value, i, blobs.length), blob);
+        return btn;
+      }));
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return; // 取消/关闭/路由切换：零残留，不下载
+      session.limit = e instanceof PngLimitError ? e.message : '长图生成失败，请改用更窄宽度、减少选择范围或导出 Markdown。';
+      invalidate();
+    } finally { generating = false; if (current?.root === root) render(); }
+  };
   const download = (): void => {
+    if (format === 'png') { void downloadPng(); return; }
     const snapshot = session.snapshot;
     if (!snapshot || !session.checkRoute()) { render(); return; }
     const text = format === 'json' ? renderJson(snapshot)
@@ -195,6 +254,10 @@ export function openExportDialog(cfg: ExportConfig): HTMLElement | null {
     }
     const formatBtn = t?.closest<HTMLButtonElement>('[data-format]');
     if (formatBtn) { format = formatBtn.dataset.format as typeof format; invalidate(); render(); return; }
+    const themeBtn = t?.closest<HTMLButtonElement>('[data-png-theme]');
+    if (themeBtn) { pngTheme = themeBtn.dataset.pngTheme as PngTheme; invalidate(); render(); return; }
+    const widthBtn = t?.closest<HTMLButtonElement>('[data-png-width]');
+    if (widthBtn) { pngWidth = Number(widthBtn.dataset.pngWidth); invalidate(); render(); return; }
     const act = t?.closest<HTMLElement>('[data-act]')?.dataset.act;
     if (act === 'close') close();
     else if (act === 'reindex') { session.reindex(); invalidate(); renderList(); render(); }

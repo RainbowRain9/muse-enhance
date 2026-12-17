@@ -21,3 +21,15 @@ export async function copyText(text: string): Promise<boolean> {
     return true;
   } catch { return false; }
 }
+
+/** 已生成 Blob 逐片下载（PNG 分片）：objectURL 由调用方持有并在窗口关闭时 revoke。 */
+export function downloadBlob(filename: string, blob: Blob): string {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename; a.dataset.mcbGen = '1'; a.style.display = 'none';
+  (document.body ?? document.documentElement).appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  return url;
+}

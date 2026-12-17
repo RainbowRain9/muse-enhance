@@ -56,7 +56,10 @@ console.log(JSON.stringify({ bytes, gzip, lines, tooLong }));
 // Wiring batches re-measure bytes/gzip then; no end-state pre-raise.
 // v0.22 export batch 2 (dialog/plugin/settings/entry wiring; batch-1 core now ships):
 // measured 585.7 kB / gzip 164.4 kB / 11,435 lines after dedupe, caps -> measured +~3%.
-if (bytes > 603000 || gzip > 169500 || lines > 11780 || tooLong.length) {
+// v0.23 export batch 1 (PNG long-image layout + canvas draw/encode, dialog theme/width/shards):
+// measured 613.7 kB / gzip 172.5 kB / 12,023 lines after dedupe (layout+png 503 lines, at the
+// low end of design §16.2 estimates), caps -> measured +~3% per R16; PDF batch re-measures.
+if (bytes > 632000 || gzip > 177500 || lines > 12380 || tooLong.length) {
   console.error('Release blocked: userscript or source exceeds the §2.4 budget.');
   process.exitCode = 1;
 }

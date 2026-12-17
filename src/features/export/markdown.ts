@@ -88,7 +88,8 @@ export function renderBlock(block: ExportBlock): string {
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: 控制字符正是要清除的对象（防 YAML 注入）
 const yamlString = (s: string): string => JSON.stringify(s.replace(/[\u0000-\u001f\u007f]/g, ' '));
-const scopeNote = (snap: ConversationSnapshot): string => {
+/** 范围说明（Markdown 与 PNG 共用同一口径，I16）。 */
+export const exportScopeNote = (snap: ConversationSnapshot): string => {
   const n = snap.messages.length;
   if (snap.coverage === 'verified') return `已导出全部 ${n} 条消息。`;
   if (snap.coverage === 'partial') return `已导出 ${n} 条消息，存在未采集内容，未全部采集。`;
@@ -112,7 +113,7 @@ export function renderMarkdown(snap: ConversationSnapshot, opts: MarkdownOptions
     `message_count: ${snap.messages.length}`, 'tags:', '  - muse', '  - conversation', '---',
   ].join('\n'));
   parts.push(`# ${escapeText(title.replace(/\s+/g, ' '))}`);
-  parts.push(`> [!info] 导出范围\n> ${scopeNote(snap)}`);
+  parts.push(`> [!info] 导出范围\n> ${exportScopeNote(snap)}`);
   for (const msg of snap.messages) {
     const num = String(msg.order + 1).padStart(2, '0');
     const when = opts.timestamps && msg.timestamp ? ` · ${msg.timestamp}` : '';

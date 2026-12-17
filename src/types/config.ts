@@ -90,7 +90,7 @@ export interface ApprovalConfig {
 
 /** 对话导出偏好（EXPORT_DESIGN §13）；图片外链等隐私选项不持久化，每次导出单独确认。 */
 export interface ExportConfig {
-  exportFormat: 'markdown' | 'json';
+  exportFormat: 'markdown' | 'json' | 'png';
   exportFrontmatter: boolean;
   exportTimestamps: boolean;
   exportMessageActions: boolean;

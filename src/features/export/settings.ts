@@ -11,7 +11,7 @@ export function createExportControls(cfg: ExportConfig, onChange: () => void, on
   openRow.querySelector('button')!.onclick = onOpen;
   controls.append(
     openRow,
-    seg('mcb-export-format', 'exportFormat', 'export-format', [['markdown', 'Markdown'], ['json', 'JSON']], '默认格式'),
+    seg('mcb-export-format', 'exportFormat', 'export-format', [['markdown', 'Markdown'], ['json', 'JSON'], ['png', 'PNG 长图']], '默认格式'),
     check('mcb-export-frontmatter', 'exportFrontmatter', '包含 Obsidian 元数据'),
     check('mcb-export-timestamps', 'exportTimestamps', '包含消息时间'),
     check('mcb-export-actions', 'exportMessageActions', '消息快捷操作（复制为 Markdown）'),

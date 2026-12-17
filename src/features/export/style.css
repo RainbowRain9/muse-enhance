@@ -75,3 +75,5 @@ button[data-mcb-export-btn]:hover, button[data-mcb-export-btn]:focus-visible { o
 @media (prefers-reduced-motion: reduce) {
   .mcb-export-backdrop, .mcb-export-card { animation: none; transition: none; }
 }
+.mcb-export-shards { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.mcb-export-shards .mcb-export-note { flex-basis: 100%; margin: 0; }
