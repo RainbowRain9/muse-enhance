@@ -11,7 +11,7 @@
   - `src/features/`：独立插件目录（所有新增功能必须按 `FeaturePlugin` 接口独立实现并注册）。
   - `src/ui/`：声明式设置面板、原生设置融合宿主、快捷入口触发器与主题包视图。
 - `ext/`：Chrome / Edge 扩展版（MV3）源码：`content.ts` 注入入口与共装守卫、`sw.ts` Service Worker（右键菜单 / 快捷键 / badge）、`popup` 控制中心、`options` / `welcome` 页、`protocol.ts` 消息与状态类型契约、`approval` 审批助手（页面内 `approval-content`）、`storage-mirror.ts` chrome.storage 镜像；由 `scripts/build-ext.mjs` 构建到 `dist-ext/`，商店子集版以 `VITE_EXT_STORE_SUBSET=1` 构建到 `dist-ext-store/`（两者均已 gitignore）。
-- `tests/`：Vitest + happy-dom 单元测试、属性测试（`pbt.ts` / `bugs-property.test.ts`）、不变量形式化验证（`invariants.test.ts`）与性能基准（`performance.test.ts`）。
+- `tests/`：Vitest + happy-dom 单元测试、属性测试（`pbt.ts` / `bugs-property.test.ts`）、不变量形式化验证（`invariants.test.ts`、`export-invariants.test.ts`）与性能基准（`performance.test.ts`）。
 - `.github/workflows/ci.yml`：push `main` 与 PR 时自动执行 `pnpm verify` + `pnpm check:budget`（只读权限）。
 - `.github/workflows/release.yml`：推送 `v*` 标签（或手动指定 tag）时断言 tag 与 `package.json` 版本一致且指向构建 HEAD，执行 `pnpm verify` + `pnpm check:budget` 后发布 GitHub Release 产物与 sha256 校验和；覆盖已有资产须手动显式确认。**Release notes 必须来自 `CHANGELOG.md` 对应版本段落**，由 `scripts/extract-changelog.mjs` 按 tag 自动截取（段落缺失/为空/重复时发版失败），禁止空 notes、手写简略 notes 或 `--generate-notes`（Rain 2026-12-15 定）。同一工作流的 `deploy-demo` job 在 release 成功后运行 `pnpm build` + `pnpm build:demo`，把 `preview/` 静态演示站经 `actions/upload-pages-artifact` / `actions/deploy-pages` 发布到 GitHub Pages（仓库设置 Pages Source 需为 GitHub Actions）。
 - `preview/`：Muse 聊天页高保真静态副本与对话式说明书演示（`index.html` + `app.js` + `conversations.js` + `route-pages.js` + `preview.css` + `assets/`）；`pnpm build:demo` 用 `scripts/build-demo.mjs` 将其与当前构建的 `dist/muse-enhance.user.js`（原样，不改动动效偏好）组装到 `dist-demo/`。本地联调仍用 `node preview/sync-build.mjs` 生成被 `.gitignore` 忽略的 `preview/muse-enhance.test.js`。
@@ -25,7 +25,7 @@
 - `docs/ROADMAP.md`：同类 AI 聊天美化产品调研与分阶段开发路线图。
 - `docs/USER_GUIDE.md`：面向用户的分步使用教程（README 操作说明与截图位的展开）。
 - `docs/README.md`：文档索引与归档规则——长期文档在顶层，`design/` 设计稿、`plans/` 进行中的计划、`archive/` 已完成。
-- `docs/design/`：设计稿——`EXTENSION_DESIGN.md`（Chrome 扩展阶段五 EXT0–EXT8 定稿与商店上架物料结论）、`APPROVAL_DESIGN.md`（阶段六自动审批，参考 homieyangg/muse-auto-approve，MIT；涉及审批卡识别、自动点击或 `src/features/auto-approve/` 的改动前必读 §7–§8）。
+- `docs/design/`：设计稿——`EXTENSION_DESIGN.md`（Chrome 扩展阶段五 EXT0–EXT8 定稿与商店上架物料结论）、`APPROVAL_DESIGN.md`（阶段六自动审批，参考 homieyangg/muse-auto-approve，MIT；涉及审批卡识别、自动点击或 `src/features/auto-approve/` 的改动前必读 §7–§8）、`EXPORT_DESIGN.md`（对话导出，v0.22 文本双格式已实现 / v0.23 视觉双格式待做；涉及 `src/features/export/` 的改动前必读 §15–§17）。
 - `docs/plans/`：进行中的计划——`todo.md`（滚动跟踪，只留在进行中的阶段与暂缓项）、`PLAN-AUTO-APPROVE.md`（阶段六实施计划 AA1–AA8；AA1–AA7 已实现，真机验收与收尾进行中）。
 - `docs/archive/`：已完成——`EXTENSION_TODO.md`（阶段五 EXT0–EXT8）、`HARDENING_TODO.md`（v0.20 硬化四批）、`PLAN-v021-100x.md` / `INVARIANTS-v021.md`（v0.21 计划，代号；内容已随 v0.20.1–v0.20.4 发版；Bug→属性测试映射与不变量清单）。
 - `.agents/skills/`：本项目已安装的专业开发与设计 Skill：
@@ -51,7 +51,7 @@ pnpm check:budget  # 产物 / gzip / 源码行数预算（verify 之外单独跑
 
 ## 编码约定
 
-> 完整架构边界、体积/性能红线、10 条核心不变量与“一 Bug 一属性测试”门禁见 `docs/ENGINEERING_SPEC.md`。
+> 完整架构边界、体积/性能红线、16 条核心不变量与“一 Bug 一属性测试”门禁见 `docs/ENGINEERING_SPEC.md`。
 
 1. 保持 `@name`、`@namespace`（`https://github.com/RainbowRain9/muse-enhance`）与 `@run-at document-start` 稳定，避免油猴将更新识别为新脚本或退化首屏加载速度。
 2. 任何 DOM 注入（Callout、高亮、按钮栏等）必须遵循 React/Next.js Hydration 安全原则：不在 `document.body` 头部强行 `prepend`、避免破坏 React 管理的文本节点结构、保证可逆且在 `MutationObserver` 中过滤脚本自生节点。

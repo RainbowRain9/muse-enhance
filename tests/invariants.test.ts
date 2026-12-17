@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 /**
- * Formal implicit invariants, algebraic proofs, and regression tests for all 10 counterexamples
- * discovered during static & property-based verification of Muse Enhance.
+ * Formal implicit invariants I1–I11 (ENGINEERING_SPEC §5), algebraic proofs, and regression
+ * tests for the counterexamples found during static & property-based verification.
+ * Export invariants I12–I16 live in tests/export-invariants.test.ts.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ALL_CONFIG_KEYS, DEFAULTS, sanitizeConfigPatch } from '../src/config/defaults';

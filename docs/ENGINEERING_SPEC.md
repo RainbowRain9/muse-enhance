@@ -130,9 +130,9 @@ flowchart LR
 
 ---
 
-## 5. 终身守护的 11 条隐式不变量（Core Invariants）
+## 5. 终身守护的 16 条隐式不变量（Core Invariants）
 
-任何改动不得违反以下不变量（已全部编码进 `tests/invariants.test.ts` 与 `tests/bugs-property.test.ts`）：
+任何改动不得违反以下不变量（I1–I11 编码进 `tests/invariants.test.ts` 与 `tests/bugs-property.test.ts`，I12–I16 编码进 `tests/export-invariants.test.ts`，核心样例另见 `tests/export-core.test.ts` / `tests/export-ui.test.ts`）：
 
 1. **I1 对比度与亮度统一**：`colorLuminance(hex) === rgbLuminance(hexToRgb(hex))`（统一 BT.709）；`computeReadableFg` 恒返回显式已验证墨色（`#ffffff` / `#030508`，永不返回空串信任宿主前景），按渐变两端与图片背景亮度分位数双界（p10/p90，非全图平均）的更差者判定；`readableSurface` 在无墨色达标时微调填充（向极点靠拢 + 提高不透明度）保证任意渐变端点 / 图片亮度分布下实际文字 WCAG 2.1 AA 对比度 $\ge 4.5:1$（无框透明气泡除外，其文字直接落在背景上只取 maximin 墨色）。`html.mcb-dark` 为**有效明暗**：`themeMode` 始终浅/深贯穿 Phycat、强调色、设置面板、Timeline 与代码自动主题，跟随系统/原生时等于宿主明暗。
 2. **I2 配置清洗全域幂等与无损往返**：`sanitizeConfigPatch` 对任意恶意 JSON 不抛错、不产出 `NaN`/`Infinity`、不将 `null`/`""`/`true`/`[]` 强转为数字，满足 $\text{sanitize}^2 = \text{sanitize}$，且所有内置主题（含 `letterSpacing: 0.005`）导出导入精确一致。
@@ -146,6 +146,12 @@ flowchart LR
 10. **I10 可见性与 DOM 标记反链/零抖动**：空字符串 `opacity` 视为可见；操作栏 `[data-mcb-actions]` 与消息表面 `[data-mcb-msg-surface]` 严格不相交且表面呈反链（无嵌套）；稳态重扫背景容器产生 0 次属性变更。
 
 11. **I11 自动审批安全规则**（阶段六 AA3 起生效，编码进 `tests/invariants.test.ts`「I11 自动审批安全规则（九条）」；规则与上游 [muse-auto-approve](https://github.com/homieyangg/muse-auto-approve) 一致，详见 [APPROVAL_DESIGN.md](./design/APPROVAL_DESIGN.md) §8）：购买 / 结账 / 支付永不自动放行（数据标记或购买文案）；没有数据答案的非网站卡不放行；只自动点击白名单三元组或文案规则确认的允许按钮，拒绝类永不点；「只放行可信清单」下未命中规则不放行；「全部放行」下操作卡须开启「含操作类」或命中规则；点击前复核（审批 ID 或按钮角色变了就不点）；冷却期内同一审批至多点击一次；`approvalMode = 'off'` 时零点击；`dispose()` 零残留。`.click()` 对审批卡全仓库只允许出现在 `src/features/auto-approve/click.ts`（`scripts/check-ext.mjs` 断言）。
+
+12. **I12 对话导出选择守恒**（v0.22 起生效，详见 [EXPORT_DESIGN.md](./design/EXPORT_DESIGN.md) §17.4）：只输出用户明确选中的当前会话已加载消息，任意子集选择后仍保持原序、无重复、不自动带出相邻消息，未选正文不进入 Markdown / JSON / 剪贴板；路由切换后旧任务不得输出新会话内容。
+13. **I13 对话导出语义守恒**：受支持的 Markdown 子集（标题、段落、行内强调/代码/链接/删除线、列表、引用、Callout、代码、表格、公式、分隔线）导出后关键语义不丢，代码围栏恒长于代码内最长反引号游程且源码逐字保留；Callout 与高亮在 Phycat 增强前后导出块模型等价，导出不撤销原页面增强、不改折叠状态、不留残余节点。不得宣称任意 Markdown 原文逐字节往返。
+14. **I14 对话导出本地边界**：导出全路径不主动上传（无 `fetch` / XHR / WebSocket / `sendBeacon`）、不把正文写入 `localStorage` / IndexedDB、不执行消息 HTML（导出源码无 `innerHTML` 拼正文，界面模板为无插值的静态字面量，正文只经 `textContent` / `value`）、控制台不输出正文、无 `eval` / `Function`；不读取隐藏审批数据（`src/features/export/` 不 import 自动审批 / 审批桥模块，审批卡只降级为占位）；危险协议、凭据与签名 URL 不进入默认导出，图片默认占位不生成可加载引用。
+15. **I15 对话导出资源有界**（文本阶段）：未触发导出时正文解析为 0——`init` / `onRefresh` / `onAppearance`、新增消息与普通流式 token 追加都不调用发现/采集、不做全会话正文查询；单条复制只解析目标 1 条且操作数不随会话总量增长，勾选 K 条只解析 K 条；稳态重复刷新零 DOM 属性写入；导出窗口反复开关自生节点、监听与 Blob 无累计；取消 / 路由切换 / `dispose()` 零残留、无后续下载。视觉输出（PNG 分片与像素上限）随 v0.23 补齐本条。
+16. **I16 对话导出完整性诚实**：DOM 被动采集无法证明历史完整，`coverage` 永不为 `verified`（采集路径源码不产出该值）；发现或总量超限截断必为 `partial` 并带 `LIMIT_REACHED` 警告，超限不静默截断成文件；Markdown frontmatter、范围说明与 JSON 的 `coverage` / 警告 / 计数恒一致，无法证明完整时文案明示「无法确认是否包含全部历史」。
 
 ---
 
