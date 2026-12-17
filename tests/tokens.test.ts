@@ -12,7 +12,14 @@ import {
   type RgbTuple,
 } from '../src/core/utils';
 import { classifyTokenColor } from '../src/features/code-block/theme';
-import { ACCENT_SURFACE, fitContrast, resolveAccentTokens, type AccentTokens } from '../src/runtime/tokens';
+import {
+  ACCENT_SURFACE,
+  fitContrast,
+  resolveAccentTokens,
+  resolvePanelVars,
+  resolveTimelineVars,
+  type AccentTokens,
+} from '../src/runtime/tokens';
 import settingsCss from '../src/styles/settings.css?inline';
 import type { MuseConfig } from '../src/types/config';
 import { arb, forAll } from './pbt';
@@ -387,5 +394,51 @@ describe('settings surface greys', () => {
     // …but stays within a small margin, so accents are corrected no further than the design needs.
     expect(lightL - srgbRelativeLuminance(ACCENT_SURFACE.light)).toBeLessThan(0.03);
     expect(srgbRelativeLuminance(ACCENT_SURFACE.dark) - darkL).toBeLessThan(0.03);
+  });
+});
+
+describe('P2-1 表面材质共享计算（Timeline/侧边面板首帧 Token）', () => {
+  it('属性：follow 时两表面除前缀外逐值相等，且只由气泡维度决定', () => {
+    forAll(
+      arb.record({
+        mode: arb.constantFrom('auto', 'color', 'gradient', 'transparent'),
+        op: arb.int(0, 100),
+        blur: arb.int(0, 32),
+        border: arb.constantFrom('none', 'subtle', 'luminous'),
+        shadow: arb.constantFrom('none', 'soft', 'float'),
+      }),
+      ({ mode, op, blur, border, shadow }) => {
+        const cfg = base({
+          timelineFollow: true,
+          panelFollow: true,
+          msgAiMode: mode as MuseConfig['msgAiMode'],
+          msgAiOpacity: op,
+          msgBlur: blur,
+          msgBorder: border as MuseConfig['msgBorder'],
+          msgShadow: shadow as MuseConfig['msgShadow'],
+          timelineOpacity: 7,
+          panelOpacity: 93,
+        });
+        const tl = resolveTimelineVars(cfg);
+        const pn = resolvePanelVars(cfg);
+        for (const k of ['Bg', 'Backdrop', 'Radius', 'Border', 'Shadow'])
+          expect(pn[`pn${k}`].replaceAll('pn-', 'tl-')).toBe(tl[`tl${k}`]);
+      },
+    );
+  });
+
+  it('最小反例：非 follow 时各用自身维度，Timeline solid 强制不透明无模糊', () => {
+    const cfg = base({
+      timelineFollow: false,
+      timelineStyle: 'solid',
+      timelineMode: 'color',
+      timelineOpacity: 40,
+      timelineBlur: 9,
+      panelFollow: false,
+      panelMode: 'transparent',
+    });
+    expect(resolveTimelineVars(cfg).tlBg).toContain('100%');
+    expect(resolveTimelineVars(cfg).tlBackdrop).toContain('blur(0px)');
+    expect(resolvePanelVars(cfg).pnBg).toBe('#0000');
   });
 });

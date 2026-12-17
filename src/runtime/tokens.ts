@@ -220,32 +220,34 @@ export function resolveMessageStyleTokens(cfg: MuseConfig, pageDark: boolean, sa
   };
 }
 
-/** Timeline directory material: follow mirrors the bubble (msg*) dimensions live; legacy solid
- * forces full opacity and no blur without rewriting the stored fields. */
-export function resolveTimelineVars(cfg: MuseConfig): Record<string, string> {
-  const solid = !cfg.timelineFollow && cfg.timelineStyle === 'solid';
-  const [mode, c1, c2, op, blur, sat, rad, border, shadow] = cfg.timelineFollow
-    ? [cfg.msgAiMode, cfg.msgAiColor, cfg.msgAiColor2, cfg.msgAiOpacity, cfg.msgBlur, cfg.msgSaturate, cfg.msgRadius, cfg.msgBorder, cfg.msgShadow]
-    : [cfg.timelineMode, cfg.timelineColor, cfg.timelineColor2, solid ? 100 : cfg.timelineOpacity, solid ? 0 : cfg.timelineBlur, cfg.timelineSaturate, cfg.timelineRadius, cfg.timelineBorder, cfg.timelineShadow];
+/** Shared surface-material computation (astra P2-1): Timeline directory and side panel are
+ * first-frame declarative material — pure Token math resolved synchronously in tokens.ts at
+ * document-start, NOT plugin lifecycle. Only Timeline's directory DOM is a FeaturePlugin;
+ * the panel has no lifecycle at all (features/panel/settings.ts is controls only), so no
+ * empty panel plugin exists. Bubble material shares the follow source (msg*) but keeps its
+ * contrast-solving path in resolveMessageStyleTokens. */
+type SurfaceDims = readonly [mode: string, c1: string, c2: string, op: number, blur: number, sat: number, rad: number, border: string, shadow: string];
+const bubbleDims = (cfg: MuseConfig): SurfaceDims =>
+  [cfg.msgAiMode, cfg.msgAiColor, cfg.msgAiColor2, cfg.msgAiOpacity, cfg.msgBlur, cfg.msgSaturate, cfg.msgRadius, cfg.msgBorder, cfg.msgShadow];
+function surfaceMaterialVars(prefix: 'tl' | 'pn', [mode, c1, c2, op, blur, sat, rad, border, shadow]: SurfaceDims): Record<string, string> {
   const mix = (c: string) => `color-mix(in srgb, ${c} ${op}%, #0000)`;
   return {
-    tlBg: mode === 'transparent' ? '#0000' : mode === 'gradient' ? `linear-gradient(135deg, ${mix(c1 as string)}, ${mix(c2 as string)})` : mix(mode === 'color' ? c1 as string : 'var(--mcb-tl-paper)'),
-    tlBackdrop: `blur(${blur}px) saturate(${sat}%)`, tlRadius: `${rad}px`,
-    tlBorder: border === 'none' ? '#0000' : border === 'luminous' ? 'color-mix(in srgb, var(--mcb-tl-tint) 38%, var(--mcb-tl-edge))' : 'var(--mcb-tl-edge)',
-    tlShadow: shadow === 'none' ? 'none' : `${shadow === 'float' ? '0 20px 52px' : '0 12px 36px'} var(--mcb-tl-shade), inset 0 1px var(--mcb-tl-edge)`,
+    [`${prefix}Bg`]: mode === 'transparent' ? '#0000' : mode === 'gradient' ? `linear-gradient(135deg, ${mix(c1)}, ${mix(c2)})` : mix(mode === 'color' ? c1 : `var(--mcb-${prefix}-paper)`),
+    [`${prefix}Backdrop`]: `blur(${blur}px) saturate(${sat}%)`, [`${prefix}Radius`]: `${rad}px`,
+    [`${prefix}Border`]: border === 'none' ? '#0000' : border === 'luminous' ? `color-mix(in srgb, var(--mcb-${prefix}-tint) 38%, var(--mcb-${prefix}-edge))` : `var(--mcb-${prefix}-edge)`,
+    [`${prefix}Shadow`]: shadow === 'none' ? 'none' : `${shadow === 'float' ? '0 20px 52px' : '0 12px 36px'} var(--mcb-${prefix}-shade), inset 0 1px var(--mcb-${prefix}-edge)`,
   };
 }
 
+/** Timeline directory material: follow mirrors the bubble (msg*) dimensions live; legacy solid
+ * forces full opacity and no blur without rewriting the stored fields. */
+export const resolveTimelineVars = (cfg: MuseConfig): Record<string, string> => {
+  const solid = !cfg.timelineFollow && cfg.timelineStyle === 'solid';
+  return surfaceMaterialVars('tl', cfg.timelineFollow ? bubbleDims(cfg)
+    : [cfg.timelineMode, cfg.timelineColor, cfg.timelineColor2, solid ? 100 : cfg.timelineOpacity, solid ? 0 : cfg.timelineBlur, cfg.timelineSaturate, cfg.timelineRadius, cfg.timelineBorder, cfg.timelineShadow]);
+};
+
 /** Side panel material (native left chat list & status page): follow mirrors the AI bubble dims live. */
-export function resolvePanelVars(cfg: MuseConfig): Record<string, string> {
-  const [mode, c1, c2, op, blur, sat, rad, border, shadow] = cfg.panelFollow
-    ? [cfg.msgAiMode, cfg.msgAiColor, cfg.msgAiColor2, cfg.msgAiOpacity, cfg.msgBlur, cfg.msgSaturate, cfg.msgRadius, cfg.msgBorder, cfg.msgShadow]
-    : [cfg.panelMode, cfg.panelColor, cfg.panelColor2, cfg.panelOpacity, cfg.panelBlur, cfg.panelSaturate, cfg.panelRadius, cfg.panelBorder, cfg.panelShadow];
-  const mix = (c: string) => `color-mix(in srgb, ${c} ${op}%, #0000)`;
-  return {
-    pnBg: mode === 'transparent' ? '#0000' : mode === 'gradient' ? `linear-gradient(135deg, ${mix(c1)}, ${mix(c2)})` : mix(mode === 'color' ? c1 : 'var(--mcb-pn-paper)'),
-    pnBackdrop: `blur(${blur}px) saturate(${sat}%)`, pnRadius: `${rad}px`,
-    pnBorder: border === 'none' ? '#0000' : border === 'luminous' ? 'color-mix(in srgb, var(--mcb-pn-tint) 38%, var(--mcb-pn-edge))' : 'var(--mcb-pn-edge)',
-    pnShadow: shadow === 'none' ? 'none' : `${shadow === 'float' ? '0 20px 52px' : '0 12px 36px'} var(--mcb-pn-shade), inset 0 1px var(--mcb-pn-edge)`,
-  };
-}
+export const resolvePanelVars = (cfg: MuseConfig): Record<string, string> =>
+  surfaceMaterialVars('pn', cfg.panelFollow ? bubbleDims(cfg)
+    : [cfg.panelMode, cfg.panelColor, cfg.panelColor2, cfg.panelOpacity, cfg.panelBlur, cfg.panelSaturate, cfg.panelRadius, cfg.panelBorder, cfg.panelShadow]);

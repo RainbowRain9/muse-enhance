@@ -33,6 +33,8 @@ flowchart LR
 | `src/features/*` | 独立插件（如 `timeline`、`code-block`），各自封装逻辑/视图/设置控件/样式 | 禁止修改核心运行时内部状态；关闭时必须通过 `dispose()` 100% 清理 DOM 与样式 |
 | `src/ui/` | v2 设置面板、原生设置宿主融合、快捷入口触发器、主题包卡片 | 禁止维护独立于 `src/config/` 的配置校验或主题逻辑 |
 
+> **首帧材质 vs 插件生命周期（astra P2-1）**：侧边面板、Timeline 目录与消息气泡的材质都是首帧声明式 Token——在 `runtime/tokens.ts` 同步纯函数计算（Timeline/面板共用 `surfaceMaterialVars`，follow 时同源气泡维度）、`document-start` 注入，绝不延迟到插件 init。侧边面板没有生命周期，`features/panel/` 只有设置控件、不注册空插件；Timeline 插件只拥有目录 DOM 生命周期，其材质仍走首帧 Token。
+
 ---
 
 ## 2. 防屎山铁律（Anti-Entropy Rules）
