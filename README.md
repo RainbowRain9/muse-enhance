@@ -2,9 +2,7 @@
 
 给 Muse Chat（muse.ai）换皮肤、调排版的油猴脚本。装上以后，对话页面可以换成 Claude、Gemini、ChatGPT 那样的界面，AI 回复里的 Markdown 更好读，电脑和手机都能用。
 
-<!-- 待补截图：docs/assets/readme/hero.png，放首屏：桌面端浅色主视觉，最好浅色、深色各一张并排
-![浅色与深色主题下的 Muse 对话页](docs/assets/readme/hero.png)
--->
+![Claude 浅色、Claude 深色、极光液态玻璃浅色与深色四种效果](docs/assets/readme/hero.png)
 
 - **在线演示**：[https://rainbowrain9.github.io/muse-enhance/](https://rainbowrain9.github.io/muse-enhance/)（每次发版自动更新，无需安装脚本）
 - **安装**：[点这里装最新版](https://github.com/RainbowRain9/muse-enhance/releases/latest/download/muse-enhance.user.js)，需要浏览器里已有 Tampermonkey、ScriptCat 或 Violentmonkey
@@ -31,11 +29,7 @@
 | Tokyo Night | 灰蓝与蓝紫，适合代码和长文 |
 | 森语极简 | 青瓷与墨绿 |
 
-<!-- 待补截图：docs/assets/readme/theme-gallery-light.png 与 theme-gallery-dark.png，9 套主题各截一小块拼成九宫格，浅色、深色各一张
-![9 套主题的浅色版本](docs/assets/readme/theme-gallery-light.png)
-
-![同样 9 套主题的深色版本](docs/assets/readme/theme-gallery-dark.png)
--->
+![美化设置里的主题预设包：9 套双模主题卡片，当前启用 Claude](docs/assets/readme/settings.png)
 
 主题明暗可以设成「跟随系统」「始终浅色」或「始终深色」。自己调好的配色能存成自定义主题，浅色、深色各存一份。每次换主题前，脚本会自动备份最近 5 次外观，不满意就点「恢复上次外观」。
 
@@ -47,17 +41,13 @@
 
 `> [!tip]`、`> [!warning]` 这类写法会变成带图标、能点击折叠的提示框，一共 15 种，右下角有淡水印。配色有 16 套，也能导入 Phycat 配色生成器导出的 JSON。
 
-<!-- 待补截图：docs/assets/readme/markdown.png，一段同时有提示框、标题、高亮和表格的回复
-![提示框的效果](docs/assets/readme/markdown.png)
--->
+![Phycat 排版：标题层级、彩色高亮与 Callout 提示框（Claude 浅色主题）](docs/assets/readme/markdown.png)
 
 ### 代码块像个编辑器
 
 顶栏显示语言和行数，带三色圆点、行号和一键复制。超过 40 行的代码默认折叠，阈值可以调到 0 到 200 行。高亮主题有 8 套（One Dark、Tokyo Night、GitHub、Catppuccin、Nord 的昼间和夜间版），也可以设成「自动」，跟着当前外观走。
 
-<!-- 待补截图：docs/assets/readme/code.png，带行号和顶栏的代码块，深色主题更上镜
-![深色主题下的代码块](docs/assets/readme/code.png)
--->
+![代码块顶栏、行号与一键复制（极光液态玻璃深色主题）](docs/assets/readme/code.png)
 
 ### 气泡、背景、字体分开调
 
@@ -71,17 +61,13 @@
 
 对话里有两条以上提问时，聊天区内侧会出现 Timeline 目录。点刻度或标题跳到对应提问，可以搜索、固定，也能一键回到顶部或底部。目录贴着聊天区，跟着侧栏和 Agent 面板一起伸缩。
 
-<!-- 待补截图：docs/assets/readme/timeline.png，展开的提问目录
-![Timeline 提问目录](docs/assets/readme/timeline.png)
--->
+![展开的 Timeline 提问目录（Claude 浅色主题）](docs/assets/readme/timeline.png)
 
 ### 设置就在 Muse 自己的设置里
 
-打开 Muse 的设置，左栏会多出一项「美化设置」，默认不在主界面放任何悬浮按钮。面板分 6 栏：外观主题、气泡材质、字体排版、MD风格、布局导航、通用与数据。点「贴边预览」，面板会缩成右侧抽屉，边看聊天边调。
+打开 Muse 的设置，左栏会多出一项「美化设置」，默认不在主界面放任何悬浮按钮。面板分 7 栏：外观主题、气泡材质、字体排版、MD风格、布局导航、效率增强、通用与数据。点「贴边预览」，面板会缩成右侧抽屉，边看聊天边调。
 
-<!-- 待补截图：docs/assets/readme/settings.png，外观主题栏
-![美化设置面板](docs/assets/readme/settings.png)
--->
+![美化设置嵌入在 Muse 原生设置弹窗里，共 7 个分栏](docs/assets/guide/panel-overview.png)
 
 ## 电脑和手机都能用
 
@@ -97,9 +83,7 @@
 
 手机上还做了这些处理：触屏按钮高度不小于 36 像素，滑块手柄 22 像素，输入框用 16 像素字号，避免 iPhone 聚焦时放大页面；弹出软键盘时面板跟着上移；宽表格和长公式可以横向滑动；面板和目录的进出场动效跟随系统的「减少动态效果」设置。
 
-<!-- 待补截图：docs/assets/readme/mobile.png，手机端浅色、深色各一张并排
-![手机端浅色与深色](docs/assets/readme/mobile.png)
--->
+![手机端：Claude 浅色与极光液态玻璃深色](docs/assets/guide/mobile-two-tone.png)
 
 ## 安装
 

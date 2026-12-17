@@ -19,9 +19,36 @@
 <link rel="stylesheet" href="./assets/muse/chunks/3w2g2f4xp314t.css">
 <link rel="stylesheet" href="./assets/muse/chunks/2etnmxhya73mz.css">
 <link rel="stylesheet" href="./assets/muse/chunks/0x_9liwryzp2x.css">
-<link rel="stylesheet" href="./preview.css?v=20261218i">
+<link rel="stylesheet" href="./preview.css?v=20261218j">
 <script>
 (function(){var p=new URLSearchParams(location.search);if(p.get("theme")==="dark"){document.documentElement.classList.remove("light");document.documentElement.classList.add("dark");}})();
+</script>
+<script>
+// Demo default theme: fresh visitors (or unthemed legacy demo configs) open in Claude.
+// A marker keeps later theme choices intact across reloads.
+(function(){
+  try{
+    var KEY="muse-chat-beautify:v1", MARK="muse-preview:default-theme";
+    if(localStorage.getItem(MARK)==="claude") return;
+    var raw=localStorage.getItem(KEY), env=null, cfg={};
+    if(raw){
+      try{ env=JSON.parse(raw); cfg=env&&env.v===2&&env.cfg&&typeof env.cfg==="object"?env.cfg:(env&&typeof env==="object"?env:{}); }catch(e){ cfg={}; }
+    }
+    if(cfg.activeThemeId||cfg.themeOriginId){ localStorage.setItem(MARK,"claude"); return; }
+    var seed={
+      themeMode:"auto", activeThemeId:"claude", themeOriginId:"claude",
+      bgMode:"color", bgScope:"global", bgColor:"#faf9f5",
+      msgPreset:"custom", msgAiMode:"color", msgAiColor:"#fffdf9", msgAiColor2:"#f4f0e8", msgAiOpacity:24,
+      msgUserMode:"color", msgUserColor:"#ece7dc", msgUserColor2:"#e4ded0", msgUserOpacity:90,
+      msgBlur:16, msgSaturate:160, msgRadius:19, msgBorder:"subtle", msgShadow:"soft",
+      phycatTheme:"golden", phycatH1Align:"center", fontPreset:"noto-serif", fontSize:15, lineHeight:1.85, letterSpacing:0.005,
+      timelineOpacity:14, timelineBlur:22, timelineRadius:15, timelineBorder:"luminous", timelineShadow:"float"
+    };
+    for(var k in seed) cfg[k]=seed[k];
+    localStorage.setItem(KEY, JSON.stringify({v:2,cfg:cfg}));
+    localStorage.setItem(MARK,"claude");
+  }catch(e){}
+})();
 </script>
 </head>
 <body>
@@ -756,9 +783,9 @@
     window.cancelAnimationFrame = (id) => clearTimeout(id);
   }
 </script>
-<script src="./muse-enhance.test.js?v=20261218i"></script>
-<script src="./conversations.js?v=20261218i"></script>
-<script src="./route-pages.js?v=20261218i"></script>
-<script src="./app.js?v=20261218i"></script>
+<script src="./muse-enhance.test.js?v=20261218j"></script>
+<script src="./conversations.js?v=20261218j"></script>
+<script src="./route-pages.js?v=20261218j"></script>
+<script src="./app.js?v=20261218j"></script>
 </body>
 </html>

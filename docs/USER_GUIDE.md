@@ -36,15 +36,11 @@ Chrome 138 及以上如果没反应，右键 Tampermonkey 图标 →「管理扩
 
 打开 Muse 自己的设置（左侧导航栏最下面的「设置」），左栏会多出一项「美化设置」，在「法律信息」下面、「退出」上面。
 
-<!-- 待补截图：open-native-settings.png，Muse 的设置弹窗，左栏能看到「美化设置」这一项
 ![Muse 设置里的美化设置入口](assets/guide/open-native-settings.png)
--->
 
-点「美化设置」，右边出现 6 个分栏的面板。
+点「美化设置」，右边出现 7 个分栏的面板（外观主题、气泡材质、字体排版、MD风格、布局导航、效率增强、通用与数据）。
 
-<!-- 待补截图：panel-overview.png，点了「美化设置」之后嵌在弹窗右边的面板
-![美化设置面板](assets/guide/panel-overview.png)
--->
+![美化设置面板（Claude 主题 · 浅色）](assets/guide/panel-overview.png)
 
 不想经过 Muse 设置的话，直接按 `Alt` + `,`，会弹出独立的设置窗口。
 
@@ -68,9 +64,7 @@ Chrome 138 及以上如果没反应，右键 Tampermonkey 图标 →「管理扩
 
 在「外观主题」栏点一张主题卡片，聊天页面立刻换成那套配色、字体和气泡。
 
-<!-- 待补截图：theme-applied.png，点了一下 Claude 卡片之后的聊天页面（换主题的效果）
 ![换成 Claude 主题后的聊天页](assets/guide/theme-applied.png)
--->
 
 每张卡片的缩略图会跟着当前的明暗模式变化：浅色模式下显示浅色版本，深色模式下显示深色版本。
 
@@ -84,9 +78,7 @@ Chrome 138 及以上如果没反应，右键 Tampermonkey 图标 →「管理扩
 
 点面板右上角的「贴边预览」，窗口缩成右侧抽屉，聊天区还在左边，可以边看边调。再点一次回到居中窗口。
 
-<!-- 待补截图：peek.png，点了「贴边预览」之后的右侧抽屉，左边还露着聊天
-![贴边预览](assets/guide/peek.png)
--->
+![贴边预览：面板缩成右侧抽屉，左边还能看到聊天](assets/guide/peek.png)
 
 想让设置每次都以贴边方式打开，在「通用与数据」里勾上「默认贴边预览」。
 
@@ -106,9 +98,7 @@ Chrome 138 及以上如果没反应，右键 Tampermonkey 图标 →「管理扩
 
 「气泡材质」栏管两件事：对话长什么样，以及气泡摸起来是什么质感。
 
-<!-- 待补截图：tab-bubbles.png，「气泡材质」栏
-![气泡材质栏](assets/guide/tab-bubbles.png)
--->
+![气泡材质栏（极光液态玻璃浅色）](assets/guide/tab-bubbles.png)
 
 「气泡质感」有四档，换档只改透明度、模糊和阴影，不动当前主题的配色。
 
@@ -128,9 +118,7 @@ Chrome 138 及以上如果没反应，右键 Tampermonkey 图标 →「管理扩
 
 「字体排版」栏的上半部分是字体，最上面有一块实时预览。
 
-<!-- 待补截图：tab-typography.png，「字体排版」栏
-![字体排版栏](assets/guide/tab-typography.png)
--->
+![字体排版栏（极光液态玻璃浅色）](assets/guide/tab-typography.png)
 
 正文字体和等宽字体各有一个下拉框。在线字体排在前面，选中后从 jsDelivr 加载，手机上同样能用；列表最后是系统自带的字体，旁边写明了适用设备。
 
@@ -148,9 +136,7 @@ Chrome 138 及以上如果没反应，右键 Tampermonkey 图标 →「管理扩
 
 「MD风格」栏最上面是一块实时预览卡，改任何一项它都会跟着变。卡里的提示框示例按当前 Callout 样式实时渲染，点标题栏可以折叠、展开。
 
-<!-- 待补截图：tab-markdown.png，「MD风格」栏，顶部是实时预览卡
-![MD风格 栏](assets/guide/tab-markdown.png)
--->
+![MD风格 栏：顶部是实时渲染的预览卡（极光液态玻璃浅色）](assets/guide/tab-markdown.png)
 
 「Phycat 风格与配色」里有 16 个配色按钮，点一下换一套。提示框、表格、高亮、二级标题的渐变色都跟着配色走。
 
@@ -196,9 +182,7 @@ Chrome 138 及以上如果没反应，右键 Tampermonkey 图标 →「管理扩
 
 背景在「外观主题」栏的「背景画布」里，四种模式：关闭、渐变、纯色、图片。
 
-<!-- 待补截图：background.png，「外观主题」栏滚到「背景画布」，渐变预设摊开的样子
-![背景画布和渐变预设](assets/guide/background.png)
--->
+![外观主题栏的背景画布与渐变预设](assets/guide/background.png)
 
 渐变有 8 款，4 款浅色、4 款深色。纯色可以用取色器，也可以点下面的色块。
 
@@ -214,9 +198,7 @@ Chrome 138 及以上如果没反应，右键 Tampermonkey 图标 →「管理扩
 
 「布局导航」栏上面是聊天列宽，拖滑块或点下方的数字。
 
-<!-- 待补截图：tab-layout.png，「布局导航」栏
-![布局导航栏](assets/guide/tab-layout.png)
--->
+![布局导航栏：列宽、侧边面板与 Timeline（极光液态玻璃浅色）](assets/guide/tab-layout.png)
 
 <!-- 待补截图：width.png，列宽 960 和 1680 的两张对比
 ![列宽 960 像素和 1680 像素的对比](assets/guide/width.png)
@@ -226,15 +208,11 @@ Chrome 138 及以上如果没反应，右键 Tampermonkey 图标 →「管理扩
 
 再下面是 Timeline 提问目录。对话里有两条以上提问时，聊天区内侧会出现一列刻度，鼠标移上去（或点一下，看「展开方式」怎么设）就展开目录。「目录卡片跟随气泡材质」默认开着：目录卡片的底色、模糊、圆角、边框和阴影直接沿用当前气泡的材质；关掉它，才会出现目录自己的颜色、不透明度、模糊等选项。
 
-<!-- 待补截图：timeline-open.png，展开的提问目录
-![展开的提问目录](assets/guide/timeline-open.png)
--->
+![展开的提问目录（Claude 浅色主题）](assets/guide/timeline-open.png)
 
 目录可以放左侧或右侧，能搜索、能固定，右上角的三个按钮是回到顶部、直达底部和固定。搜索框里打字，只匹配当前已经加载的提问。
 
-<!-- 待补截图：timeline-search.png，在目录搜索框里输入了关键词、只剩匹配结果
-![在目录里搜索](assets/guide/timeline-search.png)
--->
+![在目录里搜索「面板」，只剩匹配的提问](assets/guide/timeline-search.png)
 
 ## 12. 备份、分享和导入
 
@@ -266,15 +244,11 @@ CSS 写坏了页面乱掉时，在网址后面加上 `?mcb-safe=1` 打开，自�
 
 装好后，聊天页顶栏会多一个圆形的美化按钮，和「邀请」按钮并排放。顶栏放不下时它会沿着侧边下移。
 
-<!-- 待补截图：mobile-entry.png，真机上顶栏的美化按钮，截顶部一条即可
-![手机端顶栏的美化按钮](assets/guide/mobile-entry.png)
--->
+![手机端聊天页（Claude 浅色主题），顶栏有美化与邀请按钮](assets/guide/mobile-chat-claude.png)
 
 点它会从底部滑出设置抽屉，最高占屏幕高度的 88%，顶部的分栏可以左右滑动。
 
-<!-- 待补截图：mobile-sheet.png，真机上从底部弹出的设置抽屉
-![手机端的设置抽屉](assets/guide/mobile-sheet.png)
--->
+![手机端从底部滑出的设置列表](assets/guide/mobile-sheet.png)
 
 提问目录在手机上是一条贴边的抓手，停在屏幕侧边正中。点一下展开底部目录。
 
@@ -284,9 +258,7 @@ CSS 写坏了页面乱掉时，在网址后面加上 `?mcb-safe=1` 打开，自�
 
 按住抓手上下拖，松手后它会吸附到较近的一侧，位置会被记住。
 
-<!-- 待补截图：mobile-dark.png，真机深色模式下的聊天页
-![手机端深色模式](assets/guide/mobile-dark.png)
--->
+![手机端深色模式（极光液态玻璃主题）](assets/guide/mobile-chat-aurora-dark.png)
 
 ## 15. 常见问题
 
@@ -311,6 +283,8 @@ Muse 上的助手要访问网站、发邮件、上传文件时，会先弹一张
 - 已知风险：Muse 读了被植入指令的网页后发起的操作，只要落在放行范围内就会自动通过。请只把信任给真正可信的站点与会话。
 
 设置在「效率增强」栏（第 7 栏）；总开关是审批模式选「关闭」，出问题随时停。
+
+![效率增强栏：自动审批状态、模式与折叠区](assets/guide/tab-productivity.png)
 
 ## 17. 扩展版（Chrome / Edge）
 
