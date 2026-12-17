@@ -31,14 +31,19 @@ export function createPanelControls(cfg: MuseConfig, onChange: (key?: string, se
   );
   const enable = check('mcb-pn-enable', 'panelEnabled', '美化侧边面板');
   const follow = check('mcb-pn-follow', 'panelFollow', '面板跟随气泡材质');
+  const rowActive = check('mcb-row-on', 'rowActive', '高亮当前会话');
+  const rowStyle = seg('mcb-row-style', 'rowActiveStyle', 'row-style', [['both', '淡底+描边'], ['tint', '仅淡底'], ['ring', '仅描边'], ['bar', '左侧色条']], '高亮样式');
+  const rowOpacity = range('mcb-row-on-op', 'rowActiveOpacity', '淡底浓度', '%');
   syncers.push(() => {
     mat.hidden = !cfg.panelEnabled || cfg.panelFollow;
     follow.hidden = !cfg.panelEnabled;
+    rowStyle.hidden = !cfg.rowActive;
+    rowOpacity.hidden = !cfg.rowActive || cfg.rowActiveStyle === 'ring';
     colors.hidden = cfg.panelMode !== 'color' && cfg.panelMode !== 'gradient';
     second.hidden = cfg.panelMode !== 'gradient';
     opacity.hidden = cfg.panelMode === 'transparent';
   });
-  controls.append(enable, follow, mat, reset('mcb-pn-reset', '重置面板样式', Object.keys(PANEL_DEFAULTS) as (keyof MuseConfig)[]));
+  controls.append(enable, follow, rowActive, rowStyle, rowOpacity, mat, reset('mcb-pn-reset', '重置面板样式', Object.keys(PANEL_DEFAULTS) as (keyof MuseConfig)[]));
   sync();
   return { controls, sync };
 }

@@ -42,6 +42,9 @@ describe('extension protocol & storage mirror (EXT3/EXT5)', () => {
       'panelRadius',
       'panelBorder',
       'panelShadow',
+      'rowActive',
+      'rowActiveStyle',
+      'rowActiveOpacity',
     ])
       expect(picked).toHaveProperty(key);
     expect(syncBytes({ updatedAt: 1, cfg: picked })).toBeLessThan(7500);

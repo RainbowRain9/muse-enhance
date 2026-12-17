@@ -271,6 +271,9 @@ describe('side panel material customization', () => {
       panelRadius: 16,
       panelBorder: 'subtle',
       panelShadow: 'soft',
+      rowActive: true,
+      rowActiveStyle: 'both',
+      rowActiveOpacity: 28,
     });
     const { patch } = sanitizeConfigPatch(
       {
@@ -284,6 +287,9 @@ describe('side panel material customization', () => {
         panelRadius: 99,
         panelBorder: 'bogus',
         panelShadow: 'float',
+        rowActive: false,
+        rowActiveStyle: 'bogus',
+        rowActiveOpacity: 999,
       },
       ALL_CONFIG_KEYS,
     );
@@ -297,8 +303,11 @@ describe('side panel material customization', () => {
       panelBlur: 0,
       panelRadius: 26,
       panelShadow: 'float',
+      rowActive: false,
+      rowActiveOpacity: 60,
     });
     expect(patch.panelBorder).toBeUndefined();
+    expect(patch.rowActiveStyle).toBeUndefined();
     expect(sanitizeConfigPatch(patch, ALL_CONFIG_KEYS).patch).toEqual(patch);
   });
   it('root vars follow bubble material, independent dims and the on toggle', async () => {
@@ -348,6 +357,9 @@ describe('side panel material customization', () => {
     expect(document.getElementById('mcb-pn-enable')).not.toBeNull();
     expect(document.getElementById('mcb-pn-follow')).not.toBeNull();
     for (const id of [
+      'mcb-row-on',
+      'mcb-row-style',
+      'mcb-row-on-op',
       'mcb-pn-mode',
       'mcb-pn-op',
       'mcb-pn-blur',
@@ -367,6 +379,32 @@ describe('side panel material customization', () => {
     follow.checked = true;
     follow.dispatchEvent(new Event('change', { bubbles: true }));
     expect(document.querySelector('.mcb-panel-options .mcb-msg-sec')?.hasAttribute('hidden')).toBe(true);
+    // Current-session highlight controls are independent of panel material: visible even while following the bubble.
+    const rowStyleRow = document.getElementById('mcb-row-style')!.closest<HTMLElement>('.mcb-row')!;
+    const rowOn = document.getElementById('mcb-row-on-op') as HTMLInputElement;
+    const rowOnCol = rowOn.closest<HTMLElement>('.mcb-col')!;
+    expect(rowStyleRow.hidden).toBe(false);
+    expect(rowOnCol.hidden).toBe(false);
+    expect(rowOn.value).toBe('28');
+    rowOn.value = '0';
+    rowOn.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(document.getElementById('mcb-row-on-op-val')?.textContent).toBe('0%');
+    rowOn.value = '40';
+    rowOn.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(document.getElementById('mcb-row-on-op-val')?.textContent).toBe('40%');
+    // Style choices: both / tint / ring / bar; ring-only has no tint so the opacity slider hides.
+    expect(
+      [...document.querySelectorAll('#mcb-row-style button')].map((b) => b.getAttribute('data-row-style')),
+    ).toEqual(['both', 'tint', 'ring', 'bar']);
+    document.querySelector<HTMLButtonElement>('#mcb-row-style [data-row-style="ring"]')!.click();
+    expect(rowOnCol.hidden).toBe(true);
+    document.querySelector<HTMLButtonElement>('#mcb-row-style [data-row-style="bar"]')!.click();
+    expect(rowOnCol.hidden).toBe(false);
+    const rowToggle = document.getElementById('mcb-row-on') as HTMLInputElement;
+    rowToggle.checked = false;
+    rowToggle.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(rowStyleRow.hidden).toBe(true);
+    expect(rowOnCol.hidden).toBe(true);
     const enable = document.getElementById('mcb-pn-enable') as HTMLInputElement;
     enable.checked = false;
     enable.dispatchEvent(new Event('change', { bubbles: true }));

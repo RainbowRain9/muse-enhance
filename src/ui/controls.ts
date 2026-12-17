@@ -26,7 +26,7 @@ export function selectButton(btn: HTMLElement, on: boolean, active = 'is-active'
 
 /** Continuous controls (sliders / color pickers) whose live preview is pure root tokens: hosts may
  * apply them without the full appearance pass and settle with a full commit on `change` (release). */
-export const TOKEN_KEYS = new Set('width bgOverlay bgToneOverlay bgBlur msgAiOpacity msgUserOpacity msgBlur msgSaturate msgRadius fontSize fontWeight lineHeight letterSpacing mdPreviewWidth bgColor msgAiColor msgAiColor2 msgUserColor msgUserColor2 timelineOpacity timelineBlur timelineSaturate timelineRadius timelineColor timelineColor2 panelOpacity panelBlur panelSaturate panelRadius panelColor panelColor2'.split(' '));
+export const TOKEN_KEYS = new Set('width bgOverlay bgToneOverlay bgBlur msgAiOpacity msgUserOpacity msgBlur msgSaturate msgRadius fontSize fontWeight lineHeight letterSpacing mdPreviewWidth bgColor msgAiColor msgAiColor2 msgUserColor msgUserColor2 timelineOpacity timelineBlur timelineSaturate timelineRadius timelineColor timelineColor2 panelOpacity panelBlur panelSaturate panelRadius panelColor panelColor2 rowActiveOpacity'.split(' '));
 
 /** Each host owns its commit policy. Values are bound to typed keys, not DOM attributes. A commit
  * argument names the continuous key being scrubbed; no argument means a full (structural) commit. */

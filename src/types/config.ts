@@ -19,6 +19,8 @@ export type MsgShadowStyle = 'none' | 'soft' | 'float';
 export type EntryMode = 'native' | 'topbar' | 'floating';
 export type ThemeMode = 'auto' | 'light' | 'dark';
 export type ChatSuggestionStyle = 'rail' | 'pill' | 'soft';
+/** 会话列表当前项高亮样式：淡底+描边 / 仅淡底 / 仅内描边 / 左侧色条+淡底。 */
+export type RowActiveStyle = 'both' | 'tint' | 'ring' | 'bar';
 /** 自动审批总开关；`'off'` 时零点击。上游是 `enabled` + `mode` 两个键，这里合成一个三态。 */
 export type ApprovalMode = 'off' | 'trusted' | 'all';
 export type SettingsTabId = 'appearance' | 'bubbles' | 'typography' | 'markdown' | 'layout' | 'productivity' | 'general';
@@ -69,6 +71,10 @@ export interface PanelConfig {
   panelFollow: boolean; panelMode: MsgAiMode; panelColor: string; panelColor2: string;
   panelOpacity: number; panelBlur: number; panelSaturate: number; panelRadius: number;
   panelBorder: MsgBorderStyle; panelShadow: MsgShadowStyle;
+  /** 当前会话高亮：开关、样式与淡底浓度（%）；关闭后沿用 Muse 原生选中态。 */
+  rowActive: boolean;
+  rowActiveStyle: RowActiveStyle;
+  rowActiveOpacity: number;
 }
 
 /** 自动审批标量配置；可信清单等活动数据不在这里，见 src/config/approval-rules.ts。 */

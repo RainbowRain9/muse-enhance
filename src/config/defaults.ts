@@ -21,6 +21,9 @@ export const PANEL_DEFAULTS: PanelConfig = {
   panelFollow: true, panelMode: 'auto', panelColor: '#ffffff', panelColor2: '#eef2ff',
   panelOpacity: 70, panelBlur: 26, panelSaturate: 145, panelRadius: 16,
   panelBorder: 'subtle', panelShadow: 'soft',
+  rowActive: true,
+  rowActiveStyle: 'both',
+  rowActiveOpacity: 28,
 };
 
 export const CODE_BLOCK_DEFAULTS: CodeBlockConfig = {
@@ -163,6 +166,7 @@ const ENUM_CONFIG_SETS: Partial<Record<keyof MuseConfig, ReadonlySet<string>>> =
   panelMode: choices('auto color gradient transparent'),
   panelBorder: choices('none subtle luminous'),
   panelShadow: choices('none soft float'),
+  rowActiveStyle: choices('both tint ring bar'),
   themeMode: choices('auto light dark'),
   chatSuggestionStyle: choices('rail pill soft'),
   approvalMode: choices('off trusted all'),
@@ -176,6 +180,7 @@ export const RANGES = {
   msgBlur: [0, 32, 1], msgSaturate: [100, 200, 5], msgRadius: [6, 26, 1],
   timelineOpacity: [0, 100, 2], timelineBlur: [0, 32, 1], timelineSaturate: [100, 200, 5], timelineRadius: [6, 26, 1],
   panelOpacity: [0, 100, 2], panelBlur: [0, 32, 1], panelSaturate: [100, 200, 5], panelRadius: [6, 26, 1],
+  rowActiveOpacity: [0, 60, 2],
   fontSize: [12.5, 20, 0.5], fontWeight: [300, 700, 50], lineHeight: [1.35, 2.1, 0.05], letterSpacing: [0, 0.08, 0.005],
 } as const;
 export function sanitizeConfigNumber(key: keyof MuseConfig, n: number): number {

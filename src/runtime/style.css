@@ -101,6 +101,18 @@ html.mcb-bg-on.mcb-bg-scope-global:not(.mcb-panel-on) :is([data-mcb-bg-side="1"]
 html.mcb-bg-scope-global.mcb-side-fg :is([data-mcb-bg-side="1"], [data-hatch-status-panel-surface]) { color: var(--mcb-side-fg) !important; }
 html.mcb-bg-scope-global.mcb-side-fg :is([data-mcb-bg-side="1"], [data-hatch-status-panel-surface]) :is(p,span,div,a,li,h1,h2,h3,h4,label,small,strong,svg):not(#mcb-root,#mcb-root *,[role="dialog"],[role="dialog"] *,[role="tablist"],[role="tablist"] *) { color: inherit; }
 
+/* Selected session row: native fill-secondary-elevated/50 is only ~2.5% ink (light) / ~6% paper (dark).
+   Users pick the treatment (tint / inset ring / left bar) and strength in Layout → side panel. */
+html.mcb-row-tint [data-testid="hatch-thread-row"][aria-current="page"] {
+  background: color-mix(in srgb, var(--v2-ring, var(--mcb-accent)) var(--mcb-row-on, 28%), transparent) !important;
+}
+html.mcb-row-ring [data-testid="hatch-thread-row"][aria-current="page"] {
+  box-shadow: inset 0 0 0 1.5px var(--v2-ring, var(--mcb-accent)) !important;
+}
+html.mcb-row-bar [data-testid="hatch-thread-row"][aria-current="page"] {
+  box-shadow: inset 3.5px 0 0 var(--v2-ring, var(--mcb-accent)) !important;
+}
+
 /* Message bubble surfaces & loading capsule */
 html.mcb-msg-ai-on :is([data-mcb-msg-surface="assistant"], [data-mcb-loading-bubble="1"]) {
   background: var(--mcb-ai-bg) !important; -webkit-backdrop-filter: var(--mcb-ai-backdrop) !important; backdrop-filter: var(--mcb-ai-backdrop) !important;
