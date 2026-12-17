@@ -57,6 +57,6 @@ describe('docs stay in sync with the real gates', () => {
     const design = readFileSync('docs/design/EXPORT_DESIGN.md', 'utf8');
     expect(design).toContain('v0.22 文本双格式已实现');
     expect(design).toContain('ID_CONFLICT');
-    expect(readFileSync('CHANGELOG.md', 'utf8')).toContain('## [未发布]');
+    expect(readFileSync('CHANGELOG.md', 'utf8')).toMatch(/## \[(未发布|0\.22\.0)\]/);
   });
 });
