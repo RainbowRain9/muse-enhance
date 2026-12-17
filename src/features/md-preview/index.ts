@@ -35,7 +35,11 @@ export function findFileCards(root: ParentNode = document): HTMLElement[] {
     if (leaf.childElementCount || leaf.closest('pre,code,a,button,[data-mcb-gen]')) continue;
     const name = (leaf.textContent || '').trim(), ext = name.match(FILE_RE)?.[1];
     if (!ext || name.length > 120) continue;
-    for (let el = leaf.parentElement, d = 0; el && d < 5 && !el.matches('[data-message-item]'); el = el.parentElement, d++) {
+    for (let el = leaf.parentElement, d = 0; el && d < 10 && !el.matches('[data-message-item]'); el = el.parentElement, d++) {
+      // Real host widget structure (2026-12-17): widget-presentation > max-w-[36rem] >
+      // span.group/card > span.rounded-22 > span.p-1 > span.rounded-18 > div.overflow-hidden.
+      // The card shell is the group/card ancestor at any depth; badge may be absent there.
+      if (el.className.includes('group/card') && (el.textContent || '').trim().length > name.length + 40) { out.add(el); break; }
       const badge = [...el.querySelectorAll<HTMLElement>('span,div')].some((n) => !n.childElementCount && (n.textContent || '').trim().toUpperCase() === ext.toUpperCase());
       if (badge && (el.textContent || '').trim().length > name.length + 40 && el.childElementCount <= 5) { out.add(el); break; }
     }

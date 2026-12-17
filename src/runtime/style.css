@@ -314,7 +314,17 @@ html:is(.mcb-polish,.mcb-phycat,.mcb-md-preview) [data-mcb-md] table { max-width
 html.mcb-md-width-on :is([data-mcb-md] > div[class*="max-w-"], div[class*="max-w-"]:has(> [data-mcb-md])) { max-width: min(var(--mcb-md-width), 100%) !important; }
 /* File previews keep a fixed relative size instead of stretching like a message bubble. */
 html.mcb-md-preview [data-mcb-md] { max-width: min(var(--mcb-md-width, 760px), 94%); margin-inline: auto; }
-[data-mcb-file-card] { max-width: min(560px, 88%) !important; max-height: 420px; overflow: auto; font-size: calc(var(--mcb-font-size, 15px) * .94) !important; }
+[data-mcb-file-card] { display: block; width: 100%; max-width: min(560px, 100%) !important; max-height: 420px; overflow: auto; font-size: calc(var(--mcb-font-size, 15px) * .94) !important; }
+/* Host file widget (widget-presentation > max-w-[36rem] > group/card > rounded shells >
+   overflow-hidden preview): cap every shell at any depth so width/height rules elsewhere
+   (bubble ancestors, md preview width) cannot stretch it past the card size. */
+[class*="widget-presentation"]:has([data-mcb-file-card]) { max-width: min(560px, 100%) !important; }
+[class*="widget-presentation"]:has([data-mcb-file-card]) :is(div,span) { max-width: 100% !important; }
+[data-mcb-file-card] :is(div,span) { max-width: 100% !important; box-sizing: border-box; }
+[data-mcb-file-card] :is(img,video,iframe,canvas,svg,pre,table) { max-width: 100% !important; }
+[data-mcb-file-card] :is(img,video) { height: auto !important; }
+[data-mcb-file-card] iframe { max-height: 380px !important; }
+html.mcb-md-width-on div[class*="max-w-"]:has(> [data-mcb-md]):has([class*="widget-presentation"]) { max-width: min(560px, 100%) !important; }
 
 /* Touch */
 @media (hover: none), (pointer: coarse) {

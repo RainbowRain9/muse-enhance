@@ -118,8 +118,28 @@ describe('code header and file preview sizing', () => {
       'html.mcb-md-preview [data-mcb-md] { max-width: min(var(--mcb-md-width, 760px), 94%); margin-inline: auto; }',
     );
     expect(runtimeCss).toMatch(
-      /\[data-mcb-file-card\] \{ max-width: min\(560px, 88%\) !important; max-height: 420px; overflow: auto;/,
+      /\[data-mcb-file-card\] \{ display: block; width: 100%; max-width: min\(560px, 100%\) !important; max-height: 420px; overflow: auto;/,
     );
+    expect(runtimeCss).toContain(
+      '[class*="widget-presentation"]:has([data-mcb-file-card]) { max-width: min(560px, 100%) !important; }',
+    );
+  });
+  it('marks the real host file widget structure at any depth (2026-12-17)', async () => {
+    const { findFileCards } = await import('../src/features/md-preview');
+    document.body.innerHTML = `
+      <div data-message-item="1"><div class="group/widget-presentation inline-flex max-w-full">
+        <div class="relative max-w-full min-w-0"><div class="min-w-0 w-full max-w-[36rem]">
+          <span class="group/card block max-w-full"><span class="rounded-22 relative block">
+            <span class="block p-1 pb-0"><span class="rounded-18 relative block">
+              <div class="overflow-hidden"><p>${'文件预览正文内容。'.repeat(8)}</p></div>
+            </span></span>
+            <span>母题59例6.11订正稿.md</span>
+          </span></span>
+        </div></div>
+      </div></div>`;
+    const cards = findFileCards();
+    expect(cards).toHaveLength(1);
+    expect(cards[0].className).toContain('group/card');
   });
   it('clears file-card marks when preview is disabled or cards are replaced', async () => {
     const { mdPreviewPlugin } = await import('../src/features/md-preview');
