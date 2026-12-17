@@ -584,7 +584,7 @@ describe('I16 完整性诚实', () => {
   });
 
   it('源码门禁：采集路径不产出 verified（仅类型与文案分支保留该枚举）', () => {
-    for (const file of ['discover.ts', 'collect.ts', 'session.ts', 'dialog.ts', 'index.ts']) {
+    for (const file of ['discover.ts', 'collect.ts', 'session.ts', 'dialog.ts', 'index.ts', 'history.ts']) {
       const src = readFileSync(`src/features/export/${file}`, 'utf8');
       expect(src, file).not.toContain("'verified'");
       expect(src, file).not.toContain('"verified"');

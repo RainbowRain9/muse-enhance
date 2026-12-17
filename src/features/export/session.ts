@@ -1,12 +1,14 @@
 // 一次导出任务状态机（EXPORT_DESIGN §4.5）：单任务、AbortController+代号、绑定路由与聊天根；
 // 路由变化/关闭即取消并释放快照与选择。collect 按消息分片让出主线程，总量超限明确报 limit，
 // 绝不静默截断（用户改选小范围后可重试）。
-import type { ConversationSnapshot, Coverage, ExportScope, ExportWarning, ImagePolicy, MessageRef } from '../../types/export';
+import type { ConversationSnapshot, Coverage, ExportMessage, ExportScope, ExportWarning, ImagePolicy, MessageRef } from '../../types/export';
 import { collectMessage } from './collect';
 import { discoverMessages } from './discover';
+import { backfillHistory, type HistoryProgress, type HistoryResult } from './history';
+import { byteLength } from './output';
 import { EXPORT_LIMITS } from './policy';
 
-export type ExportSessionState = 'idle' | 'indexing' | 'selecting' | 'collecting' | 'ready' | 'closed' | 'cancelled' | 'stale';
+export type ExportSessionState = 'idle' | 'indexing' | 'selecting' | 'backfilling' | 'collecting' | 'ready' | 'closed' | 'cancelled' | 'stale';
 export interface CollectRequest { scope: ExportScope; title: string | null; imagePolicy: ImagePolicy }
 
 const yieldMain = (): Promise<void> => new Promise((resolve) => { setTimeout(resolve, 0); });
@@ -25,6 +27,9 @@ export class ExportSession {
   snapshot: ConversationSnapshot | null = null;
   /** 超限说明（条数/总量）；非空时对应范围不可导出，不静默截断。 */
   limit: string | null = null;
+  /** 补采逐窗快照（防虚拟列表卸载后无从采集）；只活在本次任务内存，关闭即清。 */
+  private cached = new Map<string, ExportMessage>();
+  private cachedPolicy: ImagePolicy | null = null;
   private abort = new AbortController();
   get signal(): AbortSignal { return this.abort.signal; }
   get streamingCount(): number { return this.refs.filter((r) => r.streaming).length; }
@@ -42,6 +47,7 @@ export class ExportSession {
     this.truncated = result?.truncated ?? false;
     this.limit = this.truncated ? `已加载消息超过 ${EXPORT_LIMITS.messages} 条上限，请勾选较小范围导出。` : null;
     this.snapshot = null;
+    this.cached.clear(); this.cachedPolicy = null;
     this.state = 'selecting';
     return this.found;
   }
@@ -59,6 +65,43 @@ export class ExportSession {
     if (location.href !== this.href || (this.container && !this.container.isConnected)) { this.finish('stale'); return false; }
     return true;
   }
+  /**
+   * 历史补采（§6.6/R12）：authorized 必须来自窗口显式勾选确认；未授权/判定不可靠时
+   * history 层零滚动零采集并返回 unsupported（手动降级），本层不改现有 refs/覆盖度。
+   */
+  async backfill(authorized: boolean, imagePolicy: ImagePolicy, signal: AbortSignal,
+    onProgress?: (p: HistoryProgress) => void): Promise<HistoryResult | null> {
+    if (!this.checkRoute() || !this.container || !this.refs.length) return null;
+    const href = this.href, container = this.container;
+    const budget = { remaining: EXPORT_LIMITS.totalBytes };
+    for (const m of this.cached.values()) budget.remaining -= byteLength(JSON.stringify(m.blocks));
+    this.state = 'backfilling';
+    const result = await backfillHistory({
+      authorized, container, refs: this.refs, coverage: this.coverage, signal,
+      discover: () => discoverMessages(), valid: () => location.href === href && container.isConnected,
+      onProgress,
+      capture: (ref) => {
+        if (this.cached.has(ref.key)) return true;
+        const message = collectMessage(ref, 0, imagePolicy, budget);
+        if (message.warnings.some((w) => w.code === 'LIMIT_REACHED')) return false;
+        this.cached.set(ref.key, message); this.cachedPolicy = imagePolicy;
+        return true;
+      },
+    });
+    if (location.href !== href) { this.finish('stale'); return result; }
+    if (result.outcome !== 'unsupported') {
+      this.refs = result.refs;
+      this.coverage = result.coverage;
+      const kept = this.warnings.filter((w) => !w.code.startsWith('HISTORY_') && w.code !== 'LIMIT_REACHED');
+      this.warnings = [...result.warnings, ...kept];
+      this.truncated = this.refs.length > EXPORT_LIMITS.messages;
+      const keys = new Set(this.refs.map((r) => r.key));
+      this.selected = new Set([...this.selected].filter((k) => keys.has(k)));
+      this.snapshot = null;
+    }
+    if (this.state === 'backfilling') this.state = 'selecting';
+    return result;
+  }
   /** 分片采集选中 refs；取消/stale/超限返回 null 且不产出可下载快照。 */
   async collect(refs: MessageRef[], req: CollectRequest): Promise<ConversationSnapshot | null> {
     if (!this.checkRoute() || !refs.length) return null;
@@ -75,7 +118,22 @@ export class ExportSession {
         if (this.state === 'collecting') this.finish(location.href !== this.href ? 'stale' : 'cancelled');
         return null;
       }
-      const message = collectMessage(refs[i], messages.length, req.imagePolicy, budget);
+      const hit = this.cached.get(refs[i].key);
+      let message: ExportMessage;
+      if (hit && (this.cachedPolicy === req.imagePolicy || !refs[i].element.isConnected)) {
+        if (this.cachedPolicy !== req.imagePolicy) { // 已卸载且图片策略已变：无法按新策略重采，不假装
+          this.state = 'selecting';
+          this.limit = '补采消息已从页面卸载且图片链接选项已改变，请按原选项导出或重新补采。';
+          return null;
+        }
+        budget.remaining -= byteLength(JSON.stringify(hit.blocks));
+        if (budget.remaining < 0) {
+          this.state = 'selecting';
+          this.limit = `内容总量超过 ${EXPORT_LIMITS.totalBytes / 1024 / 1024} MiB 上限，未生成文件，请改选较小范围。`;
+          return null;
+        }
+        message = { ...hit, id: `m${String(messages.length + 1).padStart(4, '0')}`, order: messages.length, warnings: [...hit.warnings] };
+      } else message = collectMessage(refs[i], messages.length, req.imagePolicy, budget);
       if (message.warnings.some((w) => w.code === 'LIMIT_REACHED')) {
         this.state = 'selecting';
         this.limit = `内容总量超过 ${EXPORT_LIMITS.totalBytes / 1024 / 1024} MiB 上限，未生成文件，请改选较小范围。`;
@@ -101,6 +159,7 @@ export class ExportSession {
     this.state = state;
     this.snapshot = null;
     this.selected.clear();
+    this.cached.clear(); this.cachedPolicy = null;
     this.refs = [];
     this.container = null;
   }

@@ -78,6 +78,9 @@ export function openExportDialog(cfg: ExportConfig, preselected?: ReadonlySet<st
   let pngTheme: PngTheme = document.documentElement.classList.contains('mcb-dark') ? 'dark' : 'light';
   let pngWidth = 1080;
   let generating = false;
+  let backfilling = false;
+  let historyAbort: AbortController | null = null;
+  let historyNote = '';
   let dialogClosed = false;
   let genAbort: AbortController | null = null;
   let shardBlobs: Blob[] = [];
@@ -88,6 +91,9 @@ export function openExportDialog(cfg: ExportConfig, preselected?: ReadonlySet<st
       <button type="button" data-scope="loaded">全部已加载</button><button type="button" data-scope="selected">勾选消息</button></div>
       <span><button type="button" class="mcb-export-btn" data-act="inplace">在对话中选择</button>
       <button type="button" class="mcb-export-btn" data-act="reindex">重新采集</button></span></div>
+    <div class="mcb-export-history"><label><input type="checkbox" data-opt="history">允许自动滚动加载更早消息（可能触发页面自身加载；有步数与时长上限，可取消，结束后恢复位置）</label>
+      <button type="button" class="mcb-export-btn" data-act="history" disabled>尝试加载更早消息</button>
+      <p class="mcb-export-note">未勾选时不会滚动或采集历史；无法可靠判定滚动容器或消息标识时不自动滚动，请手动上滚加载后点「重新采集」。补采后仍无法证明包含全部历史。</p></div>
     <div class="mcb-export-pick" hidden><div class="mcb-export-row"><span data-pick-count></span><span>
       <button type="button" class="mcb-export-btn" data-act="all">全选</button>
       <button type="button" class="mcb-export-btn" data-act="none">清空</button>
@@ -149,15 +155,20 @@ export function openExportDialog(cfg: ExportConfig, preselected?: ReadonlySet<st
     const stale = session.state === 'stale';
     statusEl.textContent = stale ? '会话已切换，本次导出已取消。'
       : !session.found ? '未找到可导出的对话：当前页面没有已加载的消息。'
-      : `当前已加载 ${n} 条消息，无法确认是否包含全部历史。${session.streamingCount ? '最后一条回复仍在生成，导出的是当前内容。' : ''}${session.limit ? ` ${session.limit}` : ''}`;
+      : `${session.coverage === 'partial' ? `当前已采集 ${n} 条消息，存在未采集内容，未全部采集。` : `当前已加载 ${n} 条消息，无法确认是否包含全部历史。`}${session.streamingCount ? '最后一条回复仍在生成，导出的是当前内容。' : ''}${session.limit ? ` ${session.limit}` : ''}${historyNote ? ` ${historyNote}` : ''}`;
     for (const b of root.querySelectorAll<HTMLButtonElement>('[data-scope]')) {
       const on = b.dataset.scope === scope;
-      b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on)); b.disabled = !session.found || stale;
+      b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on)); b.disabled = !session.found || stale || backfilling;
     }
     for (const b of root.querySelectorAll<HTMLButtonElement>('[data-format]')) {
       const on = b.dataset.format === format;
-      b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on));
+      b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on)); b.disabled = backfilling;
     }
+    const historyBtn = q<HTMLButtonElement>('[data-act="history"]');
+    historyBtn.disabled = backfilling ? false : (!session.found || stale || generating || !opt('history').checked);
+    historyBtn.textContent = backfilling ? '取消补采' : '尝试加载更早消息';
+    opt('history').disabled = backfilling || !session.found || stale;
+    for (const b of root.querySelectorAll<HTMLButtonElement>('[data-act="inplace"],[data-act="reindex"]')) b.disabled = backfilling;
     pickEl.hidden = scope !== 'selected' || !session.found;
     q('[data-pick-count]').textContent = `已选择 ${session.selected.size} / ${n}`;
     q('[data-ext]').textContent = format === 'json' ? '.json' : format === 'png' ? '.png' : format === 'pdf' ? '.pdf' : '.md';
@@ -183,7 +194,7 @@ export function openExportDialog(cfg: ExportConfig, preselected?: ReadonlySet<st
       box.querySelector('summary')!.textContent = `降级警告（${warnings.length} 项）`;
       box.querySelector('ul')!.replaceChildren(...warnings.map((w) => { const li = document.createElement('li'); li.textContent = w; return li; }));
     }
-    const blocked = generating || shardBlobs.length > 0 || !session.found || stale || count === 0 || (scope === 'loaded' && session.truncated) || session.state === 'collecting';
+    const blocked = backfilling || generating || shardBlobs.length > 0 || !session.found || stale || count === 0 || (scope === 'loaded' && session.truncated) || session.state === 'collecting';
     exportBtn.disabled = blocked;
     exportBtn.textContent = generating ? (format === 'pdf' ? '正在准备打印…' : '正在生成长图…')
       : session.state === 'collecting' ? '正在采集…'
@@ -193,7 +204,7 @@ export function openExportDialog(cfg: ExportConfig, preselected?: ReadonlySet<st
   const close = (): void => {
     dialogClosed = true;
     if (current?.root === root) current = null;
-    genAbort?.abort(); genAbort = null; clearShards();
+    genAbort?.abort(); genAbort = null; historyAbort?.abort(); historyAbort = null; clearShards();
     session.close();
     document.removeEventListener('keydown', onKey, true);
     root.remove();
@@ -202,6 +213,34 @@ export function openExportDialog(cfg: ExportConfig, preselected?: ReadonlySet<st
   const onKey = (e: KeyboardEvent): void => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
     else if (e.key === 'Tab') trapTab(e, root);
+  };
+  const doHistory = async (): Promise<void> => {
+    if (backfilling) { historyAbort?.abort(); return; } // 补采中按钮即取消
+    if (!opt('history').checked) return; // 显式授权门禁：未勾选零滚动零采集
+    invalidate(); session.limit = null;
+    backfilling = true; historyAbort = new AbortController();
+    historyNote = '正在补采更早消息…';
+    render();
+    try {
+      const result = await session.backfill(true, keepImages ? 'link' : 'placeholder', historyAbort.signal,
+        (p) => { historyNote = `正在补采…已发现 ${p.total} 条（新增 ${p.added} 条，第 ${p.steps} 步）。`; if (!dialogClosed) render(); });
+      if (dialogClosed || !result) return;
+      const tally = `新增 ${result.added} 条，共 ${result.refs.length} 条`;
+      historyNote = result.outcome === 'unsupported'
+        ? `未自动补采：${result.reason ?? '无法可靠判定'}。请手动上滚加载更早消息后点「重新采集」。`
+        : result.outcome === 'exhausted'
+          ? `补采结束：${tally}；已恢复滚动位置，仍无法确认是否包含全部历史。`
+          : result.outcome === 'limit'
+            ? `补采达到上限（${result.reason ?? '上限'}）：${tally}，存在未采集内容，未全部采集；已恢复滚动位置。`
+            : result.outcome === 'identity-lost'
+              ? `补采停止（${result.reason ?? '身份无法衔接'}）：${tally}，存在未采集内容，未全部采集。`
+              : `补采已${result.outcome === 'interrupted' ? '因你的滚动操作停止' : '取消'}：${tally}，存在未采集内容，未全部采集；已恢复滚动位置。`;
+      renderList();
+    } finally {
+      backfilling = false; historyAbort = null;
+      opt('history').checked = false; // 授权只对本次补采有效，不保留、不持久化
+      if (!dialogClosed) render();
+    }
   };
   const doExport = async (): Promise<void> => {
     if (reviewed && session.snapshot) return download();
@@ -292,6 +331,7 @@ export function openExportDialog(cfg: ExportConfig, preselected?: ReadonlySet<st
     if (widthBtn) { pngWidth = Number(widthBtn.dataset.pngWidth); invalidate(); render(); return; }
     const act = t?.closest<HTMLElement>('[data-act]')?.dataset.act;
     if (act === 'close') close();
+    else if (act === 'history') { void doHistory(); }
     else if (act === 'reindex') { session.reindex(); invalidate(); renderList(); render(); }
     else if (act === 'all') { session.selected = new Set(session.refs.map((r) => r.key)); pickAnchor = null; invalidate(); renderList(); render(); }
     else if (act === 'none') { session.selected.clear(); pickAnchor = null; invalidate(); renderList(); render(); }
@@ -306,6 +346,7 @@ export function openExportDialog(cfg: ExportConfig, preselected?: ReadonlySet<st
     else if (act === 'export' && !exportBtn.disabled) { render(); void doExport(); }
   });
   for (const name of ['frontmatter', 'timestamps']) opt(name).onchange = () => { invalidate(); render(); };
+  opt('history').onchange = () => { render(); };
   opt('images').onchange = () => { keepImages = opt('images').checked; invalidate(); render(); };
   titleEl.oninput = () => { invalidate(); render(); };
   document.addEventListener('keydown', onKey, true);

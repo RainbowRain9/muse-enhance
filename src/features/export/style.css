@@ -119,3 +119,9 @@ html.mcb-dark #mcb-export-select {
 @media (prefers-reduced-motion: reduce) {
   #mcb-export-select, button.mcb-export-check { animation: none; transition: none; }
 }
+/* 历史补采授权行（§6.6/R12）：勾选与按钮同行，窄屏堆叠。 */
+.mcb-export-history { border: 1px solid var(--ex-border); border-radius: 12px; padding: 8px 12px; margin: 6px 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.mcb-export-history label { display: flex; gap: 8px; align-items: flex-start; flex: 1 1 260px; cursor: pointer; }
+.mcb-export-history .mcb-export-note { flex-basis: 100%; margin: 0; }
+.mcb-export-history .mcb-export-btn:disabled { opacity: .45; cursor: default; }
+@media (max-width: 640px) { .mcb-export-history .mcb-export-btn { min-height: 44px; } }

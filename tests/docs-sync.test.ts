@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 // 1) 两份规范文档必须按顺序列出 package.json verify 的全部步骤（容忍夹注说明，不允许缺步/乱序）；
 // 2) ENGINEERING_SPEC §2.4 的预算表必须与 scripts/check-budget.mjs 的上限数字一致；
 // 3) §5 不变量条数（I1–I16）与 AGENTS.md 一致，对话导出在 README/USER_GUIDE/ROADMAP/
-//    EXPORT_DESIGN 的状态表述一致（v0.22 文本双格式已实现、v0.23 视觉待做）。
+//    EXPORT_DESIGN 的状态表述一致（v0.22 文本双格式已实现、v0.23 视觉与历史补采已实现待发版）。
 // 改 verify 步骤、预算上限或不变量条数时，文档没跟上即红。
 const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { scripts: Record<string, string> };
 const verifySteps = pkg.scripts.verify.split('&&').map((s) => s.trim().replace(/^pnpm /, ''));
@@ -53,10 +53,13 @@ describe('docs stay in sync with the real gates', () => {
     expect(guide).toContain('无法确认是否包含全部历史');
     const roadmap = readFileSync('docs/ROADMAP.md', 'utf8');
     expect(roadmap).toContain('v0.22 已实现（文本双格式）');
-    expect(roadmap).toContain('v0.23 待做（视觉双格式）');
+    expect(roadmap).toContain('v0.23 已实现待发版（视觉双格式 + 选择增强 + 历史补采）');
+    expect(guide).toContain('允许自动滚动加载更早消息');
+    expect(readFileSync('README.md', 'utf8')).toContain('显式勾选授权后可尝试自动滚动补采');
     const design = readFileSync('docs/design/EXPORT_DESIGN.md', 'utf8');
     expect(design).toContain('v0.22 文本双格式已实现');
     expect(design).toContain('ID_CONFLICT');
+    expect(design).toContain('批次 3 历史补采条件交付已实现');
     expect(readFileSync('CHANGELOG.md', 'utf8')).toMatch(/## \[(未发布|0\.22\.0)\]/);
   });
 });
