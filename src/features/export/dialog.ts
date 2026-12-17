@@ -4,7 +4,7 @@ import { mountStyle } from '../../core/dom';
 import { exportCss } from '../../styles';
 import { loadCustomPhycatPalettes } from '../../config/phycat-palettes';
 import type { MuseConfig } from '../../types/config';
-import { resolveExportStyle } from './appearance';
+import { EXPORT_TEMPLATES, resolveExportStyle, resolvePdfStyle } from './appearance';
 import type { ExportWarning, ExportWarningCode } from '../../types/export';
 import { el, trapTab } from '../../ui/controls';
 import { renderJson } from './json';
@@ -178,7 +178,11 @@ export function openExportDialog(cfg: MuseConfig, preselected?: ReadonlySet<stri
     q('[data-ext]').textContent = format === 'json' ? '.json' : format === 'png' ? '.png' : format === 'pdf' ? '.pdf' : '.md';
     q('[data-png-row]').hidden = format !== 'png' && format !== 'pdf';
     q('[data-png-widths]').hidden = format !== 'png';
-    q('[data-pdf-note]').hidden = format !== 'pdf';
+    const pdfNote = q('[data-pdf-note]');
+    pdfNote.hidden = format !== 'pdf';
+    if (format === 'pdf') pdfNote.textContent = '将打开浏览器打印窗口，在里面选择「另存为 PDF」保存；脚本无法确认你是否已经保存。'
+      + (EXPORT_TEMPLATES[cfg.exportLayout].pdf ? '' : `当前「${EXPORT_TEMPLATES[cfg.exportLayout].label}」风格不支持 PDF，将按阅读长图版式打印（配色保留）。`)
+      + (pngTheme === 'dark' ? '深色打印请在打印窗口开启「背景图形」，否则底色可能不显示。' : '');
     for (const b of root.querySelectorAll<HTMLButtonElement>('[data-png-theme]')) {
       const on = b.dataset.pngTheme === pngTheme;
       b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on));
@@ -298,6 +302,7 @@ export function openExportDialog(cfg: MuseConfig, preselected?: ReadonlySet<stri
       generating = true; render();
       void printSnapshot(snapshot, {
         theme: pngTheme, timestamps: opt('timestamps').checked,
+        style: resolvePdfStyle(cfg, { tone: pngTheme, dark: pngTheme === 'dark', customPalettes: loadCustomPhycatPalettes() }),
         title: titleEl.value.trim() || 'Muse 对话导出',
         docTitle: sanitizeFilename(filenameEl.value, 'pdf').replace(/\.pdf$/, ''),
       }).then(() => { if (dialogClosed) cancelActivePrint(); else close(); }) // 打印文档独立存活，afterprint/超时清理；不提示「已保存」（§11.2）
@@ -310,7 +315,7 @@ export function openExportDialog(cfg: MuseConfig, preselected?: ReadonlySet<stri
     const snapshot = session.snapshot;
     if (!snapshot || !session.checkRoute()) { render(); return; }
     const text = format === 'json' ? renderJson(snapshot)
-      : renderMarkdown(snapshot, { frontmatter: opt('frontmatter').checked, timestamps: opt('timestamps').checked });
+      : renderMarkdown(snapshot, { frontmatter: opt('frontmatter').checked, timestamps: opt('timestamps').checked, style: cfg.exportMdStyle });
     if (byteLength(text) > EXPORT_LIMITS.totalBytes) {
       session.limit = `生成文件超过 ${EXPORT_LIMITS.totalBytes / 1024 / 1024} MiB 上限，未下载，请改选较小范围。`;
       invalidate(); render(); return;

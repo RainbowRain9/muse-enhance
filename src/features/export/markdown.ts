@@ -1,8 +1,11 @@
 // 快照 → Obsidian Markdown（EXPORT_DESIGN §8）：UTF-8、LF、末尾单换行；普通文本按文本转义。
 import { HL_EMOJI, type HighlightColor } from '../../runtime/phycat';
+import type { ExportMdStyle } from '../../types/config';
 import type { ConversationSnapshot, ExportBlock, ExportInline, ExportMessage } from '../../types/export';
 
-export interface MarkdownOptions { frontmatter: boolean; timestamps: boolean }
+/** style 为文本组织方式（调研设计 §七）：standard 标准归档 / note 笔记 / compact 紧凑对话；
+ * 与视觉模板独立，缺省 standard 且输出与旧版逐字一致。frontmatter 仍为独立开关。 */
+export interface MarkdownOptions { frontmatter: boolean; timestamps: boolean; style?: ExportMdStyle }
 export const ROLE_LABEL = { user: '用户', assistant: '助手', tool: '工具', unknown: '未知角色' } as const;
 
 const escapeText = (s: string, inTable = false): string => s
@@ -112,13 +115,18 @@ export function renderMarkdown(snap: ConversationSnapshot, opts: MarkdownOptions
     `scope: ${yamlString(snap.scope)}`, `coverage: ${yamlString(snap.coverage)}`,
     `message_count: ${snap.messages.length}`, 'tags:', '  - muse', '  - conversation', '---',
   ].join('\n'));
+  const style = opts.style ?? 'standard';
   parts.push(`# ${escapeText(title.replace(/\s+/g, ' '))}`);
-  parts.push(`> [!info] 导出范围\n> ${exportScopeNote(snap)}`);
-  for (const msg of snap.messages) {
+  parts.push(style === 'compact' ? `> ${exportScopeNote(snap)}` : `> [!info] 导出范围\n> ${exportScopeNote(snap)}`);
+  snap.messages.forEach((msg, i) => {
     const num = String(msg.order + 1).padStart(2, '0');
     const when = opts.timestamps && msg.timestamp ? ` · ${msg.timestamp}` : '';
-    parts.push(`## ${ROLE_LABEL[msg.role]} · ${num}${when}`);
+    if (style === 'compact' && i) parts.push('---');
+    // 笔记模式角色用粗体标签（提问/回答），不与回答内部标题争夺大纲层级；
+    // 紧凑模式粗体角色 + 分隔线。代码围栏/Callout/高亮语义三结构一致。
+    const label = style === 'note' && msg.role === 'user' ? '提问' : style === 'note' && msg.role === 'assistant' ? '回答' : ROLE_LABEL[msg.role];
+    parts.push(style === 'standard' ? `## ${label} · ${num}${when}` : `**${label} · ${num}${when}**`);
     parts.push(msg.blocks.length ? msg.blocks.map(renderBlock).join('\n\n') : '（无内容）');
-  }
+  });
   return `${parts.join('\n\n').replace(/\r\n?/g, '\n')}\n`;
 }

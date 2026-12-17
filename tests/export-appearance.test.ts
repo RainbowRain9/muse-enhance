@@ -104,7 +104,7 @@ const planText = (plan: PngPlan): string =>
 const contrast = (a: string, b: string): number => wcagContrast(parseRgb(a)!, parseRgb(b)!);
 
 describe('模板注册表与能力矩阵（调研设计 §6.7）', () => {
-  it('六模板登记，PNG 全支持、PDF 仅阅读/Phycat/极简，本批落地阅读与 Phycat', () => {
+  it('六模板登记，PNG 全支持、PDF 仅阅读/Phycat/极简，六模板均已落地（批次 2）', () => {
     expect(Object.keys(EXPORT_TEMPLATES)).toEqual(['reader', 'phycat', 'bubble', 'document', 'poster', 'terminal']);
     for (const def of Object.values(EXPORT_TEMPLATES)) expect(def.png, def.id).toBe(true);
     expect(
@@ -112,18 +112,14 @@ describe('模板注册表与能力矩阵（调研设计 §6.7）', () => {
         .filter((d) => d.pdf)
         .map((d) => d.id),
     ).toEqual(['reader', 'phycat', 'document']);
-    expect(
-      Object.values(EXPORT_TEMPLATES)
-        .filter((d) => d.implemented)
-        .map((d) => d.id),
-    ).toEqual(['reader', 'phycat']);
+    expect(Object.values(EXPORT_TEMPLATES).every((d) => d.implemented)).toBe(true);
   });
-  it('未落地模板解析回退阅读长图并标记 fellBack，不抛错', () => {
-    for (const layout of ['bubble', 'document', 'poster', 'terminal'] as const) {
+  it('六模板解析不回退，requestedLayout 与 layout 一致', () => {
+    for (const layout of ['reader', 'phycat', 'bubble', 'document', 'poster', 'terminal'] as const) {
       const style = resolveExportStyle(DEFAULTS, { layout, tone: 'light' });
-      expect(style.layout).toBe('reader');
+      expect(style.layout).toBe(layout);
       expect(style.requestedLayout).toBe(layout);
-      expect(style.fellBack).toBe(true);
+      expect(style.fellBack).toBe(false);
     }
   });
 });

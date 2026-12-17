@@ -2,17 +2,24 @@
 // 打印文档只用 createElement/textContent 从统一快照构建（§15.5）：正文永不进 HTML 字符串，
 // 链接/图片再过 policy 白名单（绝对 http/https、图片仅 https 且已每次确认），无远程样式/字体。
 import type { ConversationSnapshot, ExportBlock, ExportInline } from '../../types/export';
+import { EXPORT_TEMPLATES, FONT_MONO, FONT_SANS, FONT_SERIF, type ResolvedExportStyle } from './appearance';
 import { ROLE_LABEL, exportScopeNote } from './markdown';
 import { imageUrl, safeUrl } from './policy';
 
 export type PrintTheme = 'light' | 'dark';
-export interface PrintOptions { theme: PrintTheme; timestamps: boolean; title: string; docTitle: string }
+/** style 为统一样式快照（v0.24）：仅阅读/Phycat/极简三模板进打印，其余回退阅读
+ * （调用方用 resolvePdfStyle 保留配色并提示）；缺省按 theme 的旧版打印。 */
+export interface PrintOptions { theme: PrintTheme; timestamps: boolean; title: string; docTitle: string; style?: ResolvedExportStyle }
 /** 打印硬上限：与采集总量同量级，超限明确中止不静默截断（§16.5）。 */
 export const PRINT_LIMITS = { chars: 8 * 1024 * 1024, nodes: 250000, depth: 64 } as const;
 export class PrintError extends Error {}
 
 const HL_COLORS = new Set(['red', 'orange', 'yellow', 'green', 'blue', 'purple']);
-const CALLOUT_TYPES = new Set(['note', 'abstract', 'info', 'todo', 'tip', 'success', 'question', 'warning', 'failure', 'danger', 'bug', 'example', 'quote']);
+const CALLOUT_TYPES = new Set(['note', 'abstract', 'info', 'todo', 'tip', 'success', 'question', 'warning', 'important', 'caution', 'failure', 'danger', 'bug', 'example', 'quote']);
+const CALLOUT_LABEL: Record<string, string> = {
+  note: '备注', abstract: '摘要', info: '信息', todo: '待办', tip: '提示', success: '成功', question: '问题',
+  warning: '注意', important: '重要', caution: '警惕', failure: '失败', danger: '危险', bug: '缺陷', example: '示例', quote: '引用',
+};
 
 // 打印样式：静态字面量，无插值、无远程资源；不依赖背景色理解内容（关「打印背景图形」仍可读）。
 const PRINT_CSS = `
@@ -41,6 +48,50 @@ figcaption, .note { color: var(--muted); font-size: 9.5pt; }
 mark { background: #f7ecc0; color: inherit; padding: 0 2px; } mark.hl-red { background: #f6c9c9; } mark.hl-orange { background: #f8dcbc; } mark.hl-green { background: #cdeccb; }
 mark.hl-blue { background: #c9def8; } mark.hl-purple { background: #e2d4f8; } html.print-dark mark { color: #171717; }
 `;
+
+
+// 风格层 CSS：只用变量与模板属性选择器，无插值正文；变量值来自解析器并再过颜色白名单。
+const PRINT_STYLE_CSS = `
+body { background: var(--bg, #fff); font-family: var(--font-body, inherit); }
+h1 { color: var(--h1, var(--fg)); } section.msg.user { background: var(--user-bg, transparent); padding: 2pt 10pt 4pt; border-radius: 6px; }
+code, .math { color: var(--code-fg, var(--fg)); } th { background: var(--table-bg, var(--code-bg)); }
+th, td { border-color: var(--table-border, var(--border)); }
+mark { background: var(--hl, #f7ecc0); } mark.hl-red { background: var(--hl-red, #f6c9c9); } mark.hl-orange { background: var(--hl-orange, #f8dcbc); }
+mark.hl-green { background: var(--hl-green, #cdeccb); } mark.hl-blue { background: var(--hl-blue, #c9def8); } mark.hl-purple { background: var(--hl-purple, #e2d4f8); }
+html[data-export-layout="phycat"] h1 { border-bottom: 3px solid var(--primary, var(--accent)); padding-bottom: 4pt; }
+html[data-export-layout="phycat"] h2.msg-head { color: var(--accent); border-bottom-color: var(--primary, var(--border)); }
+html[data-export-layout="phycat"] h3 { color: var(--h2, var(--fg)); } html[data-export-layout="phycat"] h4 { color: var(--h3, var(--fg)); }
+html[data-export-layout="phycat"] h5 { color: var(--h4, var(--fg)); } html[data-export-layout="phycat"] h6 { color: var(--h5, var(--fg)); }
+html[data-export-layout="phycat"] strong { color: var(--bold, inherit); } html[data-export-layout="phycat"] em { color: var(--italic, inherit); }
+html[data-export-layout="document"] section.msg.user { background: transparent; padding: 0; border-radius: 0; }
+html[data-export-layout="document"] .callout { background: transparent; border: 1px solid var(--border); border-left: 3px solid var(--accent); }
+html[data-export-layout="document"] blockquote { color: var(--fg); }
+`;
+const SAFE_COLOR = /^(#[0-9a-f]{3,8}|rgba?\([\d.,\s%]+\)|hsla?\([\d.,\s%deg]+\))$/i;
+/** style.colors → 打印 CSS 变量：逐值白名单校验，非法值丢弃回退静态样式（I18）。 */
+function printVars(style: ResolvedExportStyle): string {
+  const c = style.colors, vars: string[] = [];
+  const put = (name: string, value: string | undefined): void => { if (value && SAFE_COLOR.test(value.trim())) vars.push(`${name}:${value.trim()}`); };
+  put('--bg', c.bg); put('--fg', c.fg); put('--muted', c.muted); put('--border', c.border);
+  put('--code-bg', c.codeBg); put('--code-fg', c.codeFg); put('--accent', c.accent);
+  put('--callout-bg', c.calloutBg); put('--user-bg', c.userBg); put('--primary', c.primary);
+  put('--secondary', c.secondary); put('--bold', c.bold); put('--italic', c.italic);
+  put('--table-bg', c.tableBg); put('--table-border', c.tableBorder); put('--hl', c.hl);
+  for (let i = 1; i <= 6; i++) put(`--h${i}`, c[`h${i}`]);
+  for (const k of ['red', 'orange', 'yellow', 'green', 'blue', 'purple']) put(`--hl-${k}`, c[`hl-${k}`]);
+  const font = [FONT_SANS, FONT_SERIF, FONT_MONO].includes(style.fonts.body) ? style.fonts.body : FONT_SANS;
+  vars.push(`--font-body:${font}`);
+  let css = `:root{${vars.join(';')}}`;
+  for (const kind of CALLOUT_TYPES) {
+    const bg = c[`calloutBg:${kind}`], bar = c[`callout:${kind}`], title = c[`calloutTitle:${kind}`];
+    const decl: string[] = [];
+    if (bg && SAFE_COLOR.test(bg)) decl.push(`background:${bg}`);
+    if (bar && SAFE_COLOR.test(bar)) decl.push(`border-left-color:${bar}`);
+    if (decl.length) css += `.callout[data-kind="${kind}"]{${decl.join(';')}}`;
+    if (title && SAFE_COLOR.test(title)) css += `.callout[data-kind="${kind}"] .callout-title{color:${title}}`;
+  }
+  return css;
+}
 
 interface Budget { chars: number; nodes: number }
 function charge(budget: Budget, text: string): void {
@@ -123,7 +174,8 @@ function blockNode(doc: Document, budget: Budget, block: ExportBlock, depth: num
     case 'callout': {
       const box = mk(doc, budget, 'aside', undefined, 'callout');
       const type = CALLOUT_TYPES.has(block.type) ? block.type : 'note';
-      box.append(mk(doc, budget, 'div', block.title || type, 'callout-title'));
+      box.dataset.kind = type;
+      box.append(mk(doc, budget, 'div', block.title || CALLOUT_LABEL[type] || type, 'callout-title'));
       box.append(...block.blocks.map((b) => blockNode(doc, budget, b, depth + 1)));
       return box;
     }
@@ -182,10 +234,13 @@ function blockNode(doc: Document, budget: Budget, block: ExportBlock, depth: num
 export function buildPrintDocument(doc: Document, snap: ConversationSnapshot, opts: PrintOptions): void {
   const budget: Budget = { chars: 0, nodes: 0 };
   doc.documentElement.lang = 'zh-CN';
-  doc.documentElement.className = opts.theme === 'dark' ? 'print-dark' : '';
+  const style = opts.style && EXPORT_TEMPLATES[opts.style.layout].pdf ? opts.style : undefined;
+  const tone = style?.tone ?? opts.theme;
+  doc.documentElement.className = tone === 'dark' ? 'print-dark' : '';
+  doc.documentElement.dataset.exportLayout = style?.layout ?? 'reader';
   const meta = mk(doc, budget, 'meta');
   meta.setAttribute('charset', 'utf-8');
-  doc.head.replaceChildren(meta, mk(doc, budget, 'style', PRINT_CSS));
+  doc.head.replaceChildren(meta, mk(doc, budget, 'style', style ? PRINT_CSS + PRINT_STYLE_CSS + printVars(style) : PRINT_CSS));
   doc.title = opts.docTitle.slice(0, 200); // 浏览器打印页眉/另存 PDF 默认文件名
   const body = doc.body;
   body.replaceChildren();
@@ -194,7 +249,7 @@ export function buildPrintDocument(doc: Document, snap: ConversationSnapshot, op
   const when = snap.exportedAt.replace('T', ' ').slice(0, 19);
   body.append(mk(doc, budget, 'p', `${exportScopeNote(snap)}导出时间 ${when}。`, 'meta'));
   for (const msg of snap.messages) {
-    const section = mk(doc, budget, 'section');
+    const section = mk(doc, budget, 'section', undefined, msg.role === 'user' ? 'msg user' : 'msg');
     const head = mk(doc, budget, 'h2', `${ROLE_LABEL[msg.role]} · ${String(msg.order + 1).padStart(2, '0')}`, 'msg-head');
     if (opts.timestamps && msg.timestamp) head.append(mk(doc, budget, 'span', ` · ${msg.timestamp}`, 'when'));
     section.append(head);

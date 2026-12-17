@@ -6,7 +6,7 @@
 import { isPhycatColor, resolveCustomPhycatPalette } from '../../config/phycat-palettes';
 import { CALLOUT_META, getBgPreset, getPhycatTheme, PHYCAT_THEMES } from '../../config/presets';
 import { clamp, mixRgb, parseRgb, rgbaStr, srgbRelativeLuminance, wcagContrast, type RgbTuple } from '../../core/utils';
-import { computeReadableFg, fitContrast } from '../../runtime/tokens';
+import { computeReadableFg, fitContrast, readableSurface } from '../../runtime/tokens';
 import type {
   CustomPhycatPalette, ExportDensity, ExportFontPref, ExportLayoutId, ExportPaletteSource,
   ExportTonePref, MuseConfig, PhycatFullPalette,
@@ -26,10 +26,10 @@ export interface ExportTemplateDef {
 export const EXPORT_TEMPLATES: Record<ExportLayoutId, ExportTemplateDef> = {
   reader: { id: 'reader', label: '阅读长图', png: true, pdf: true, implemented: true, padRatio: 0.06, bodyPx: 30 },
   phycat: { id: 'phycat', label: 'Phycat 笔记', png: true, pdf: true, implemented: true, padRatio: 0.06, bodyPx: 30 },
-  bubble: { id: 'bubble', label: '聊天气泡', png: true, pdf: false, implemented: false, padRatio: 0.05, bodyPx: 30 },
-  document: { id: 'document', label: '极简文档', png: true, pdf: true, implemented: false, padRatio: 0.07, bodyPx: 29 },
-  poster: { id: 'poster', label: '分享海报', png: true, pdf: false, implemented: false, padRatio: 0.09, bodyPx: 31 },
-  terminal: { id: 'terminal', label: '开发者终端', png: true, pdf: false, implemented: false, defaultTone: 'dark', padRatio: 0.05, bodyPx: 29 },
+  bubble: { id: 'bubble', label: '聊天气泡', png: true, pdf: false, implemented: true, padRatio: 0.05, bodyPx: 30 },
+  document: { id: 'document', label: '极简文档', png: true, pdf: true, implemented: true, padRatio: 0.07, bodyPx: 29 },
+  poster: { id: 'poster', label: '分享海报', png: true, pdf: false, implemented: true, padRatio: 0.09, bodyPx: 31 },
+  terminal: { id: 'terminal', label: '开发者终端', png: true, pdf: false, implemented: true, defaultTone: 'dark', padRatio: 0.05, bodyPx: 29 },
 };
 export const EXPORT_LAYOUT_IDS = Object.keys(EXPORT_TEMPLATES) as ExportLayoutId[];
 
@@ -50,6 +50,8 @@ export interface ResolvedExportStyle {
   fonts: { body: string; mono: string };
   metrics: { line: number; blockGap: number; msgGap: number; padRatio: number; bodyPx: number };
   decor: { heading: 'reader' | 'phycat'; highlight: 'block' | 'marker'; h1Align: 'left' | 'center'; h2Style: 'capsule' | 'twin' };
+  /** 气泡材质投影（调研设计 §5.4）：cfg msg* 字段映射，半透明预合成、不读壁纸/任意 CSS。 */
+  bubble: { material: string; radius: number; aiFrameless: boolean; border: boolean; shadow: boolean; highlight: boolean };
   /** 请求的模板未落地或配色失效时为 true（已回退），供界面轻提示。 */
   fellBack: boolean;
 }
@@ -214,6 +216,92 @@ function currentPhycatPalette(cfg: Partial<MuseConfig>, tone: ExportTone, custom
   return rec ? resolveCustomPhycatPalette(rec, tone) : getPhycatTheme(cfg.phycatTheme)[tone];
 }
 
+
+/** 极简文档默认色板：黑白正文、细线层级，关打印背景仍可读（调研设计 §6.4）。 */
+function documentColors(tone: ExportTone): ExportColors {
+  const c = readerColors(tone), dark = tone === 'dark';
+  Object.assign(c, dark
+    ? { bg: '#111111', fg: '#f2f2f2', muted: '#b5b5b5', accent: '#9db9ff', userBg: '#111111', codeBg: '#1d1d1d', codeFg: '#f2f2f2', border: '#5a5a5a', calloutBg: '#111111' }
+    : { bg: '#ffffff', fg: '#141414', muted: '#555555', accent: '#1a4fb0', userBg: '#ffffff', codeBg: '#f4f4f4', codeFg: '#141414', border: '#bdbdbd', calloutBg: '#ffffff' });
+  c.primary = c.accent; c.secondary = c.accent; c.bold = c.fg; c.italic = c.fg;
+  c.gradStart = c.accent; c.gradMid = c.accent; c.gradEnd = c.accent;
+  c.tableBg = c.codeBg; c.tableBorder = c.border;
+  for (let i = 1; i <= 6; i++) c[`h${i}`] = c.fg;
+  for (const kind of CALLOUT_KINDS) { c[`calloutBg:${kind}`] = c.bg; c[`calloutTitle:${kind}`] = c[`callout:${kind}`] = css(fit(c[`callout:${kind}`], parseRgb(c.bg)!, parseRgb(c.fg)!)); }
+  return c;
+}
+/** 开发者终端默认色板：深色优先、浅色可选，提示符/代码语义色（调研设计 §6.6）。 */
+function terminalColors(tone: ExportTone): ExportColors {
+  const c = readerColors(tone), dark = tone === 'dark';
+  Object.assign(c, dark
+    ? { bg: '#0b0f14', fg: '#d7e0ea', muted: '#93a1b3', accent: '#7ee787', userBg: '#0b0f14', codeBg: '#131a22', codeFg: '#d7e0ea', border: '#2e3a47', calloutBg: '#131a22' }
+    : { bg: '#f6f8fa', fg: '#1f2328', muted: '#57606a', accent: '#116329', userBg: '#f6f8fa', codeBg: '#eaeef2', codeFg: '#1f2328', border: '#b6bfc9', calloutBg: '#eef2f5' });
+  c.primary = c.accent; c.secondary = dark ? '#79c0ff' : '#0969da'; c.bold = c.fg; c.italic = c.secondary;
+  c.gradStart = c.accent; c.gradMid = c.secondary; c.gradEnd = c.accent;
+  c.tableBg = c.codeBg; c.tableBorder = c.border;
+  for (let i = 1; i <= 6; i++) c[`h${i}`] = i <= 2 ? c.accent : c.fg;
+  for (const kind of CALLOUT_KINDS) { c[`calloutBg:${kind}`] = c.calloutBg; c[`calloutTitle:${kind}`] = c[`callout:${kind}`] = css(fit(c[`callout:${kind}`], parseRgb(c.calloutBg)!, parseRgb(c.fg)!)); }
+  return c;
+}
+/** 各模板「模板推荐」配色：气泡跟随当前主题、Phycat 跟随当前配色，其余模板自有色板。 */
+function defaultColors(layout: ExportLayoutId, cfg: Partial<MuseConfig>, tone: ExportTone, custom: readonly CustomPhycatPalette[]): { colors: ExportColors; label: string } {
+  switch (layout) {
+    case 'phycat': return { colors: phycatColors(currentPhycatPalette(cfg, tone, custom), tone), label: '跟随当前 Phycat' };
+    case 'bubble': return { colors: currentColors(cfg, tone, custom), label: '跟随当前主题' };
+    case 'document': return { colors: documentColors(tone), label: '模板推荐' };
+    case 'terminal': return { colors: terminalColors(tone), label: '模板推荐' };
+    default: return { colors: readerColors(tone), label: '模板推荐' };
+  }
+}
+const saturate = (c: RgbTuple, pct: number): RgbTuple => {
+  const g = (c[0] + c[1] + c[2]) / 3, f = clamp(pct, 100, 200) / 100;
+  return q(c.map((v) => clamp(g + (v - g) * f, 0, 255)) as unknown as RgbTuple);
+};
+/** 派生卡片/海报外底/气泡表面 Token：透明材质与画布底预合成，表面墨色经 readableSurface
+ * 保证渐变全程 ≥4.5:1；不截图、不读壁纸、不模拟 backdrop-filter（调研设计 §5.4/§9.2）。 */
+function deriveSurfaces(colors: ExportColors, cfg: Partial<MuseConfig>, tone: ExportTone, layout: ExportLayoutId): ResolvedExportStyle['bubble'] {
+  const bg = parseRgb(colors.bg)!, fg = parseRgb(colors.fg)!;
+  const surface = (fills: RgbTuple[], alpha: number): { stops: string[]; ink: string } => {
+    const r = readableSurface(fills, clamp(alpha, 0, 1), [bg]);
+    return { stops: r.fills.map((f) => css(q(mixRgb(bg, f, r.alpha)))), ink: r.fg };
+  };
+  const card = layout === 'poster' ? bg : q(mixRgb(bg, [255, 255, 255], tone === 'dark' ? 0.07 : 0.55));
+  colors.cardBg = css(['fg', 'muted', 'accent', 'secondary'].every((k) => wcagContrast(parseRgb(colors[k]) ?? fg, card) >= 4.5) ? card : bg);
+  const primary = parseRgb(colors.primary) ?? fg, secondary = parseRgb(colors.secondary) ?? primary;
+  const outer2 = colors.gradEnd !== colors.primary ? parseRgb(colors.gradEnd) ?? secondary
+    : q(mixRgb(primary, tone === 'dark' ? [24, 20, 64] : [124, 92, 214], 0.55));
+  const outer = surface([primary, outer2], 1);
+  colors.posterOuter = outer.stops[0]; colors.posterOuter2 = outer.stops[1]; colors.posterTitle = outer.ink;
+  const preset = cfg.msgPreset ?? 'auto', sat = cfg.msgSaturate ?? 100;
+  const fillOf = (mode: string | undefined, c1: string | undefined, c2: string | undefined, auto: RgbTuple): RgbTuple[] => {
+    const stops = mode === 'gradient' ? [solid(c1, bg, auto), solid(c2, bg, auto)]
+      : mode === 'color' ? [solid(c1, bg, auto)] : [auto];
+    return preset === 'frosted' || preset === 'crystal' ? stops.map((c) => saturate(c, sat)) : stops;
+  };
+  const aiFrameless = preset === 'minimal' || cfg.msgAiMode === 'transparent';
+  const opAi = clamp((cfg.msgAiOpacity ?? 64) / 100, 0, 1), opUser = clamp((cfg.msgUserOpacity ?? 22) / 100, 0.1, 1);
+  const alphaAi = aiFrameless ? 0 : preset === 'paper' ? Math.max(opAi, 0.9) : preset === 'crystal' ? Math.min(opAi, 0.55) : Math.max(opAi, 0.14);
+  const alphaUser = cfg.msgUserMode === 'native' ? 1 : preset === 'paper' ? Math.max(opUser, 0.5) : preset === 'crystal' ? Math.min(opUser, 0.6) : opUser;
+  const aiAuto = preset === 'tinted' ? q(mixRgb(bg, primary, 0.2)) : q(mixRgb(bg, tone === 'dark' ? [52, 58, 72] : [255, 255, 255], 0.65));
+  const ai = surface(fillOf(cfg.msgAiMode, cfg.msgAiColor, cfg.msgAiColor2, aiAuto), alphaAi);
+  const user = surface(cfg.msgUserMode === 'native' ? [parseRgb(colors.userBg) ?? bg]
+    : fillOf(cfg.msgUserMode, cfg.msgUserColor, cfg.msgUserColor2, primary), alphaUser);
+  colors.bubbleAi = ai.stops[0]; colors.bubbleAi2 = ai.stops[1] ?? ai.stops[0]; colors.bubbleAiFg = ai.ink;
+  colors.bubbleUser = user.stops[0]; colors.bubbleUser2 = user.stops[1] ?? user.stops[0]; colors.bubbleUserFg = user.ink;
+  colors.bubbleBorder = css(q(mixRgb(bg, fg, cfg.msgBorder === 'luminous' ? 0.3 : 0.18)));
+  if (layout !== 'reader' && layout !== 'phycat') // 新模板高亮底与正文对比不足时向底色收敛
+    for (const key of Object.keys(colors).filter((k) => k === 'hl' || k.startsWith('hl-'))) {
+      let c = parseRgb(colors[key])!;
+      for (let i = 0; i < 8 && wcagContrast(fg, c) < 4.5; i++) c = q(mixRgb(c, bg, 0.35));
+      colors[key] = css(c);
+    }
+  return Object.freeze({
+    material: preset, radius: clamp(cfg.msgRadius ?? 16, 6, 26), aiFrameless,
+    border: cfg.msgBorder !== 'none', shadow: cfg.msgShadow !== 'none' && preset !== 'minimal',
+    highlight: preset === 'crystal',
+  });
+}
+
 const DENSITY: Record<ExportDensity, { line: number; gap: number }> = {
   compact: { line: 1.45, gap: 0.72 }, normal: { line: 1.6, gap: 1 }, relaxed: { line: 1.78, gap: 1.35 },
 };
@@ -233,28 +321,28 @@ export function resolveExportStyle(cfg: Partial<MuseConfig>, opts: ExportStyleOp
   const density = opts.density ?? cfg.exportDensity ?? 'normal';
   const custom = opts.customPalettes ?? [];
   let fellBack = layout !== requestedLayout, paletteLabel = '模板推荐', colors: ExportColors;
+  const fallback = (): ExportColors => { const dflt = defaultColors(layout, cfg, tone, custom); paletteLabel = dflt.label; return dflt.colors; };
   if (palette === 'phycat') {
     const theme = PHYCAT_THEMES.find((t) => t.id === paletteId);
     if (!theme) fellBack = true;
-    paletteLabel = theme?.label ?? '模板推荐';
-    colors = theme ? phycatColors(theme[tone], tone) : layout === 'phycat' ? phycatColors(currentPhycatPalette(cfg, tone, custom), tone) : readerColors(tone);
+    colors = theme ? phycatColors(theme[tone], tone) : fallback();
+    if (theme) paletteLabel = theme.label;
   } else if (palette === 'custom') {
     const rec = custom.find((p) => p.id === paletteId);
     if (!rec) fellBack = true;
-    paletteLabel = rec?.label ?? '模板推荐';
-    colors = rec ? phycatColors(resolveCustomPhycatPalette(rec, tone), tone)
-      : layout === 'phycat' ? phycatColors(currentPhycatPalette(cfg, tone, custom), tone) : readerColors(tone);
+    colors = rec ? phycatColors(resolveCustomPhycatPalette(rec, tone), tone) : fallback();
+    if (rec) paletteLabel = rec.label;
   } else if (palette === 'current') {
     paletteLabel = '跟随当前主题';
     colors = currentColors(cfg, tone, custom);
-  } else if (layout === 'phycat') {
-    paletteLabel = '跟随当前 Phycat';
-    colors = phycatColors(currentPhycatPalette(cfg, tone, custom), tone);
-  } else {
-    colors = readerColors(tone);
-  }
+  } else colors = fallback();
+  const bubble = deriveSurfaces(colors, cfg, tone, layout);
+  // 气泡/海报叠加 Phycat 标题与荧光笔语义（配色来自 Phycat 时，调研设计 §6.3/§6.5）。
+  const phyDecor = layout === 'phycat' || ((layout === 'bubble' || layout === 'poster')
+    && (palette === 'phycat' || palette === 'custom' || !!cfg.phycat));
   const d = DENSITY[density] ?? DENSITY.normal;
-  const bodyFont = font === 'serif' ? FONT_SERIF : font === 'mono' || (font === 'auto' && layout === 'terminal') ? FONT_MONO : FONT_SANS;
+  const bodyFont = font === 'serif' || (font === 'auto' && layout === 'document') ? FONT_SERIF
+    : font === 'mono' || (font === 'auto' && layout === 'terminal') ? FONT_MONO : FONT_SANS;
   return Object.freeze({
     layout, requestedLayout, palette, paletteLabel, tone, font, density,
     colors: Object.freeze(colors),
@@ -264,11 +352,21 @@ export function resolveExportStyle(cfg: Partial<MuseConfig>, opts: ExportStyleOp
       padRatio: EXPORT_TEMPLATES[layout].padRatio, bodyPx: EXPORT_TEMPLATES[layout].bodyPx,
     }),
     decor: Object.freeze({
-      heading: layout === 'phycat' ? 'phycat' as const : 'reader' as const,
-      highlight: layout === 'phycat' ? 'marker' as const : 'block' as const,
+      heading: phyDecor ? 'phycat' as const : 'reader' as const,
+      highlight: phyDecor ? 'marker' as const : 'block' as const,
       h1Align: cfg.phycatH1Align === 'center' ? 'center' as const : 'left' as const,
       h2Style: cfg.phycatH2Style === 'capsule' ? 'capsule' as const : 'twin' as const,
     }),
+    bubble,
     fellBack,
   });
+}
+
+/** PDF 能力回退（调研设计 §6.7）：气泡/海报/终端选 PDF 时回退阅读长图并标记，
+ * 配色来源与明暗保留；界面据 fellBack/requestedLayout 提示。 */
+export function resolvePdfStyle(cfg: Partial<MuseConfig>, opts: ExportStyleOptions = {}): ResolvedExportStyle {
+  const style = resolveExportStyle(cfg, opts);
+  if (EXPORT_TEMPLATES[style.layout].pdf) return style;
+  const reader = resolveExportStyle(cfg, { ...opts, layout: 'reader' });
+  return Object.freeze({ ...reader, requestedLayout: style.requestedLayout, fellBack: true });
 }

@@ -215,6 +215,10 @@ interface FakeCtx {
   fillRect: () => void;
   strokeRect: () => void;
   beginPath: () => void;
+  rect: () => void;
+  roundRect: () => void;
+  fill: () => void;
+  createLinearGradient: () => { addColorStop: () => void };
   moveTo: () => void;
   lineTo: () => void;
   stroke: () => void;
@@ -240,6 +244,10 @@ beforeEach(() => {
       fillRect: () => {},
       strokeRect: () => {},
       beginPath: () => {},
+      rect: () => {},
+      roundRect: () => {},
+      fill: () => {},
+      createLinearGradient: () => ({ addColorStop: () => {} }),
       moveTo: () => {},
       lineTo: () => {},
       stroke: () => {},

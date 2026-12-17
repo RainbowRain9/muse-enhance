@@ -74,7 +74,11 @@ function drawShard(plan: PngPlan, shard: PngShard, bitmaps: ReadonlyMap<number, 
   if (!g) return null;
   g.scale(scale, scale);
   const style = plan.style;
-  g.fillStyle = style.colors.bg;
+  if (plan.backdrop && typeof g.createLinearGradient === 'function') {
+    const grad = g.createLinearGradient(0, 0, plan.width, shard.height);
+    plan.backdrop.grad.forEach((tone, i) => { grad.addColorStop(i / Math.max(1, plan.backdrop!.grad.length - 1), toneOf(style, tone)); });
+    g.fillStyle = grad;
+  } else g.fillStyle = style.colors.bg;
   g.fillRect(0, 0, plan.width, shard.height);
   g.textBaseline = 'alphabetic';
   for (const op of shard.ops) {
@@ -82,8 +86,22 @@ function drawShard(plan: PngPlan, shard: PngShard, bitmaps: ReadonlyMap<number, 
       if (op.stroke) { g.strokeStyle = toneOf(style, op.tone); g.lineWidth = 1.5; g.strokeRect(op.x, op.y, op.w, op.h); }
       else {
         g.fillStyle = fillOf(g, style, op);
-        if (op.r && typeof g.roundRect === 'function') { g.beginPath(); g.roundRect(op.x, op.y, op.w, op.h, Math.min(op.r, op.h / 2)); g.fill(); }
-        else g.fillRect(op.x, op.y, op.w, op.h);
+        const r = Math.min(op.r ?? 0, op.h / 2, op.w / 2);
+        const path = (): void => {
+          g.beginPath();
+          if (r > 0 && typeof g.roundRect === 'function') {
+            const top = op.capTop === false ? 0 : r, bottom = op.capBottom === false ? 0 : r;
+            g.roundRect(op.x, op.y, op.w, op.h, [top, top, bottom, bottom]);
+          } else g.rect(op.x, op.y, op.w, op.h);
+        };
+        if (op.shadow) { g.shadowColor = 'rgba(0,0,0,0.18)'; g.shadowBlur = 20 * scale; g.shadowOffsetY = 6 * scale; }
+        path(); g.fill();
+        g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetY = 0;
+        if (op.strokeTone) { g.strokeStyle = toneOf(style, op.strokeTone); g.lineWidth = 1.5; path(); g.stroke(); }
+        if (op.hi && op.capTop !== false) { // 液态晶透镜面高光：仅真首段顶部内侧一线
+          g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = 2 * scale; g.lineCap = 'round';
+          g.beginPath(); g.moveTo(op.x + r * 0.8, op.y + 3 * scale); g.lineTo(op.x + op.w - r * 0.8, op.y + 3 * scale); g.stroke();
+        }
       }
     } else if (op.k === 'line') {
       g.strokeStyle = fillOf(g, style, op); g.lineWidth = op.lw ?? 1.5; g.lineCap = 'round';
@@ -104,7 +122,7 @@ function drawShard(plan: PngPlan, shard: PngShard, bitmaps: ReadonlyMap<number, 
           g.fillRect(x - 2, op.y - op.size * 0.92, run.w + 4, op.size * 1.28);
         }
         g.font = fontOf(op.size, run, run.mono ? style.fonts.mono : style.fonts.body);
-        g.fillStyle = toneOf(style, run.link ? 'accent' : run.tone ?? op.tone);
+        g.fillStyle = toneOf(style, run.tone ?? (run.link ? 'accent' : op.tone));
         g.fillText(run.text, x, op.y);
         if (run.strike) {
           g.strokeStyle = g.fillStyle; g.lineWidth = Math.max(1, op.size / 18);

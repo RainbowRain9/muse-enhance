@@ -4,18 +4,23 @@
 import type { ConversationSnapshot, ExportBlock, ExportInline } from '../../types/export';
 import { FONT_MONO, FONT_SANS, resolveExportStyle, type ExportTone, type ResolvedExportStyle } from './appearance';
 import { exportScopeNote, ROLE_LABEL } from './markdown';
+import { familyOf, plainRuns, wrapRuns, type Measure, type PngRun, type RawRun, type RunStyle } from './text';
+
+export { graphemes, wrapRuns, type Measure, type PngRun } from './text';
 
 export type PngTheme = ExportTone;
 /** hl: undefined=未高亮，null=默认高亮，字符串=彩色高亮（与 blocks 模型一致）。 */
-export interface PngRun { text: string; w: number; bold?: boolean; italic?: boolean; mono?: boolean; strike?: boolean; link?: boolean; hl?: string | null; tone?: string }
 export type PngOp =
-  | { k: 'rect'; x: number; y: number; w: number; h: number; tone: string; stroke?: boolean; r?: number; grad?: string[] }
+  | { k: 'rect'; x: number; y: number; w: number; h: number; tone: string; stroke?: boolean; r?: number; grad?: string[];
+      /** 消息级装饰带合并结果：capTop/capBottom 为真才圆角，跨片续段直角衔接。 */
+      group?: string; capTop?: boolean; capBottom?: boolean; strokeTone?: string; shadow?: boolean; hi?: boolean }
   | { k: 'text'; x: number; y: number; size: number; tone: string; runs: PngRun[] }
   | { k: 'line'; x: number; y: number; w: number; tone: string; lw?: number; grad?: string[] }
   | { k: 'image'; x: number; y: number; w: number; h: number; ord: number; alt: string };
 export interface PngShard { height: number; ops: PngOp[] }
-export interface PngPlan { width: number; theme: PngTheme; style: ResolvedExportStyle; shards: PngShard[]; imageOrdinals: number }
-export type Measure = (text: string, size: number, bold: boolean, italic: boolean, mono: boolean, family?: string) => number;
+export interface PngPlan { width: number; theme: PngTheme; style: ResolvedExportStyle; shards: PngShard[]; imageOrdinals: number;
+  /** 海报外层渐变底（每片绘制），缺省用 style.colors.bg 实色。 */
+  backdrop?: { tone: string; grad: string[] } }
 export interface PngLayoutOptions {
   width: number; theme: PngTheme; timestamps: boolean; measure: Measure;
   /** 统一样式快照（appearance.ts）；缺省按 theme 解析阅读长图，输出与 v0.23 等价。 */
@@ -40,107 +45,26 @@ const CALLOUT_LABEL: Record<string, string> = {
   note: '备注', abstract: '摘要', info: '信息', todo: '待办', tip: '提示', success: '成功',
   question: '问题', warning: '注意', important: '重要', caution: '警惕', failure: '失败', danger: '危险', bug: '缺陷', example: '示例', quote: '引用',
 };
-interface Style { bold?: boolean; italic?: boolean; mono?: boolean; strike?: boolean; link?: boolean; hl?: string | null }
-interface RawRun extends Style { text: string }
-
-function flatten(nodes: ExportInline[], st: Style, out: RawRun[]): void {
-  for (const n of nodes) {
-    switch (n.kind) {
-      case 'text': out.push({ ...st, text: n.text }); break;
-      case 'strong': flatten(n.children, { ...st, bold: true }, out); break;
-      case 'emphasis': flatten(n.children, { ...st, italic: true }, out); break;
-      case 'strike': flatten(n.children, { ...st, strike: true }, out); break;
-      case 'highlight': flatten(n.children, { ...st, hl: n.color }, out); break;
-      case 'inlineCode': out.push({ ...st, mono: true, text: n.text.replace(/\s*\n\s*/g, ' ') }); break;
-      case 'inlineMath': out.push({ ...st, mono: true, text: `$${n.tex.trim()}$` }); break;
-      case 'image': out.push({ ...st, text: n.alt ? `[图片：${n.alt}，未嵌入]` : '[图片，未嵌入]' }); break;
-      case 'break': out.push({ ...st, text: '\n' }); break;
-      case 'link': {
-        const before = out.length;
-        flatten(n.children, { ...st, link: true }, out);
-        const label = out.slice(before).map((r) => r.text).join('').trim();
-        if (label !== n.url) out.push({ ...st, link: true, text: `（${n.url}）` });
-        break;
-      }
-    }
-  }
-}
-const plainRuns = (nodes: ExportInline[]): RawRun[] => { const out: RawRun[] = []; flatten(nodes, {}, out); return out; };
-
-// 字素切分（不拆代理对/组合字符/emoji 序列，§10.3）；无 Segmenter 时退化为码点。
-const segmenter = typeof Intl !== 'undefined' && 'Segmenter' in Intl
-  ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
-export const graphemes = (s: string): string[] =>
-  segmenter ? [...segmenter.segment(s)].map((x) => x.segment) : [...s];
-const WORD = /^[A-Za-z0-9_]+$/;
-/** 原子：空白串 / 英文词（可含内部 .'-）/ 单字素。换行优先在原子边界，超宽原子再逐字素强制断。 */
-function atoms(text: string): string[] {
-  const gs = graphemes(text), out: string[] = [];
-  for (let i = 0; i < gs.length;) {
-    const g = gs[i];
-    if (/\s/.test(g) && g !== '\n') { let j = i; while (j < gs.length && /\s/.test(gs[j]) && gs[j] !== '\n') j++; out.push(gs.slice(i, j).join('')); i = j; }
-    else if (WORD.test(g)) {
-      let j = i;
-      while (j < gs.length && (WORD.test(gs[j]) || (/^[.'-]$/.test(gs[j]) && j + 1 < gs.length && WORD.test(gs[j + 1])))) j++;
-      out.push(gs.slice(i, j).join('')); i = j;
-    } else { out.push(g); i++; }
-  }
-  return out;
-}
-
+interface Band { group: string; x: number; w: number; tone: string; grad?: string[]; r: number; strokeTone?: string; shadow?: boolean; hi?: boolean }
+interface Row { h: number; ops: PngOp[]; bands: Band[] }
 interface Ctx {
-  s: number; body: number; measure: Measure; rows: { h: number; ops: PngOp[] }[];
+  s: number; body: number; measure: Measure; rows: Row[];
   aspects: ReadonlyMap<number, number>; ord: number; maxRowH: number; style: ResolvedExportStyle;
+  /** 当前消息正文墨色（气泡表面墨色），缺省 fg；Callout/引用内重置为 fg。 */
+  ink: string; seq: number;
 }
-interface Env { x: number; w: number; decors: { x: number; w: number; tone?: string; bar?: string }[] }
-const familyOf = (ctx: { style?: ResolvedExportStyle }, mono?: boolean): string | undefined =>
-  ctx.style ? (mono ? ctx.style.fonts.mono : ctx.style.fonts.body) : undefined;
-const widthOf = (ctx: Ctx, text: string, size: number, st: Style): number =>
+interface Env { x: number; w: number; decors: { x: number; w: number; tone?: string; bar?: string; band?: Omit<Band, 'x' | 'w'> }[] }
+const widthOf = (ctx: Ctx, text: string, size: number, st: RunStyle): number =>
   ctx.measure(text, size, !!st.bold, !!st.italic, !!st.mono, familyOf(ctx, st.mono));
 
-/** 富文本换行：返回逐行 runs（带实测宽）。不丢非空白字符；行宽 ≤ avail（单字素超宽除外）。 */
-export function wrapRuns(ctx: { measure: Measure; style?: ResolvedExportStyle }, runs: RawRun[], size: number, avail: number): PngRun[][] {
-  const lines: PngRun[][] = [];
-  let line: PngRun[] = [], used = 0;
-  const flush = (): void => {
-    while (line.length && !line[line.length - 1].text.trim()) line.pop();
-    lines.push(line); line = []; used = 0;
-  };
-  const push = (text: string, st: Style, w: number): void => {
-    const last = line[line.length - 1];
-    if (last && last.bold === st.bold && last.italic === st.italic && last.mono === st.mono
-      && last.strike === st.strike && last.link === st.link && last.hl === st.hl) { last.text += text; last.w += w; }
-    else line.push({ text, w, bold: st.bold, italic: st.italic, mono: st.mono, strike: st.strike, link: st.link, hl: st.hl });
-    used += w;
-  };
-  for (const run of runs) {
-    for (const atom of atoms(run.text)) {
-      if (atom === '\n') { flush(); continue; }
-      const space = !atom.trim();
-      if (space && !line.length) continue; // 行首空白不占位
-      const w = ctx.measure(atom, size, !!run.bold, !!run.italic, !!run.mono, familyOf(ctx, run.mono));
-      if (used + w <= avail) { push(atom, run, w); continue; }
-      if (space) { flush(); continue; }
-      if (line.length) flush();
-      if (w <= avail) { push(atom, run, w); continue; }
-      for (const g of graphemes(atom)) { // 极长无空格串/URL 强制逐字素断
-        const gw = ctx.measure(g, size, !!run.bold, !!run.italic, !!run.mono, familyOf(ctx, run.mono));
-        if (used + gw > avail && line.length) flush();
-        push(g, run, gw);
-      }
-    }
-  }
-  if (line.length || !lines.length) flush();
-  return lines;
-}
-
 function addRow(ctx: Ctx, env: Env, h: number, ops: PngOp[]): void {
-  const decor: PngOp[] = [];
+  const decor: PngOp[] = [], bands: Band[] = [];
   for (const d of env.decors) {
-    if (d.tone) decor.push({ k: 'rect', x: d.x, y: 0, w: d.w, h, tone: d.tone });
+    if (d.band) bands.push({ ...d.band, x: d.x, w: d.w });
+    else if (d.tone) decor.push({ k: 'rect', x: d.x, y: 0, w: d.w, h, tone: d.tone });
     if (d.bar) decor.push({ k: 'rect', x: d.x, y: 0, w: Math.max(3, 5 * ctx.s), h, tone: d.bar });
   }
-  ctx.rows.push({ h, ops: [...decor, ...ops] });
+  ctx.rows.push({ h, ops: [...decor, ...ops], bands });
 }
 const gap = (ctx: Ctx, env: Env, h: number): void => { if (h > 0) addRow(ctx, env, h, []); };
 
@@ -150,21 +74,27 @@ function textRows(ctx: Ctx, env: Env, runs: RawRun[], size: number, tone: string
   const markerW = marker ? widthOf(ctx, marker, size, {}) + 10 * ctx.s : 0;
   const lines = wrapRuns(ctx, runs, size, Math.max(size, env.w - markerW));
   const phy = ctx.style.decor.heading === 'phycat';
+  const ink = ctx.ink !== 'fg' && (tone === 'fg' || tone === 'muted') ? ctx.ink : tone;
   lines.forEach((runs2, i) => {
     const ops: PngOp[] = [];
-    if (marker && i === 0) ops.push({ k: 'text', x: env.x, y: size * 1.25, size, tone: phy ? 'accent' : 'muted', runs: [{ text: marker, w: markerW }] });
-    // Phycat 强调体系：正文粗体/斜体着色（标题与链接不覆盖，链接在绘制期取 accent）。
-    if (phy && tone === 'fg') for (const r of runs2) if (!r.link && !r.mono) r.tone = r.italic ? 'italic' : r.bold ? 'bold' : r.tone;
-    if (runs2.length) ops.push({ k: 'text', x: env.x + markerW, y: size * 1.25, size, tone, runs: runs2 });
+    if (marker && i === 0) ops.push({ k: 'text', x: env.x, y: size * 1.25, size, tone: ctx.ink !== 'fg' ? ctx.ink : phy ? 'accent' : 'muted', runs: [{ text: marker, w: markerW }] });
+    // Phycat 强调体系：正文粗体/斜体着色（标题与链接不覆盖，链接在绘制期取 accent）；
+    // 气泡表面墨色优先，链接/强调一并跟随以保证表面对比度。
+    if (ctx.ink !== 'fg' && tone === 'fg') for (const r of runs2) r.tone = r.mono ? 'codeFg' : r.hl !== undefined ? 'fg' : ctx.ink;
+    else if (phy && tone === 'fg') for (const r of runs2) if (!r.link && !r.mono) r.tone = r.italic ? 'italic' : r.bold ? 'bold' : r.tone;
+    if (runs2.length) ops.push({ k: 'text', x: env.x + markerW, y: size * 1.25, size, tone: ink, runs: runs2 });
     addRow(ctx, env, lineH, ops);
   });
 }
-const plainText = (ctx: Ctx, env: Env, text: string, size: number, tone: string, st: Style = {}): void =>
+const plainText = (ctx: Ctx, env: Env, text: string, size: number, tone: string, st: RunStyle = {}): void =>
   textRows(ctx, env, [{ ...st, text }], size, tone);
 
 function codeRows(ctx: Ctx, env: Env, text: string, lang: string | null): void {
   const size = ctx.body * 0.88, lineH = size * 1.55 * (ctx.style.metrics.line / 1.6), padX = 18 * ctx.s;
-  const inner: Env = { x: env.x + padX, w: env.w - padX * 2, decors: [...env.decors, { x: env.x, w: env.w, tone: 'codeBg' }] };
+  const term = ctx.style.layout === 'terminal';
+  const inner: Env = { x: env.x + padX, w: env.w - padX * 2, decors: [...env.decors,
+    term ? { x: env.x, w: env.w, band: { group: `code${ctx.seq++}`, tone: 'codeBg', r: 12 * ctx.s, strokeTone: 'border' } }
+      : { x: env.x, w: env.w, tone: 'codeBg' }] };
   gap(ctx, inner, 10 * ctx.s);
   if (lang) plainText(ctx, inner, lang, size * 0.85, 'muted', { mono: true });
   const src = text.replace(/\r\n?/g, '\n').replace(/\n$/, '');
@@ -219,7 +149,7 @@ function tableRows(ctx: Ctx, env: Env, block: Extract<ExportBlock, { kind: 'tabl
         if (ri === 0 && ctx.style.decor.heading === 'phycat') for (const runs of cell) for (const r of runs) r.tone = 'bold';
         ops.push({ k: 'rect', x, y: 0, w: colW[i], h, tone: 'tableBorder', stroke: true });
         cell.forEach((runs, li) => {
-          if (runs.length) ops.push({ k: 'text', x: x + padX, y: 4 * ctx.s + size * 1.22 + li * lineH, size, tone: 'fg', runs });
+          if (runs.length) ops.push({ k: 'text', x: x + padX, y: 4 * ctx.s + size * 1.22 + li * lineH, size, tone: ri === 0 ? 'fg' : ctx.ink, runs });
         });
         x += colW[i];
       });
@@ -281,23 +211,32 @@ function blockRows(ctx: Ctx, env: Env, block: ExportBlock): void {
       if (ctx.style.decor.heading === 'phycat') { headingRows(ctx, env, block); break; }
       const size = body * [1.7, 1.45, 1.25, 1.12, 1.05, 1][Math.min(6, Math.max(1, block.level)) - 1];
       gap(ctx, env, body * 0.35);
-      textRows(ctx, env, plainRuns(block.children).map((r) => ({ ...r, bold: true })), size, 'fg');
+      const term = ctx.style.layout === 'terminal';
+      textRows(ctx, env, plainRuns(block.children).map((r) => ({ ...r, bold: true })), size, term ? 'accent' : 'fg');
+      if (ctx.style.layout === 'document' && block.level <= 2)
+        addRow(ctx, env, body * 0.3, [{ k: 'line', x: env.x, y: body * 0.12, w: env.w, tone: 'border' }]);
       break;
     }
     case 'code': codeRows(ctx, env, block.text, block.language); break;
     case 'quote': {
       const phy = ctx.style.decor.heading === 'phycat';
       const inner: Env = { x: env.x + 26 * ctx.s, w: env.w - 26 * ctx.s, decors: [...env.decors, { x: env.x, w: env.w, bar: 'border', ...(phy ? { tone: 'calloutBg' } : {}) }] };
+      const saved = ctx.ink; ctx.ink = 'fg';
       block.blocks.forEach((b, i) => { if (i) gap(ctx, inner, body * 0.5); blockRows(ctx, inner, b); });
+      ctx.ink = saved;
       break;
     }
     case 'callout': {
       const type = block.type.toLowerCase(), phy = ctx.style.decor.heading === 'phycat';
-      const inner: Env = { x: env.x + 30 * ctx.s, w: env.w - 30 * ctx.s, decors: [...env.decors, { x: env.x, w: env.w, tone: phy ? `calloutBg:${type}` : 'calloutBg', bar: `callout:${type}` }] };
+      const doc = ctx.style.layout === 'document'; // 极简文档：Callout 只留边条与标签，无大面积底色
+      const inner: Env = { x: env.x + 30 * ctx.s, w: env.w - 30 * ctx.s, decors: [...env.decors,
+        { x: env.x, w: env.w, ...(doc ? {} : { tone: phy ? `calloutBg:${type}` : 'calloutBg' }), bar: `callout:${type}` }] };
       gap(ctx, inner, 12 * ctx.s);
       const label = CALLOUT_LABEL[type] ?? block.type;
       plainText(ctx, inner, block.title ? `${label} · ${block.title}` : label, body * 0.95, phy ? `calloutTitle:${type}` : `callout:${type}`, { bold: true });
+      const saved = ctx.ink; ctx.ink = 'fg';
       block.blocks.forEach((b) => { gap(ctx, inner, body * 0.4); blockRows(ctx, inner, b); });
+      ctx.ink = saved;
       gap(ctx, inner, 12 * ctx.s);
       break;
     }
@@ -356,51 +295,148 @@ function blockRows(ctx: Ctx, env: Env, block: ExportBlock): void {
   }
 }
 
-/** 快照 → 分片计划。行原子打包，跨片优先落在行边界；超分片数明确抛错（改小范围/更窄宽度）。 */
+/** 气泡自然宽估算：短文本按内容收缩，长代码/表格/图片占满上限（调研设计 §6.3）。 */
+function naturalWidth(ctx: Ctx, blocks: ExportBlock[]): number {
+  let w = 0;
+  const runsW = (nodes: ExportInline[], size: number): number =>
+    plainRuns(nodes).reduce((n, r) => n + widthOf(ctx, r.text, size, r), 0);
+  for (const b of blocks) {
+    switch (b.kind) {
+      case 'paragraph': w = Math.max(w, runsW(b.children, ctx.body)); break;
+      case 'heading': w = Math.max(w, runsW(b.children, ctx.body * 1.45)); break;
+      case 'text': for (const l of b.text.split('\n')) w = Math.max(w, widthOf(ctx, l, ctx.body, {})); break;
+      case 'code': for (const l of b.text.split('\n')) w = Math.max(w, widthOf(ctx, l.replace(/\t/g, '  '), ctx.body * 0.88, { mono: true }) + 36 * ctx.s); break;
+      case 'list': for (const item of b.items) w = Math.max(w, naturalWidth(ctx, item) + 34 * ctx.s); break;
+      case 'quote': case 'callout': w = Math.max(w, naturalWidth(ctx, b.blocks) + 30 * ctx.s); break;
+      case 'table': case 'image': return Infinity;
+      case 'math': for (const l of b.tex.split('\n')) w = Math.max(w, widthOf(ctx, l, ctx.body * 0.92, { mono: true }) + 36 * ctx.s); break;
+      case 'file': w = Math.max(w, widthOf(ctx, `附件：${b.name}`, ctx.body * 0.92, {})); break;
+      case 'tool': w = Math.max(w, widthOf(ctx, `工具调用：${b.label}`, ctx.body * 0.92, {})); break;
+      case 'unsupported': w = Math.max(w, widthOf(ctx, `不支持的内容：${b.label}`, ctx.body * 0.92, {})); break;
+      case 'divider': break;
+    }
+  }
+  return w;
+}
+
+/** 快照 → 分片计划。行原子打包，跨片优先落在行边界；超分片数明确抛错（改小范围/更窄宽度）。
+ * 六模板共用块排版，差异只在页眉、消息容器与装饰带（调研设计 §六）；装饰带在分片后
+ * 按消息合并，跨片续段直角、真首尾圆角，不逐行胶囊化。 */
 export function planPng(snap: ConversationSnapshot, opts: PngLayoutOptions): PngPlan {
-  const style = opts.style ?? resolveExportStyle({}, { tone: opts.theme });
+  const style = opts.style ?? resolveExportStyle({}, { tone: opts.theme }), layout = style.layout;
   const width = opts.width, s = width / 1080, body = style.metrics.bodyPx * s, pad = Math.round(width * style.metrics.padRatio);
-  const cap = opts.maxShardHeight ?? shardHeightCap(width, opts.conservative);
-  const maxShards = opts.maxShards ?? (opts.conservative ? 10 : 20);
+  const cap = opts.maxShardHeight ?? shardHeightCap(width, opts.conservative), maxShards = opts.maxShards ?? (opts.conservative ? 10 : 20);
   const topPad = 56 * s, footerH = 64 * s, usable = cap - topPad - footerH;
   if (usable < body * 4) throw new PngLimitError('图片尺寸上限过小，无法排版，请改用更窄宽度。');
-  const ctx: Ctx = { s, body, measure: opts.measure, rows: [], aspects: opts.imageAspects ?? new Map(), ord: 0, maxRowH: usable, style };
-  const env: Env = { x: pad, w: width - pad * 2, decors: [] };
-  plainText(ctx, env, snap.title?.trim() || 'Muse 对话', body * 1.55, 'fg', { bold: true });
-  gap(ctx, env, body * 0.3);
-  plainText(ctx, env, exportScopeNote(snap), body * 0.85, 'muted');
-  gap(ctx, env, body * 0.4);
-  addRow(ctx, env, body * 0.6, [{ k: 'line', x: env.x, y: body * 0.3, w: env.w, tone: 'border' }]);
+  const ctx: Ctx = { s, body, measure: opts.measure, rows: [], aspects: opts.imageAspects ?? new Map(), ord: 0, maxRowH: usable, style, ink: 'fg', seq: 0 };
+  const title = snap.title?.trim() || 'Muse 对话';
+  // 海报：外层渐变 + 内层阅读卡；终端：窗口卡。两者消息区都挂装饰带。
+  const cardBand: Band = layout === 'poster'
+    ? { group: 'card', x: 48 * s, w: width - 96 * s, tone: 'cardBg', r: 28 * s, shadow: true }
+    : { group: 'window', x: 36 * s, w: width - 72 * s, tone: 'cardBg', r: 20 * s, strokeTone: 'border', shadow: true };
+  const env: Env = layout === 'terminal' ? { x: 68 * s, w: width - 136 * s, decors: [{ x: cardBand.x, w: cardBand.w, band: cardBand }] }
+    : { x: pad, w: width - pad * 2, decors: [] };
+  const cardEnv: Env = { x: pad + 14 * s, w: width - pad * 2 - 28 * s, decors: [{ x: cardBand.x, w: cardBand.w, band: cardBand }] };
+  if (layout === 'terminal') {
+    gap(ctx, env, 20 * s);
+    const dots: PngOp[] = ['accent', 'secondary', 'muted'].map((tone, i) => ({ k: 'rect', x: env.x + i * 28 * s, y: body * 0.32, w: 15 * s, h: 15 * s, tone, r: 8 * s }));
+    addRow(ctx, env, body * 1.1, [...dots, { k: 'text', x: env.x + 96 * s, y: body * 0.82, size: body * 0.92, tone: 'fg', runs: [{ text: title, w: 0, bold: true, mono: true }] }]);
+    plainText(ctx, env, `# ${exportScopeNote(snap)}`, body * 0.8, 'muted', { mono: true });
+    gap(ctx, env, body * 0.3);
+    addRow(ctx, env, body * 0.5, [{ k: 'line', x: env.x, y: body * 0.25, w: env.w, tone: 'border' }]);
+  } else if (layout === 'poster') {
+    plainText(ctx, env, title, body * 2.05, 'posterTitle', { bold: true });
+    gap(ctx, env, body * 0.35);
+    plainText(ctx, env, exportScopeNote(snap), body * 0.85, 'posterTitle');
+    gap(ctx, env, body * 0.75); gap(ctx, cardEnv, 30 * s);
+  } else {
+    plainText(ctx, env, title, body * 1.55, 'fg', { bold: true });
+    gap(ctx, env, body * 0.3);
+    plainText(ctx, env, exportScopeNote(snap), body * 0.85, 'muted');
+    gap(ctx, env, body * 0.4);
+    addRow(ctx, env, body * 0.6, [{ k: 'line', x: env.x, y: body * 0.3, w: env.w, tone: 'border' }]);
+  }
+  const msgEnv = layout === 'poster' ? cardEnv : env;
+  const renderBlocks = (menv: Env, blocks: ExportBlock[]): void => {
+    if (!blocks.length) plainText(ctx, menv, '（无内容）', body, 'muted');
+    blocks.forEach((b, j) => { if (j) gap(ctx, menv, body * style.metrics.blockGap); blockRows(ctx, menv, b); });
+  };
   snap.messages.forEach((msg, i) => {
-    if (i) gap(ctx, env, body * style.metrics.msgGap);
-    const user = msg.role === 'user';
-    const menv: Env = user
-      ? { x: env.x + 22 * s, w: env.w - 44 * s, decors: [{ x: env.x, w: env.w, tone: 'userBg' }] } : env;
-    if (user) gap(ctx, menv, 16 * s);
-    const num = String(msg.order + 1).padStart(2, '0');
+    if (i) gap(ctx, msgEnv, body * style.metrics.msgGap);
+    const user = msg.role === 'user', num = String(msg.order + 1).padStart(2, '0');
     const when = opts.timestamps && msg.timestamp ? ` · ${msg.timestamp}` : '';
+    if (layout === 'bubble') {
+      const label = `${ROLE_LABEL[msg.role]} · ${num}${when}`, labelSize = body * 0.82, labelW = widthOf(ctx, label, labelSize, { bold: true });
+      addRow(ctx, env, labelSize * 1.5, [{ k: 'text', x: user ? env.x + env.w - labelW : env.x, y: labelSize * 1.2, size: labelSize, tone: user ? 'accent' : 'muted', runs: [{ text: label, w: labelW, bold: true }] }]);
+      gap(ctx, env, body * 0.18);
+      const frameless = !user && style.bubble.aiFrameless, maxW = env.w * (user ? 0.78 : 0.92), padX = 24 * s;
+      const bubbleW = frameless ? maxW : Math.min(maxW, Math.max(Math.min(maxW, 230 * s), naturalWidth(ctx, msg.blocks) + padX * 2));
+      const bx = user ? env.x + env.w - bubbleW : env.x, tone = user ? 'bubbleUser' : 'bubbleAi', tone2 = user ? 'bubbleUser2' : 'bubbleAi2';
+      const band: Band = { group: `msg${i}`, x: bx, w: bubbleW, tone, r: Math.min(44 * s, style.bubble.radius * 1.7 * s),
+        ...(style.colors[tone] !== style.colors[tone2] ? { grad: [tone, tone2] } : {}), ...(style.bubble.border ? { strokeTone: 'bubbleBorder' } : {}),
+        ...(style.bubble.shadow ? { shadow: true } : {}), ...(style.bubble.highlight ? { hi: true } : {}) };
+      const menv: Env = frameless ? { x: env.x, w: maxW, decors: [] } : { x: bx + padX, w: bubbleW - padX * 2, decors: [{ x: bx, w: bubbleW, band }] };
+      ctx.ink = frameless ? 'fg' : user ? 'bubbleUserFg' : 'bubbleAiFg';
+      if (!frameless) gap(ctx, menv, 18 * s);
+      renderBlocks(menv, msg.blocks);
+      if (!frameless) gap(ctx, menv, 18 * s);
+      ctx.ink = 'fg'; return;
+    }
+    if (layout === 'document') {
+      plainText(ctx, env, `${num}  ${ROLE_LABEL[msg.role]}${when}`, body * 0.95, 'fg', { bold: true });
+      addRow(ctx, env, body * 0.45, [{ k: 'line', x: env.x, y: body * 0.22, w: env.w, tone: 'border' }]);
+      renderBlocks(env, msg.blocks); return;
+    }
+    if (layout === 'terminal') {
+      const prompt = user ? `> user:${num}` : msg.role === 'assistant' ? `< assistant:${num}` : `* ${msg.role}:${num}`;
+      plainText(ctx, env, `${prompt}${when}`, body * 0.92, user ? 'accent' : 'secondary', { bold: true, mono: true });
+      gap(ctx, env, body * 0.22);
+      renderBlocks({ x: env.x + 30 * s, w: env.w - 30 * s, decors: env.decors }, msg.blocks); return;
+    }
+    const menv: Env = user ? { x: msgEnv.x + 22 * s, w: msgEnv.w - 44 * s, decors: [...msgEnv.decors, { x: msgEnv.x, w: msgEnv.w, tone: 'userBg' }] } : msgEnv;
+    if (user) gap(ctx, menv, 16 * s);
     plainText(ctx, menv, `${ROLE_LABEL[msg.role]} · ${num}${when}`, body * 0.88, user ? 'accent' : 'muted', { bold: true });
-    gap(ctx, menv, body * 0.35);
-    if (!msg.blocks.length) plainText(ctx, menv, '（无内容）', body, 'muted');
-    msg.blocks.forEach((b, j) => { if (j) gap(ctx, menv, body * style.metrics.blockGap); blockRows(ctx, menv, b); });
+    gap(ctx, menv, body * 0.35); renderBlocks(menv, msg.blocks);
     if (user) gap(ctx, menv, 16 * s);
   });
-  // 分片打包：每行原子，行高恒 ≤ usable（图片/表格已在排版期钳制）。
+  if (layout === 'poster') gap(ctx, cardEnv, 30 * s);
+  if (layout === 'terminal') gap(ctx, env, 24 * s);
+  // 分片打包：每行原子；装饰带按组在片内合并，跨片续段 capTop/capBottom 为假（直角衔接）。
   const shards: PngShard[] = [];
-  let ops: PngOp[] = [], y = topPad;
-  const closeShard = (): void => { shards.push({ height: Math.ceil(y + footerH), ops }); ops = []; y = topPad; };
-  for (const row of ctx.rows) {
+  let ops: PngOp[] = [], bandOps: PngOp[] = [], y = topPad;
+  const open = new Map<string, { band: Band; y: number; h: number; capTop: boolean }>();
+  const bandOp = (group: string, seg: { band: Band; y: number; h: number; capTop: boolean }, capBottom: boolean): PngOp => ({ k: 'rect',
+    x: seg.band.x, y: seg.y, w: seg.band.w, h: seg.h, tone: seg.band.tone, r: seg.band.r, group, capTop: seg.capTop, capBottom,
+    ...(seg.band.grad ? { grad: seg.band.grad } : {}), ...(seg.band.strokeTone ? { strokeTone: seg.band.strokeTone } : {}),
+    ...(seg.band.shadow ? { shadow: true } : {}), ...(seg.band.hi ? { hi: true } : {}) });
+  const closeShard = (next?: Row): void => {
+    for (const [group, seg] of open) bandOps.push(bandOp(group, seg, !next?.bands.some((b) => b.group === group)));
+    open.clear();
+    bandOps.sort((a, b) => (a.k === 'rect' && b.k === 'rect' ? a.y - b.y || b.w - a.w : 0));
+    shards.push({ height: Math.ceil(y + footerH), ops: [...bandOps, ...ops] });
+    ops = []; bandOps = []; y = topPad;
+  };
+  ctx.rows.forEach((row, ri) => {
     if (row.h > usable) throw new PngLimitError('单块内容过高，无法安全分片，请改选较小范围或导出 Markdown。');
-    if (y - topPad + row.h > usable && ops.length) closeShard();
+    if (y - topPad + row.h > usable && (ops.length || bandOps.length || open.size)) closeShard(row);
+    for (const band of row.bands) {
+      const seg = open.get(band.group);
+      if (seg && seg.band.x === band.x && seg.band.w === band.w && Math.abs(seg.y + seg.h - y) < 0.01) seg.h += row.h;
+      else {
+        if (seg) { open.delete(band.group); bandOps.push(bandOp(band.group, seg, true)); }
+        open.set(band.group, { band, y, h: row.h, capTop: !ctx.rows[ri - 1]?.bands.some((b) => b.group === band.group) });
+      }
+    }
     for (const op of row.ops) ops.push({ ...op, y: op.y + y });
     y += row.h;
-  }
+  });
   closeShard();
   if (shards.length > maxShards)
     throw new PngLimitError(`长图需要 ${shards.length} 张，超过单次 ${maxShards} 张上限，未生成图片，请改选较小范围或改用更窄宽度。`);
   shards.forEach((shard, i) => {
     const label = shards.length > 1 ? `Muse 对话导出 · 第 ${i + 1} / ${shards.length} 张` : 'Muse 对话导出';
-    shard.ops.push({ k: 'text', x: pad, y: shard.height - 26 * s, size: body * 0.72, tone: 'muted', runs: [{ text: label, w: 0 }] });
+    shard.ops.push({ k: 'text', x: pad, y: shard.height - 26 * s, size: body * 0.72, tone: layout === 'poster' ? 'posterTitle' : 'muted', runs: [{ text: label, w: 0 }] });
   });
-  return { width, theme: style.tone, style, shards, imageOrdinals: ctx.ord };
+  return { width, theme: style.tone, style, shards, imageOrdinals: ctx.ord,
+    ...(layout === 'poster' ? { backdrop: { tone: 'posterOuter', grad: ['posterOuter', 'posterOuter2'] } } : {}) };
 }
