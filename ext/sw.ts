@@ -10,6 +10,7 @@ chrome.runtime.onInstalled.addListener(async (d) => {
   await chrome.contextMenus.removeAll().catch(() => {});
   for (const [id, title] of [
     ['open-settings', '打开美化设置'],
+    ['export-conversation', '导出当前对话'],
     ['safe-mode', '安全模式：停用自定义 CSS'],
   ] as const)
     chrome.contextMenus.create({
@@ -22,6 +23,8 @@ chrome.runtime.onInstalled.addListener(async (d) => {
 });
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId === 'open-settings') void send(tab?.id, { type: 'openSettings' });
+  // 只发控制命令打开本页导出窗口，不搬运正文、不加权限（EXPORT_DESIGN §14.3）。
+  if (info.menuItemId === 'export-conversation') void send(tab?.id, { type: 'openConversationExport' });
   if (info.menuItemId === 'safe-mode') void send(tab?.id, { type: 'setSafeMode', on: true });
 });
 chrome.commands.onCommand.addListener((cmd, tab) => {

@@ -5,6 +5,7 @@ import { applyThemeEntry, BUILT_IN_THEMES, getBuiltInTheme, resolveEffectiveTone
 import { FeatureRegistry } from './core/plugin-registry';
 import { loadConfig, saveConfig } from './core/storage';
 import { FEATURE_PLUGINS } from './features';
+import { openExportDialog } from './features/export/dialog';
 import { bootRuntime, type RuntimeHandle } from './runtime';
 import { applyCustomCss } from './runtime/custom-css';
 import type { FeatureContext } from './types/config';
@@ -82,6 +83,7 @@ if (window.top === window.self && (!__MCB_EXT__ || extEnabled())) {
 
   if (typeof GM_registerMenuCommand === 'function') {
     GM_registerMenuCommand('打开美化设置 (Alt+,)', () => settings?.toggle());
+    GM_registerMenuCommand('导出当前对话', () => openExportDialog(config));
     for (const [title, tab] of [
       ['外观主题 (Alt+B)', 'appearance'], ['气泡材质 (Alt+M)', 'bubbles'],
       ['字体排版 (Alt+F)', 'typography'], ['MD风格 (Alt+P)', 'markdown'],
@@ -117,6 +119,7 @@ if (window.top === window.self && (!__MCB_EXT__ || extEnabled())) {
         else { settings.open(typeof msg.tab === 'string' ? msg.tab : undefined); const el = document.getElementById('mcb-settings');
           reply(el?.isConnected && !el.hidden ? { ok: true } : { ok: false, reason: 'not-visible' }); } }
         catch (e) { console.warn('[muse-enhance] openSettings failed', e); reply({ ok: false, reason: 'error' }); } }
+      else if (msg.type === 'openConversationExport') { try { refresh(); openExportDialog(config); reply({ ok: !!document.getElementById('mcb-export') }); } catch { reply({ ok: false, reason: 'error' }); } }
       else if (msg.type === 'setTheme') { const t = getBuiltInTheme(String(msg.id)); if (t) { applyThemeEntry(config, t, ctx.isDark() ? 'dark' : 'light'); saveConfig(config); runtime?.applyAppearance(); applyPlugins(); settings?.sync(); } reply(state()); }
       else if (msg.type === 'setThemeMode') { config.themeMode = msg.mode; saveConfig(config); runtime?.applyAppearance(); settings?.sync(); reply(state()); }
       else if (msg.type === 'setTimeline') { config.timeline = !!msg.on; saveConfig(config); applyPlugins(); settings?.sync(); reply(state()); }
@@ -134,7 +137,7 @@ else if (__MCB_EXT__ && window.top === window.self) {
   // biome-ignore lint/suspicious/noExplicitAny: 同上
   chromeApi?.runtime?.onMessage?.addListener((msg: any, _s: unknown, reply: (v: unknown) => void) => {
     if (msg?.type === 'getState') reply({ enabled: false, safeMode: true, themeMode: 'auto', activeThemeId: '', timeline: false, dark: false, themes: [] });
-    else if (msg?.type === 'openSettings') reply({ ok: false, reason: 'disabled' });
+    else if (msg?.type === 'openSettings' || msg?.type === 'openConversationExport') reply({ ok: false, reason: 'disabled' });
     else if (msg?.type === 'setEnabled' && msg.on) { try { localStorage.setItem(EXT_ENABLED_KEY, '1'); } catch {} reply({ ok: true }); setTimeout(() => location.reload(), 50); }
   });
 }

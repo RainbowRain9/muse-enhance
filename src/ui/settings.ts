@@ -9,7 +9,7 @@ import { exportConfigToJson, exportWarnings } from '../core/config-io';
 import { encodeThemeShareCode, parseConfigInput, SHARE_KEYS } from '../core/share-code';
 import { deleteLocalBgRecord, loadConfig, onSaveError, saveConfig, watchConfigSync } from '../core/storage';
 import { debounce } from '../core/utils';
-import { createApprovalControls } from '../features/auto-approve/settings';
+import { createApprovalControls } from '../features/auto-approve/settings'; import { openExportDialog } from '../features/export/dialog'; import { createExportControls } from '../features/export/settings';
 import { createCodeBlockControls } from '../features/code-block/settings';
 import { createMdPreviewControls } from '../features/md-preview/settings';
 import { createPanelControls } from '../features/panel/settings';
@@ -235,11 +235,9 @@ export function mountSettings(
     note('至少两条提问时显示，窄屏点击展开；手机上按住目录按钮可拖动位置。侧边面板作用于原生左侧会话列表与右侧状态页，默认跟随气泡材质。'),
   );
   // Tab 6: Productivity（效率增强，自动审批是第一个分组）
-  const approval = createApprovalControls(cfg, () => { saveConfig(cfg); (applyAppearance ?? onAppearance)?.(); });
-  panelOf('productivity').append(
-    group('自动审批', [approval.controls]),
-    note('购买 / 结账 / 支付类永不自动放行；没有数据答案的非网站卡不放行。'),
-  );
+  const approval = createApprovalControls(cfg, () => { saveConfig(cfg); (applyAppearance ?? onAppearance)?.(); }), exportControls = createExportControls(cfg, commit, () => openExportDialog(cfg));
+  panelOf('productivity').append(group('自动审批', [approval.controls]),
+    note('购买 / 结账 / 支付类永不自动放行；没有数据答案的非网站卡不放行。'), group('对话导出', [exportControls.controls]));
   const cssSave = () => { commit(); };
   const { editor: cssEditor, safeNote: cssSafeNote, invalidate: cssInvalidate } = createCustomCssControls(cfg, cssSave, syncers);
   panelOf('general').append(
@@ -287,7 +285,7 @@ export function mountSettings(
     sync();
     const dark = isDark(), tone = resolveEffectiveTone(cfg.themeMode, dark), sampled = runtime?.getSampledBgRgb() ?? null;
     root!.classList.toggle('mcb-dark', dark);
-    themes.sync(); timeline.sync(); panel.sync(); codeBlock.sync(); mdPreview.sync(); phy.sync(); approval.sync(); enhancePhycat(cfg, [phyPreview]);
+    themes.sync(); timeline.sync(); panel.sync(); codeBlock.sync(); mdPreview.sync(); phy.sync(); approval.sync(); exportControls.sync(); enhancePhycat(cfg, [phyPreview]);
     const bound = cfg.activeThemeId ? getThemeBundleOrCustom(cfg.activeThemeId) : undefined;
     if (!bound || bound.id === 'default' || !themeIsBound(cfg, bound, tone)) bubbleBanner.hidden = true;
     else {
@@ -442,9 +440,9 @@ export function mountSettings(
     cssInvalidate(); Object.assign(cfg, DEFAULTS); refreshConfig();
   };
 
-  document.addEventListener('focusin', e => { if (settingsEl.isConnected && settingsEl.hasAttribute('aria-modal') && !settingsEl.contains(e.target as Node)) focus(closeBtn); }, { capture: true, signal });
+  document.addEventListener('focusin', e => { if (settingsEl.isConnected && settingsEl.hasAttribute('aria-modal') && !document.getElementById('mcb-export') && !settingsEl.contains(e.target as Node)) focus(closeBtn); }, { capture: true, signal });
   document.addEventListener('keydown', (e) => {
-    if (!settingsEl.isConnected) return;
+    if (!settingsEl.isConnected || document.getElementById('mcb-export')) return; // 导出窗口 modal 优先：Esc/Tab 只归它，不形成双锁
     if (e.key === 'Tab' && settingsEl.hasAttribute('aria-modal')) return trapTab(e, settingsEl);
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     if (e.key === 'Escape' && !embedded && shown) { stop(); close(); return; }

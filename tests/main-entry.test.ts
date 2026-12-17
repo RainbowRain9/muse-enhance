@@ -48,6 +48,7 @@ it('registers the full GM menu and each command drives the booted app', async ()
 
   expect([...menuCommands.keys()]).toEqual([
     '打开美化设置 (Alt+,)',
+    '导出当前对话',
     '外观主题 (Alt+B)',
     '气泡材质 (Alt+M)',
     '字体排版 (Alt+F)',

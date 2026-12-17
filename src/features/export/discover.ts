@@ -101,3 +101,12 @@ export function discoverMessages(root: ParentNode = document): DiscoverResult | 
   // 当前 DOM 无法证明历史完整（§6.6）：覆盖度恒 unverified，超限截断则 partial。
   return { refs, coverage: truncated ? 'partial' : 'unverified', warnings, truncated, container };
 }
+
+/** 单条复制的 ref：只读这一条消息根的身份字段，不索引整段对话。 */
+export function messageRefFor(element: HTMLElement): MessageRef {
+  const hostId = element.getAttribute('data-message-id')?.trim() || '';
+  return {
+    key: hostId ? `id-${hostId}` : localKey(element), order: 0, role: roleOf(element), element,
+    preview: '', timestamp: timestampOf(element), streaming: streamingOf(element),
+  };
+}

@@ -54,7 +54,9 @@ console.log(JSON.stringify({ bytes, gzip, lines, tooLong }));
 // measured 517.9 kB / gzip 145.8 kB / 10,897 lines; bytes/gzip still inside caps (only the
 // export config defaults ship), so per R16 only the line cap rises to measured +~3% -> 11,225.
 // Wiring batches re-measure bytes/gzip then; no end-state pre-raise.
-if (bytes > 522000 || gzip > 148000 || lines > 11225 || tooLong.length) {
+// v0.22 export batch 2 (dialog/plugin/settings/entry wiring; batch-1 core now ships):
+// measured 585.7 kB / gzip 164.4 kB / 11,435 lines after dedupe, caps -> measured +~3%.
+if (bytes > 603000 || gzip > 169500 || lines > 11780 || tooLong.length) {
   console.error('Release blocked: userscript or source exceeds the §2.4 budget.');
   process.exitCode = 1;
 }

@@ -1,0 +1,77 @@
+/* 对话导出窗口与单条复制按钮（EXPORT_DESIGN §12.4）：扁平选择器，明暗跟随现有变量，
+   无 #mcb-root 时用自身变量兜底；移动端底部面板。 */
+.mcb-export-backdrop {
+  --ex-fg: var(--mcb-fg, #1f2328); --ex-muted: var(--mcb-muted, #636e83);
+  --ex-bg: var(--v2-bg, #fff); --ex-border: var(--mcb-border, #1418201a);
+  --ex-hover: var(--mcb-hover, #1418200f); --ex-input: var(--mcb-input-bg, #0f172a0b);
+  --ex-accent: var(--mcb-accent, #4d6bfe); --ex-backdrop: var(--v2-backdrop, #0f172a38);
+  position: fixed; inset: 0; z-index: 2147483002; display: grid; place-items: center;
+  background: var(--ex-backdrop); padding: 16px; box-sizing: border-box;
+  color: var(--ex-fg); font: 13px/1.55 var(--mcb-font-body, var(--mcb-ui-font, sans-serif));
+}
+html.mcb-dark .mcb-export-backdrop {
+  --ex-fg: var(--mcb-fg, #e8eaed); --ex-muted: var(--mcb-muted, #9aa3af);
+  --ex-bg: var(--v2-bg, #1a1d24); --ex-border: var(--mcb-border, #ffffff1f);
+  --ex-hover: var(--mcb-hover, #ffffff14); --ex-input: var(--mcb-input-bg, #ffffff11);
+  --ex-backdrop: var(--v2-backdrop, #0000007a); color-scheme: dark;
+}
+.mcb-export-card {
+  width: min(520px, 100%); max-height: min(88vh, 760px); overflow-y: auto; box-sizing: border-box;
+  background: var(--ex-bg); border: 1px solid var(--ex-border); border-radius: 16px;
+  box-shadow: var(--v2-shadow, 0 24px 68px #0f172a2e); padding: 18px; outline: none;
+}
+.mcb-export-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.mcb-export-head h3 { margin: 0; font-size: 16px; font-weight: 650; }
+.mcb-export-x { border: 0; background: #0000; color: var(--ex-muted); width: 32px; height: 32px; border-radius: 999px; font-size: 18px; cursor: pointer; }
+.mcb-export-x:hover { background: var(--ex-hover); color: var(--ex-fg); }
+.mcb-export-status { color: var(--ex-muted); margin: 4px 0 12px; }
+.mcb-export-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; }
+.mcb-export-seg { display: inline-flex; gap: 3px; padding: 3px; border-radius: 10px; background: var(--ex-input); }
+.mcb-export-seg button { border: 0; background: #0000; color: var(--ex-muted); border-radius: 8px; padding: 5px 12px; min-height: 30px; cursor: pointer; font: inherit; }
+.mcb-export-seg button.is-on { background: var(--ex-bg); color: var(--ex-fg); box-shadow: 0 1px 4px #0002; font-weight: 600; }
+.mcb-export-seg button:disabled { opacity: .45; cursor: default; }
+.mcb-export-btn, .mcb-export-primary {
+  border: 1px solid var(--ex-border); background: var(--ex-input); color: var(--ex-fg);
+  border-radius: 10px; padding: 6px 14px; min-height: 34px; cursor: pointer; font: inherit; font-weight: 550;
+}
+.mcb-export-btn:hover { background: var(--ex-hover); }
+.mcb-export-primary { background: var(--ex-accent); border-color: #0000; color: #fff; }
+.mcb-export-primary:disabled { opacity: .45; cursor: default; }
+.mcb-export-pick { border: 1px solid var(--ex-border); border-radius: 12px; padding: 6px 12px; margin: 6px 0; }
+.mcb-export-list { max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; }
+.mcb-export-item { display: flex; gap: 8px; align-items: flex-start; padding: 7px 2px; cursor: pointer; }
+.mcb-export-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mcb-export-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; }
+.mcb-export-field input[type="text"] {
+  flex: 1; min-width: 0; max-width: 320px; box-sizing: border-box; border: 1px solid var(--ex-border);
+  background: var(--ex-input); color: var(--ex-fg); border-radius: 10px; padding: 7px 10px; font: inherit;
+}
+.mcb-export-name { display: flex; align-items: center; gap: 4px; flex: 1; max-width: 320px; }
+.mcb-export-name input[type="text"] { max-width: none; }
+.mcb-export-name span { color: var(--ex-muted); }
+.mcb-export-opts { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+.mcb-export-opts label { display: flex; gap: 8px; align-items: center; min-height: 32px; cursor: pointer; }
+.mcb-export-note { color: var(--ex-muted); font-size: 12px; margin: 6px 0; }
+.mcb-export-warnings { border: 1px solid var(--ex-border); border-radius: 12px; padding: 8px 12px; margin: 8px 0; }
+.mcb-export-warnings summary { cursor: pointer; color: var(--ex-muted); }
+.mcb-export-warnings ul { margin: 6px 0 2px; padding-left: 18px; color: var(--ex-muted); }
+.mcb-export-foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
+.mcb-export-copy-text {
+  width: 100%; min-height: 180px; box-sizing: border-box; resize: vertical; border: 1px solid var(--ex-border);
+  background: var(--ex-input); color: var(--ex-fg); border-radius: 12px; padding: 10px; font: 12px/1.6 monospace;
+}
+.mcb-export-backdrop :is(button,input,textarea,summary):focus-visible { outline: 2px solid var(--ex-accent); outline-offset: 2px; }
+button[data-mcb-export-btn] {
+  border: 0; background: #0000; color: inherit; opacity: .72; border-radius: 8px; cursor: pointer;
+  padding: 4px 7px; font: 600 11px/1.4 sans-serif; min-height: 28px; touch-action: manipulation;
+}
+button[data-mcb-export-btn]:hover, button[data-mcb-export-btn]:focus-visible { opacity: 1; background: var(--mcb-hover, #1418200f); }
+@media (max-width: 640px) {
+  .mcb-export-backdrop { place-items: end center; padding: 0; }
+  .mcb-export-card { width: 100%; max-height: 92vh; border-radius: 18px 18px 0 0; padding-bottom: max(18px, env(safe-area-inset-bottom)); }
+  .mcb-export-item, .mcb-export-opts label { min-height: 44px; align-items: center; }
+  .mcb-export-btn, .mcb-export-primary, .mcb-export-seg button { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mcb-export-backdrop, .mcb-export-card { animation: none; transition: none; }
+}
