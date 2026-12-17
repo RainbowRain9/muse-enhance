@@ -1,4 +1,4 @@
-import { EDITOR, OWN, ROW, afterExit, mountStyle, queryIn } from '../core/dom';
+import { EDITOR, OWN, ROW, afterExit, mountStyle, queryIn, trapTab } from '../core/dom';
 import { icon as ico } from '../core/icons';
 import { version as APP_VERSION } from '../../package.json';
 import { DEFAULTS, WIDTH_PRESETS } from '../config/defaults';
@@ -20,7 +20,7 @@ import { resolveBgView, resolveScrimColor } from '../runtime/tokens';
 import { settingsCss } from '../styles';
 import type { MuseConfig, SettingsTabId } from '../types/config';
 import { EntryTriggerController, INPUTS } from './entry-trigger';
-import { colorFields, fields, el, group, note, pendingExternalRow, trapTab, button, selectButton, TOKEN_KEYS } from './controls';
+import { colorFields, fields, el, group, note, pendingExternalRow, button, selectButton, TOKEN_KEYS } from './controls';
 import { createCustomCssControls } from './custom-css-controls';
 import { NativeSettingsHost } from './native-settings-host';
 import { createPhycatControls } from './phycat-controls';

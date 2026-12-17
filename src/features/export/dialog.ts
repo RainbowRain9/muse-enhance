@@ -1,11 +1,11 @@
 // 导出窗口（EXPORT_DESIGN §12.4/§12.6）：自生节点、焦点陷阱、Esc 关闭恢复焦点；
 // 图片链接每次单独确认（默认关、不持久化）；有降级警告时先展开摘要确认再下载。
-import { mountStyle } from '../../core/dom';
+import { mountStyle, trapTab } from '../../core/dom';
 import { exportCss } from '../../styles';
 import type { MuseConfig } from '../../types/config';
 import { applyStyleSel, createStylePicker } from './picker';
 import type { ExportWarning, ExportWarningCode } from '../../types/export';
-import { el, trapTab } from '../../ui/controls';
+import { el } from '../../ui/controls';
 import { renderJson } from './json';
 import { ROLE_LABEL, renderMarkdown } from './markdown';
 import { byteLength, downloadBlob, downloadText } from './output';

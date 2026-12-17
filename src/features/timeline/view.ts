@@ -1,6 +1,5 @@
-import { afterExit, queryIn } from '../../core/dom';
+import { afterExit, queryIn, trapTab } from '../../core/dom';
 import { icon as svgIcon } from '../../core/icons';
-import { trapTab } from '../../ui/controls';
 import type { ChatSnapshot, TimelineConfig } from '../../types/config';
 
 const IC = {

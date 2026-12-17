@@ -147,3 +147,13 @@ export function watchScrollAnchor(
     reset,
   };
 }
+
+/** Re-evaluate the tab stops after tab changes, filtering and disclosure toggles. */
+export function trapTab(event: KeyboardEvent, panel: HTMLElement): void {
+  const stops = [...panel.querySelectorAll<HTMLElement>('button,input,textarea,select,summary,a[href],[tabindex]')]
+    .filter(el => el.tabIndex >= 0 && !el.matches(':disabled,input[type=hidden]') && !el.closest('[hidden],[inert]') &&
+      (!el.closest('details:not([open])') || el.tagName === 'SUMMARY') && getComputedStyle(el).display !== 'none');
+  const first = stops[0], last = stops.at(-1);
+  if (!first || (panel.contains(event.target as Node) && document.activeElement !== (event.shiftKey ? first : last))) return;
+  event.preventDefault(); (event.shiftKey ? last! : first).focus({ preventScroll: true });
+}

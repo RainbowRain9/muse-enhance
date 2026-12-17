@@ -22,7 +22,7 @@ flowchart LR
   Features -.->|"现状环：features/settings→ui/controls；ui/settings→features/*/settings"| UI
 ```
 
-> **现状环（v0.20 批次 4 承认，不新增）**：`config ↔ core`（`config/defaults.ts` 用 `core/utils` 的纯函数，`core/storage.ts` / `config-io.ts` / `share-code.ts` 用 `config/defaults` 的清洗器）与 `features ↔ ui`（各 feature 的 `settings.ts` 用 `ui/controls` 工厂，`ui/settings.ts` 装配各 feature 设置控件）为既有双向依赖。v0.20 为硬化批不做下沉 storage / utils 的大重构；**禁止新增环**（新模块不得再引入新的跨层反向边），下沉留后续阶段评估。
+> **现状环（v0.20 批次 4 承认，不新增）**：`config ↔ core`（`config/defaults.ts` 用 `core/utils` 的纯函数，`core/storage.ts` / `config-io.ts` / `share-code.ts` 用 `config/defaults` 的清洗器）与 `features ↔ ui`（各 feature 的 `settings.ts` 用 `ui/controls` 工厂，`ui/settings.ts` 装配各 feature 设置控件）为既有双向依赖。v0.20 为硬化批不做下沉 storage / utils 的大重构；**禁止新增环**（新模块不得再引入新的跨层反向边），下沉留后续阶段评估。astra P2-2（2026-12-17）起由 `tests/layering.test.ts` 白名单冻结全部跨层边：`trapTab` 已下沉 `src/core/dom.ts`；`features → ui/controls` 仅限各 feature 的 `settings.ts` 与导出窗口/样式选择器复用控件工厂；`features → runtime` 仅限 md-preview 与导出复用 `runtime/phycat`（首帧/流式增强归 runtime 所有，不下沉 core 以免双份增强路径）及导出配色复用 `runtime/tokens`；`ui → features` 仅限 `ui/settings.ts` 装配。新增跨层边须先改白名单测试并同步本节。
 
 | 目录 | 唯一职责 | 禁止事项 |
 |---|---|---|

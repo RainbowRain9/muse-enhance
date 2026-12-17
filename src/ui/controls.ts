@@ -79,16 +79,6 @@ export function fields<T extends Partial<MuseConfig>>(cfg: T, commit: (key?: str
   return { check, range, seg, reset, choices, sync, syncers };
 }
 
-/** Re-evaluate the tab stops after tab changes, filtering and disclosure toggles. */
-export function trapTab(event: KeyboardEvent, panel: HTMLElement): void {
-  const stops = [...panel.querySelectorAll<HTMLElement>('button,input,textarea,select,summary,a[href],[tabindex]')]
-    .filter(el => el.tabIndex >= 0 && !el.matches(':disabled,input[type=hidden]') && !el.closest('[hidden],[inert]') &&
-      (!el.closest('details:not([open])') || el.tagName === 'SUMMARY') && getComputedStyle(el).display !== 'none');
-  const first = stops[0], last = stops.at(-1);
-  if (!first || (panel.contains(event.target as Node) && document.activeElement !== (event.shiftKey ? first : last))) return;
-  event.preventDefault(); (event.shiftKey ? last! : first).focus({ preventScroll: true });
-}
-
 /** One held-back imported external URL awaiting per-item confirmation; hosts render via textContent. */
 export function pendingExternalRow(label: string, hosts: string[], onEnable: () => void): HTMLElement {
   const row = el('<div class="mcb-row mcb-v2-pending-ext"><span></span><span><button type="button" class="mcb-btn">启用</button><button type="button" class="mcb-btn">忽略</button></span></div>');
