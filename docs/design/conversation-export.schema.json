@@ -1,0 +1,650 @@
+{
+  "$defs": {
+    "block": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "children": {
+              "items": {
+                "$ref": "#/$defs/inline"
+              },
+              "type": "array"
+            },
+            "kind": {
+              "const": "paragraph"
+            }
+          },
+          "required": [
+            "kind",
+            "children"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "children": {
+              "items": {
+                "$ref": "#/$defs/inline"
+              },
+              "type": "array"
+            },
+            "kind": {
+              "const": "heading"
+            },
+            "level": {
+              "maximum": 6,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "level",
+            "children"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "code"
+            },
+            "language": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "language",
+            "text"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "blocks": {
+              "items": {
+                "$ref": "#/$defs/block"
+              },
+              "type": "array"
+            },
+            "kind": {
+              "const": "quote"
+            }
+          },
+          "required": [
+            "kind",
+            "blocks"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "blocks": {
+              "items": {
+                "$ref": "#/$defs/block"
+              },
+              "type": "array"
+            },
+            "fold": {
+              "enum": [
+                "+",
+                "-",
+                null
+              ]
+            },
+            "kind": {
+              "const": "callout"
+            },
+            "title": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "type",
+            "title",
+            "fold",
+            "blocks"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "items": {
+                "items": {
+                  "$ref": "#/$defs/block"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "kind": {
+              "const": "list"
+            },
+            "ordered": {
+              "type": "boolean"
+            },
+            "start": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "ordered",
+            "start",
+            "items"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "align": {
+              "items": {
+                "enum": [
+                  "left",
+                  "center",
+                  "right",
+                  null
+                ]
+              },
+              "type": "array"
+            },
+            "header": {
+              "items": {
+                "items": {
+                  "$ref": "#/$defs/inline"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "kind": {
+              "const": "table"
+            },
+            "rows": {
+              "items": {
+                "items": {
+                  "items": {
+                    "$ref": "#/$defs/inline"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "kind",
+            "header",
+            "rows",
+            "align"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "math"
+            },
+            "tex": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "tex"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "alt": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "image"
+            },
+            "url": {
+              "pattern": "^https://",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "alt",
+            "url"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "file"
+            },
+            "name": {
+              "type": "string"
+            },
+            "size": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "name",
+            "size"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "tool"
+            },
+            "label": {
+              "type": "string"
+            },
+            "status": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "label",
+            "status"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "divider"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "text"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "text"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "unsupported"
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "label"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "inline": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "text",
+                "inlineCode"
+              ]
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "text"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "children": {
+              "items": {
+                "$ref": "#/$defs/inline"
+              },
+              "type": "array"
+            },
+            "kind": {
+              "enum": [
+                "strong",
+                "emphasis",
+                "strike"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "children"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "children": {
+              "items": {
+                "$ref": "#/$defs/inline"
+              },
+              "type": "array"
+            },
+            "kind": {
+              "const": "link"
+            },
+            "url": {
+              "pattern": "^https?://",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "url",
+            "children"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "children": {
+              "items": {
+                "$ref": "#/$defs/inline"
+              },
+              "type": "array"
+            },
+            "color": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "const": "highlight"
+            }
+          },
+          "required": [
+            "kind",
+            "color",
+            "children"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "inlineMath"
+            },
+            "tex": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "tex"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "alt": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "image"
+            },
+            "url": {
+              "pattern": "^https://",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "alt",
+            "url"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "break"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "message": {
+      "additionalProperties": false,
+      "properties": {
+        "blocks": {
+          "items": {
+            "$ref": "#/$defs/block"
+          },
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^m[0-9]{4,}$",
+          "type": "string"
+        },
+        "order": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "role": {
+          "enum": [
+            "user",
+            "assistant",
+            "tool",
+            "unknown"
+          ]
+        },
+        "source": {
+          "enum": [
+            "markdown",
+            "dom",
+            "text"
+          ]
+        },
+        "streaming": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "timestamp": {
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "warnings": {
+          "items": {
+            "$ref": "#/$defs/warning"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "order",
+        "role",
+        "timestamp",
+        "source",
+        "streaming",
+        "blocks",
+        "warnings"
+      ],
+      "type": "object"
+    },
+    "warning": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "HISTORY_UNVERIFIED",
+            "HISTORY_PARTIAL",
+            "MESSAGE_CHANGED",
+            "MESSAGE_STREAMING",
+            "ROLE_UNKNOWN",
+            "TEXT_FALLBACK",
+            "MATH_FALLBACK",
+            "TABLE_FALLBACK",
+            "IMAGE_OMITTED",
+            "FILE_METADATA_ONLY",
+            "TOOL_SUMMARY_ONLY",
+            "UNSUPPORTED_BLOCK",
+            "LIMIT_REACHED",
+            "ORDER_UNVERIFIED",
+            "ID_CONFLICT"
+          ]
+        },
+        "count": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "https://github.com/RainbowRain9/muse-enhance/blob/main/docs/design/conversation-export.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "对话导出 JSON Schema v1（EXPORT_DESIGN §9）。format 固定 muse-enhance.conversation；messageCount 必须等于 messages 长度，messages[].order 从 0 连续递增，id 为文件内局部 ID（m0001…），不含宿主消息 ID。",
+  "properties": {
+    "coverage": {
+      "enum": [
+        "verified",
+        "unverified",
+        "partial"
+      ]
+    },
+    "discoveredCount": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "exportedAt": {
+      "format": "date-time",
+      "type": "string"
+    },
+    "format": {
+      "const": "muse-enhance.conversation"
+    },
+    "messageCount": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "messages": {
+      "items": {
+        "$ref": "#/$defs/message"
+      },
+      "type": "array"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "scope": {
+      "enum": [
+        "loaded",
+        "selected",
+        "single"
+      ]
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "warnings": {
+      "items": {
+        "$ref": "#/$defs/warning"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "format",
+    "schemaVersion",
+    "exportedAt",
+    "title",
+    "scope",
+    "coverage",
+    "messageCount",
+    "discoveredCount",
+    "messages",
+    "warnings"
+  ],
+  "title": "Muse Enhance conversation export",
+  "type": "object"
+}

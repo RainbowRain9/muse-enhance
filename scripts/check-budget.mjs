@@ -50,7 +50,11 @@ console.log(JSON.stringify({ bytes, gzip, lines, tooLong }));
 // a bytes-only bump 500 -> 501 kB (gzip 142 kB / 9,760 lines unchanged) on 2026-12-16.
 // Side panel material feature then measured 506.8 kB / 142.9 kB gzip / 9,849 lines; Rain picked ~3% headroom
 // -> 522 kB / 148 kB / 10,150 lines on 2026-12-17.
-if (bytes > 522000 || gzip > 148000 || lines > 10150 || tooLong.length) {
+// v0.22 export batch 1 (collect model + markdown/json core, not yet wired into the bundle):
+// measured 517.9 kB / gzip 145.8 kB / 10,897 lines; bytes/gzip still inside caps (only the
+// export config defaults ship), so per R16 only the line cap rises to measured +~3% -> 11,225.
+// Wiring batches re-measure bytes/gzip then; no end-state pre-raise.
+if (bytes > 522000 || gzip > 148000 || lines > 11225 || tooLong.length) {
   console.error('Release blocked: userscript or source exceeds the §2.4 budget.');
   process.exitCode = 1;
 }

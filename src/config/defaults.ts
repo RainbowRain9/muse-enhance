@@ -1,5 +1,5 @@
 import { clamp, normalizeHex } from '../core/utils';
-import type { ApprovalConfig, CodeBlockConfig, EntryMode, MdPreviewConfig, MuseConfig, PanelConfig, TimelineConfig } from '../types/config';
+import type { ApprovalConfig, CodeBlockConfig, EntryMode, ExportConfig, MdPreviewConfig, MuseConfig, PanelConfig, TimelineConfig } from '../types/config';
 import { BG_PRESETS, FONT_PRESETS, MONO_PRESETS, PHYCAT_THEMES } from './presets';
 
 export const TIMELINE_DEFAULTS: TimelineConfig = {
@@ -46,6 +46,12 @@ export const APPROVAL_DEFAULTS: ApprovalConfig = {
   approvalAlways: true,
   approvalBackground: true,
 };
+export const EXPORT_DEFAULTS: ExportConfig = {
+  exportFormat: 'markdown',
+  exportFrontmatter: true,
+  exportTimestamps: false,
+  exportMessageActions: true,
+};
 export const MAX_CODE_FOLD_AFTER = 200;
 export const MAX_CUSTOM_CSS = 32768;
 
@@ -70,6 +76,7 @@ export const DEFAULTS: MuseConfig = {
   ...PANEL_DEFAULTS,
   ...MD_PREVIEW_DEFAULTS,
   ...APPROVAL_DEFAULTS,
+  ...EXPORT_DEFAULTS,
   width: 1180,
   bubbles: true,
   polish: true,
@@ -170,6 +177,7 @@ const ENUM_CONFIG_SETS: Partial<Record<keyof MuseConfig, ReadonlySet<string>>> =
   themeMode: choices('auto light dark'),
   chatSuggestionStyle: choices('rail pill soft'),
   approvalMode: choices('off trusted all'),
+  exportFormat: choices('markdown json'),
 };
 
 // Slider step is a UI increment, not the precision of an imported value (e.g. lineHeight 1.78).

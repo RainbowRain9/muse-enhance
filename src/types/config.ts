@@ -88,7 +88,15 @@ export interface ApprovalConfig {
   approvalBackground: boolean;
 }
 
-export interface MuseConfig extends CodeBlockConfig, TimelineConfig, PanelConfig, MdPreviewConfig, ApprovalConfig {
+/** 对话导出偏好（EXPORT_DESIGN §13）；图片外链等隐私选项不持久化，每次导出单独确认。 */
+export interface ExportConfig {
+  exportFormat: 'markdown' | 'json';
+  exportFrontmatter: boolean;
+  exportTimestamps: boolean;
+  exportMessageActions: boolean;
+}
+
+export interface MuseConfig extends CodeBlockConfig, TimelineConfig, PanelConfig, MdPreviewConfig, ApprovalConfig, ExportConfig {
   width: number;
   bubbles: boolean;
   polish: boolean;

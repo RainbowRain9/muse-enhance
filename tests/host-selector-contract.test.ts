@@ -38,6 +38,7 @@ const REGISTERED: Record<string, string> = {
   'data-message-author-role': '[data-message-author-role]',
   'data-message-grouped-with-next': '[data-message-grouped-with-next]',
   'data-message-grouped-with-previous': '[data-message-grouped-with-previous]',
+  'data-message-id': '[data-message-id]',
   'data-message-item': '[data-message-item]',
   'data-message-role': '[data-message-role]',
   'data-pel-click': '[data-pel-click]',
@@ -76,7 +77,7 @@ const fixture = `
     <main data-hatch-pane-frame data-hatch-chat-content>
       <div data-hatch-chat-column>
         <div id="hatch-chat-scroll" role="log">
-          <div data-message-item data-message-role="assistant" data-message-author-role="assistant"
+          <div data-message-item data-message-id="m1" data-message-role="assistant" data-message-author-role="assistant"
                data-message-grouped-with-next data-message-grouped-with-previous>
             <span data-message-accessibility-surrogate></span>
             <div class="hatch-chat-groupable-bubble"><div class="hatch-md-code"><div class="hatch-md-code-header"></div></div></div>
