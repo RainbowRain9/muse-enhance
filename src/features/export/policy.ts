@@ -28,9 +28,9 @@ export function imageUrl(raw: string | null | undefined, policy: ImagePolicy, ba
 
 const RESERVED = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
 /** 文件名清洗（§15.4）：NFC、去控制/双向符、非法字符与路径分隔替换、保留名、≤96 码点、空回退；扩展名由格式追加。 */
-export type ExportFileFormat = 'markdown' | 'json' | 'png';
+export type ExportFileFormat = 'markdown' | 'json' | 'png' | 'pdf';
 export function sanitizeFilename(raw: string, format: ExportFileFormat, fallback = 'Muse'): string {
-  const ext = format === 'json' ? '.json' : format === 'png' ? '.png' : '.md';
+  const ext = format === 'json' ? '.json' : format === 'png' ? '.png' : format === 'pdf' ? '.pdf' : '.md';
   let name = (raw ?? '').normalize('NFC')
     // biome-ignore lint/suspicious/noControlCharactersInRegex: 控制/双向符正是要清除的对象
     .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g, '')

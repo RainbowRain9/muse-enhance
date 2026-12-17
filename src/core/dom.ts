@@ -4,7 +4,7 @@ export function mountStyle(id: string, css = ''): HTMLStyleElement {
   return (document.head || document.documentElement).appendChild(sheet);
 }
 export const bounds = (el: Element) => el.getBoundingClientRect();
-export const OWN = '#mcb-root,#mcb-bg-layer,#mcb-native-embed,#mcb-timeline,#mcb-export,#mcb-export-copy'; // own UI: never a blocking overlay (I8)
+export const OWN = '#mcb-root,#mcb-bg-layer,#mcb-native-embed,#mcb-timeline,#mcb-export,#mcb-export-copy,#mcb-export-select'; // own UI: never a blocking overlay (I8)
 export const ROW = '[data-message-item],[data-message-role]';
 export const DIALOG = '[role="dialog"],[aria-modal="true"],dialog[open]';
 export const EDITOR = 'textarea,[contenteditable]:not([contenteditable="false"]),[role="textbox"]';

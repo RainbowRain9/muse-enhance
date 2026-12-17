@@ -5,9 +5,9 @@ import { EXPORT_LIMITS } from './policy';
 
 export interface DiscoverResult { refs: MessageRef[]; coverage: Coverage; warnings: ExportWarning[]; truncated: boolean; container: HTMLElement }
 
-const MSG_SEL = '[data-message-item],[data-message-role],[data-message-author-role]';
+export const MESSAGE_SELECTOR = '[data-message-item],[data-message-role],[data-message-author-role]';
 // 阶段 A 预览跳过的自生/操作/无障碍重复节点（正文语义排除在 blocks.ts）。
-const PREVIEW_SKIP = `${OWN},[data-mcb-actions],.mcb-code-bar,[data-mcb-code-toolbar],button,script,style,[data-message-accessibility-surrogate],.mcb-callout-title,[data-mcb-mark-delim]`;
+const PREVIEW_SKIP = `${OWN},[data-mcb-actions],.mcb-code-bar,[data-mcb-code-toolbar],button,script,style,[data-mcb-export-check],[data-message-accessibility-surrogate],.mcb-callout-title,[data-mcb-mark-delim]`;
 // WeakMap 局部号：同一 DOM 节点跨次发现身份稳定，不依赖内容哈希（同内容两条不去重，§6.3）。
 const localIds = new WeakMap<Element, number>();
 let localSeq = 0;
@@ -68,7 +68,7 @@ export function discoverMessages(root: ParentNode = document): DiscoverResult | 
     ?? root.querySelector<HTMLElement>('#hatch-chat-scroll')
     ?? root.querySelector<HTMLElement>('[role="log"]');
   if (!container) return null;
-  const cands = [...container.querySelectorAll<HTMLElement>(MSG_SEL)].filter((el) => !el.closest(OWN));
+  const cands = [...container.querySelectorAll<HTMLElement>(MESSAGE_SELECTOR)].filter((el) => !el.closest(OWN));
   // 最外层去嵌套：祖先也是候选的消息根只留最外层，嵌套角色节点不重复成条。
   const candSet = new Set(cands);
   const roots = cands.filter((el) => {

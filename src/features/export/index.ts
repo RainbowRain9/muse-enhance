@@ -11,6 +11,8 @@ import { messageRefFor } from './discover';
 import { renderMessageMarkdown } from './markdown';
 import { copyText } from './output';
 import { EXPORT_LIMITS } from './policy';
+import { cancelActivePrint } from './print';
+import { checkSelectionRoute, enterInlineSelection, exitInlineSelection } from './selection';
 
 export { openExportDialog };
 
@@ -29,10 +31,17 @@ function addButton(actions: HTMLElement): void {
   btn.setAttribute('aria-label', '复制为 Markdown');
   btn.title = '复制为 Markdown';
   btn.textContent = 'MD';
-  actions.appendChild(btn);
+  const pick = document.createElement('button');
+  pick.type = 'button';
+  pick.dataset.mcbGen = '1';
+  pick.dataset.mcbExportPick = '1';
+  pick.setAttribute('aria-label', '在对话中选择导出');
+  pick.title = '在对话中选择导出';
+  pick.textContent = '选';
+  actions.append(btn, pick);
 }
 function removeButtons(): void {
-  for (const btn of document.querySelectorAll('[data-mcb-export-btn]')) btn.remove();
+  for (const btn of document.querySelectorAll('[data-mcb-export-btn],[data-mcb-export-pick]')) btn.remove();
   for (const timer of timers.values()) clearTimeout(timer);
   timers.clear();
 }
@@ -63,7 +72,13 @@ function enable(): void {
   abort = new AbortController();
   document.addEventListener('click', (e) => {
     const btn = e.target instanceof Element ? e.target.closest<HTMLButtonElement>('[data-mcb-export-btn]') : null;
-    if (btn) void copySingle(btn);
+    if (btn) { void copySingle(btn); return; }
+    const pick = e.target instanceof Element ? e.target.closest<HTMLButtonElement>('[data-mcb-export-pick]') : null;
+    if (pick && ctx) {
+      const root = pick.closest<HTMLElement>('[data-message-item],[data-message-role]');
+      const config = ctx.getConfig();
+      enterInlineSelection({ preselectElement: root ?? undefined, onExport: (keys) => openExportDialog(config, keys) });
+    }
   }, { signal: abort.signal });
   observer = new MutationObserver((records) => {
     if (!ctx?.getConfig().exportMessageActions) return;
@@ -71,7 +86,7 @@ function enable(): void {
       const el = r.target instanceof HTMLElement ? r.target : null;
       if (!el) continue;
       if (el.hasAttribute('data-mcb-actions')) addButton(el);
-      else el.querySelector('[data-mcb-export-btn]')?.remove();
+      else for (const b of el.querySelectorAll('[data-mcb-export-btn],[data-mcb-export-pick]')) b.remove();
     }
   });
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mcb-actions'], subtree: true });
@@ -89,6 +104,8 @@ function apply(next: FeatureContext): void {
 }
 function dispose(): void {
   disableActions();
+  exitInlineSelection();
+  cancelActivePrint();
   closeExportDialog();
   document.getElementById('mcb-export-copy')?.remove();
   style?.remove(); style = null;
@@ -98,7 +115,7 @@ function dispose(): void {
 export const exportPlugin: FeaturePlugin = {
   id: 'export', name: '对话导出',
   init: apply,
-  onRefresh(next) { checkExportRoute(); apply(next); },
+  onRefresh(next) { checkExportRoute(); checkSelectionRoute(); apply(next); },
   onAppearance: apply,
   dispose,
 };

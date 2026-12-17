@@ -3,7 +3,7 @@ import { HL_EMOJI, type HighlightColor } from '../../runtime/phycat';
 import type { ConversationSnapshot, ExportBlock, ExportInline, ExportMessage } from '../../types/export';
 
 export interface MarkdownOptions { frontmatter: boolean; timestamps: boolean }
-const ROLE_LABEL = { user: '用户', assistant: '助手', tool: '工具', unknown: '未知角色' } as const;
+export const ROLE_LABEL = { user: '用户', assistant: '助手', tool: '工具', unknown: '未知角色' } as const;
 
 const escapeText = (s: string, inTable = false): string => s
   .replace(/\\/g, '\\\\').replace(/([`*[\]<>~$])/g, '\\$1').replace(/==/g, '\\=\\=')

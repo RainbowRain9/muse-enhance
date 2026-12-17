@@ -6,14 +6,15 @@ import type { ExportConfig } from '../../types/config';
 import type { ExportWarning, ExportWarningCode } from '../../types/export';
 import { el, trapTab } from '../../ui/controls';
 import { renderJson } from './json';
-import { renderMarkdown } from './markdown';
+import { ROLE_LABEL, renderMarkdown } from './markdown';
 import type { PngTheme } from './layout';
 import { byteLength, downloadBlob, downloadText } from './output';
 import { generatePng, harvestImages, PngLimitError } from './png';
+import { cancelActivePrint, printSnapshot } from './print';
+import { applySelectionToggle, enterInlineSelection } from './selection';
 import { defaultFilename, EXPORT_LIMITS, pngShardFilename, sanitizeFilename } from './policy';
 import { ExportSession } from './session';
 
-const ROLE_LABEL = { user: '用户', assistant: '助手', tool: '工具', unknown: '未知角色' } as const;
 const WARN_LABEL: Partial<Record<ExportWarningCode, string>> = {
   HISTORY_PARTIAL: '存在未采集的历史消息', MESSAGE_CHANGED: '采集期间消息发生变化', MESSAGE_STREAMING: '包含仍在生成的内容',
   ROLE_UNKNOWN: '部分消息角色无法判定', TEXT_FALLBACK: '部分内容降级为纯文本', MATH_FALLBACK: '部分公式未能恢复 LaTeX 源',
@@ -61,14 +62,15 @@ export function showCopyFallback(text: string): void {
   area.select();
 }
 
-export function openExportDialog(cfg: ExportConfig): HTMLElement | null {
+export function openExportDialog(cfg: ExportConfig, preselected?: ReadonlySet<string>): HTMLElement | null {
   if (current?.root.isConnected) { current.root.querySelector<HTMLElement>('.mcb-export-card')?.focus({ preventScroll: true }); return current.root; }
   const mount = host();
   if (!mount) return null;
   ensureStyle();
   const prevFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
   const session = new ExportSession();
-  let scope: 'loaded' | 'selected' = 'loaded';
+  let scope: 'loaded' | 'selected' = preselected?.size ? 'selected' : 'loaded';
+  let pickAnchor: number | null = null;
   let format: ExportConfig['exportFormat'] = cfg.exportFormat;
   let keepImages = false; // 每次单独确认：默认关、不持久化（§13.3）
   let reviewed = false;
@@ -76,6 +78,7 @@ export function openExportDialog(cfg: ExportConfig): HTMLElement | null {
   let pngTheme: PngTheme = document.documentElement.classList.contains('mcb-dark') ? 'dark' : 'light';
   let pngWidth = 1080;
   let generating = false;
+  let dialogClosed = false;
   let genAbort: AbortController | null = null;
   let shardBlobs: Blob[] = [];
   const root = el(`<div id="mcb-export" class="mcb-export-backdrop" data-mcb-gen="1"><section class="mcb-export-card" role="dialog" aria-modal="true" aria-label="导出对话" tabindex="-1">
@@ -83,16 +86,20 @@ export function openExportDialog(cfg: ExportConfig): HTMLElement | null {
     <div class="mcb-export-status" role="status" aria-live="polite"></div>
     <div class="mcb-export-row"><span>导出范围</span><div class="mcb-export-seg" role="group" aria-label="导出范围">
       <button type="button" data-scope="loaded">全部已加载</button><button type="button" data-scope="selected">勾选消息</button></div>
-      <button type="button" class="mcb-export-btn" data-act="reindex">重新采集</button></div>
+      <span><button type="button" class="mcb-export-btn" data-act="inplace">在对话中选择</button>
+      <button type="button" class="mcb-export-btn" data-act="reindex">重新采集</button></span></div>
     <div class="mcb-export-pick" hidden><div class="mcb-export-row"><span data-pick-count></span><span>
       <button type="button" class="mcb-export-btn" data-act="all">全选</button>
-      <button type="button" class="mcb-export-btn" data-act="none">清空</button></span></div>
+      <button type="button" class="mcb-export-btn" data-act="none">清空</button>
+      <button type="button" class="mcb-export-btn" data-act="invert">反选</button></span></div>
+      <p class="mcb-export-note">Shift 点击可范围选择。</p>
       <div class="mcb-export-list" role="group" aria-label="勾选要导出的消息"></div></div>
     <div class="mcb-export-row"><span>文件格式</span><div class="mcb-export-seg" role="group" aria-label="文件格式">
-      <button type="button" data-format="markdown">Markdown</button><button type="button" data-format="json">JSON</button><button type="button" data-format="png">PNG 长图</button></div></div>
-    <div class="mcb-export-row" data-png-row hidden><span>长图样式</span><div class="mcb-export-seg" role="group" aria-label="长图主题">
+      <button type="button" data-format="markdown">Markdown</button><button type="button" data-format="json">JSON</button><button type="button" data-format="png">PNG 长图</button><button type="button" data-format="pdf">PDF 打印</button></div></div>
+    <p class="mcb-export-note" data-pdf-note hidden>将打开浏览器打印窗口，在里面选择「另存为 PDF」保存；脚本无法确认你是否已经保存。</p>
+    <div class="mcb-export-row" data-png-row hidden><span>视觉样式</span><div class="mcb-export-seg" role="group" aria-label="长图主题">
       <button type="button" data-png-theme="light">浅色</button><button type="button" data-png-theme="dark">深色</button></div>
-      <div class="mcb-export-seg" role="group" aria-label="长图宽度">
+      <div class="mcb-export-seg" role="group" aria-label="长图宽度" data-png-widths>
       <button type="button" data-png-width="720">720</button><button type="button" data-png-width="1080">1080</button><button type="button" data-png-width="1440">1440</button></div></div>
     <div class="mcb-export-shards" hidden></div>
     <label class="mcb-export-field">标题<input type="text" data-field="title" value="Muse 对话导出"></label>
@@ -113,7 +120,7 @@ export function openExportDialog(cfg: ExportConfig): HTMLElement | null {
   const exportBtn = q<HTMLButtonElement>('[data-act="export"]');
   const filenameEl = q<HTMLInputElement>('[data-field="filename"]'), titleEl = q<HTMLInputElement>('[data-field="title"]');
   const opt = (name: string): HTMLInputElement => q<HTMLInputElement>(`[data-opt="${name}"]`);
-  filenameEl.value = defaultFilename(format).replace(/\.(md|json|png)$/, '');
+  filenameEl.value = defaultFilename(format).replace(/\.(md|json|png|pdf)$/, '');
   opt('frontmatter').checked = cfg.exportFrontmatter;
   opt('timestamps').checked = cfg.exportTimestamps;
 
@@ -121,12 +128,18 @@ export function openExportDialog(cfg: ExportConfig): HTMLElement | null {
   const clearShards = (): void => { shardBlobs = []; const box = q('.mcb-export-shards'); box.hidden = true; box.replaceChildren(); };
   const invalidate = (): void => { reviewed = false; genAbort?.abort(); clearShards(); session.invalidate(); };
   const renderList = (): void => {
-    listEl.replaceChildren(...session.refs.map((ref) => {
+    listEl.replaceChildren(...session.refs.map((ref, index) => {
       const row = el('<label class="mcb-export-item"><input type="checkbox"><span></span></label>');
       const box = row.querySelector('input')!;
       box.checked = session.selected.has(ref.key);
       box.dataset.key = ref.key;
-      box.onchange = () => { if (box.checked) session.selected.add(ref.key); else session.selected.delete(ref.key); invalidate(); render(); };
+      box.onclick = (e) => {
+        // 点击后 checked 已翻转，先还原再走统一切换逻辑（与原位勾选同一口径，含 Shift 范围）。
+        box.checked = session.selected.has(ref.key);
+        pickAnchor = applySelectionToggle(session.selected, session.refs.map((r) => r.key), pickAnchor, index, e.shiftKey);
+        for (const b of listEl.querySelectorAll<HTMLInputElement>('input')) b.checked = session.selected.has(b.dataset.key ?? '');
+        invalidate(); render();
+      };
       row.querySelector('span')!.textContent = `${String(ref.order + 1).padStart(2, '0')} ${ROLE_LABEL[ref.role]} ${ref.preview || '（无预览）'}${ref.streaming ? '（生成中）' : ''}`;
       return row;
     }));
@@ -147,8 +160,10 @@ export function openExportDialog(cfg: ExportConfig): HTMLElement | null {
     }
     pickEl.hidden = scope !== 'selected' || !session.found;
     q('[data-pick-count]').textContent = `已选择 ${session.selected.size} / ${n}`;
-    q('[data-ext]').textContent = format === 'json' ? '.json' : format === 'png' ? '.png' : '.md';
-    q('[data-png-row]').hidden = format !== 'png';
+    q('[data-ext]').textContent = format === 'json' ? '.json' : format === 'png' ? '.png' : format === 'pdf' ? '.pdf' : '.md';
+    q('[data-png-row]').hidden = format !== 'png' && format !== 'pdf';
+    q('[data-png-widths]').hidden = format !== 'png';
+    q('[data-pdf-note]').hidden = format !== 'pdf';
     for (const b of root.querySelectorAll<HTMLButtonElement>('[data-png-theme]')) {
       const on = b.dataset.pngTheme === pngTheme;
       b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on));
@@ -170,11 +185,13 @@ export function openExportDialog(cfg: ExportConfig): HTMLElement | null {
     }
     const blocked = generating || shardBlobs.length > 0 || !session.found || stale || count === 0 || (scope === 'loaded' && session.truncated) || session.state === 'collecting';
     exportBtn.disabled = blocked;
-    exportBtn.textContent = generating ? '正在生成长图…'
+    exportBtn.textContent = generating ? (format === 'pdf' ? '正在准备打印…' : '正在生成长图…')
       : session.state === 'collecting' ? '正在采集…'
+      : format === 'pdf' ? `${reviewed && session.snapshot ? '确认打印' : '打印 / 保存 PDF'}（${count} 条）`
       : reviewed && session.snapshot ? `确认导出 ${count} 条` : `导出 ${count} 条`;
   };
   const close = (): void => {
+    dialogClosed = true;
     if (current?.root === root) current = null;
     genAbort?.abort(); genAbort = null; clearShards();
     session.close();
@@ -231,6 +248,21 @@ export function openExportDialog(cfg: ExportConfig): HTMLElement | null {
   };
   const download = (): void => {
     if (format === 'png') { void downloadPng(); return; }
+    if (format === 'pdf') {
+      const snapshot = session.snapshot;
+      if (!snapshot || !session.checkRoute()) { render(); return; }
+      generating = true; render();
+      void printSnapshot(snapshot, {
+        theme: pngTheme, timestamps: opt('timestamps').checked,
+        title: titleEl.value.trim() || 'Muse 对话导出',
+        docTitle: sanitizeFilename(filenameEl.value, 'pdf').replace(/\.pdf$/, ''),
+      }).then(() => { if (dialogClosed) cancelActivePrint(); else close(); }) // 打印文档独立存活，afterprint/超时清理；不提示「已保存」（§11.2）
+        .catch((e: unknown) => {
+          session.limit = e instanceof Error ? e.message : '打印文档生成失败，请改用 Markdown。';
+        })
+        .finally(() => { generating = false; if (current?.root === root) render(); });
+      return;
+    }
     const snapshot = session.snapshot;
     if (!snapshot || !session.checkRoute()) { render(); return; }
     const text = format === 'json' ? renderJson(snapshot)
@@ -249,7 +281,7 @@ export function openExportDialog(cfg: ExportConfig): HTMLElement | null {
     const scopeBtn = t?.closest<HTMLButtonElement>('[data-scope]');
     if (scopeBtn && !scopeBtn.disabled) {
       const next = scopeBtn.dataset.scope as typeof scope;
-      if (next !== scope) { scope = next; if (scope === 'selected') session.selected.clear(); invalidate(); render(); }
+      if (next !== scope) { scope = next; pickAnchor = null; if (scope === 'selected') session.selected.clear(); invalidate(); render(); }
       return;
     }
     const formatBtn = t?.closest<HTMLButtonElement>('[data-format]');
@@ -261,8 +293,16 @@ export function openExportDialog(cfg: ExportConfig): HTMLElement | null {
     const act = t?.closest<HTMLElement>('[data-act]')?.dataset.act;
     if (act === 'close') close();
     else if (act === 'reindex') { session.reindex(); invalidate(); renderList(); render(); }
-    else if (act === 'all') { session.selected = new Set(session.refs.map((r) => r.key)); invalidate(); renderList(); render(); }
-    else if (act === 'none') { session.selected.clear(); invalidate(); renderList(); render(); }
+    else if (act === 'all') { session.selected = new Set(session.refs.map((r) => r.key)); pickAnchor = null; invalidate(); renderList(); render(); }
+    else if (act === 'none') { session.selected.clear(); pickAnchor = null; invalidate(); renderList(); render(); }
+    else if (act === 'invert') {
+      session.selected = new Set(session.refs.map((r) => r.key).filter((k) => !session.selected.has(k)));
+      pickAnchor = null; invalidate(); renderList(); render();
+    } else if (act === 'inplace') {
+      const pre = scope === 'selected' ? new Set(session.selected) : undefined;
+      close();
+      if (!enterInlineSelection({ preselected: pre, onExport: (keys) => openExportDialog(cfg, keys) })) openExportDialog(cfg, pre);
+    }
     else if (act === 'export' && !exportBtn.disabled) { render(); void doExport(); }
   });
   for (const name of ['frontmatter', 'timestamps']) opt(name).onchange = () => { invalidate(); render(); };
@@ -270,6 +310,11 @@ export function openExportDialog(cfg: ExportConfig): HTMLElement | null {
   titleEl.oninput = () => { invalidate(); render(); };
   document.addEventListener('keydown', onKey, true);
   session.index();
+  if (preselected?.size) {
+    const keys = new Set(session.refs.map((r) => r.key));
+    session.selected = new Set([...preselected].filter((k) => keys.has(k)));
+    if (!session.selected.size) scope = 'loaded';
+  }
   mount.appendChild(root);
   current = { root, session, close };
   renderList();

@@ -177,7 +177,7 @@ const ENUM_CONFIG_SETS: Partial<Record<keyof MuseConfig, ReadonlySet<string>>> =
   themeMode: choices('auto light dark'),
   chatSuggestionStyle: choices('rail pill soft'),
   approvalMode: choices('off trusted all'),
-  exportFormat: choices('markdown json png'),
+  exportFormat: choices('markdown json png pdf'),
 };
 
 // Slider step is a UI increment, not the precision of an imported value (e.g. lineHeight 1.78).

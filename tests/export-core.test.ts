@@ -457,7 +457,8 @@ describe('policy：URL、文件名、配置', () => {
     expect(once.exportTimestamps).toBeUndefined();
     expect(once.exportMessageActions).toBeUndefined();
     expect(sanitizeConfigPatch({ exportFormat: 'png' }, ALL_CONFIG_KEYS).patch.exportFormat).toBe('png');
-    expect(sanitizeConfigPatch({ exportFormat: 'pdf' }, ALL_CONFIG_KEYS).patch.exportFormat).toBeUndefined();
+    expect(sanitizeConfigPatch({ exportFormat: 'pdf' }, ALL_CONFIG_KEYS).patch.exportFormat).toBe('pdf');
+    expect(sanitizeConfigPatch({ exportFormat: 'docx' }, ALL_CONFIG_KEYS).patch.exportFormat).toBeUndefined();
     expect(sanitizeConfigPatch(once, ALL_CONFIG_KEYS).patch).toEqual(once);
     for (const key of Object.keys(EXPORT_DEFAULTS)) {
       expect(THEME_KEYS as readonly string[]).not.toContain(key);

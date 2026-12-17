@@ -2,7 +2,7 @@
 // 快照块模型 → 绘制指令行 → 安全分片。纯函数：文本测量由调用方注入（Canvas measureText），
 // 不读 DOM、不截图宿主页面；正文只进绘制指令，不落盘。超分片上限抛 PngLimitError，绝不静默截断。
 import type { ConversationSnapshot, ExportBlock, ExportInline } from '../../types/export';
-import { exportScopeNote } from './markdown';
+import { exportScopeNote, ROLE_LABEL } from './markdown';
 
 export type PngTheme = 'light' | 'dark';
 export interface PngRun { text: string; w: number; bold?: boolean; italic?: boolean; mono?: boolean; strike?: boolean; link?: boolean; hl?: string | null }
@@ -32,7 +32,6 @@ export const fontOf = (size: number, r: { bold?: boolean; italic?: boolean; mono
 export const shardHeightCap = (width: number, conservative = false): number =>
   Math.min(conservative ? 4096 : 8192, Math.floor((conservative ? 4_000_000 : 8_000_000) / width));
 
-const ROLE_LABEL = { user: '用户', assistant: '助手', tool: '工具', unknown: '未知角色' } as const;
 const CALLOUT_LABEL: Record<string, string> = {
   note: '备注', abstract: '摘要', info: '信息', todo: '待办', tip: '提示', success: '成功',
   question: '问题', warning: '注意', failure: '失败', danger: '危险', bug: '缺陷', example: '示例', quote: '引用',

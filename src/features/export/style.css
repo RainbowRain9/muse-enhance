@@ -77,3 +77,45 @@ button[data-mcb-export-btn]:hover, button[data-mcb-export-btn]:focus-visible { o
 }
 .mcb-export-shards { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
 .mcb-export-shards .mcb-export-note { flex-basis: 100%; margin: 0; }
+/* 原位勾选（§12.5）：复选框贴消息左上角，操作条固定底部；仅勾选模式期间存在。 */
+button.mcb-export-check {
+  position: absolute; top: 8px; left: 8px; z-index: 5; width: 30px; height: 30px; padding: 0;
+  border-radius: 999px; border: 2px solid var(--mcb-accent, #4d6bfe); cursor: pointer;
+  background: var(--v2-bg, #fff); color: #fff; font: 700 16px/1 sans-serif;
+  touch-action: manipulation; user-select: none; -webkit-touch-callout: none;
+  box-shadow: 0 2px 8px #0003;
+}
+button.mcb-export-check.is-on { background: var(--mcb-accent, #4d6bfe); }
+button.mcb-export-check:focus-visible { outline: 2px solid var(--mcb-accent, #4d6bfe); outline-offset: 2px; }
+[data-mcb-export-selected] { outline: 2px solid var(--mcb-accent, #4d6bfe); outline-offset: -2px; }
+#mcb-export-select {
+  --ex-fg: var(--mcb-fg, #1f2328); --ex-muted: var(--mcb-muted, #636e83);
+  --ex-bg: var(--v2-bg, #fff); --ex-border: var(--mcb-border, #1418201a);
+  --ex-input: var(--mcb-input-bg, #0f172a0b); --ex-accent: var(--mcb-accent, #4d6bfe);
+  position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: max(16px, env(safe-area-inset-bottom)); z-index: 2147483001;
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center;
+  max-width: min(680px, calc(100vw - 24px)); box-sizing: border-box;
+  background: var(--ex-bg); color: var(--ex-fg); border: 1px solid var(--ex-border);
+  border-radius: 14px; box-shadow: 0 12px 40px #0003; padding: 10px 12px;
+  font: 13px/1.55 var(--mcb-font-body, var(--mcb-ui-font, sans-serif));
+}
+html.mcb-dark #mcb-export-select {
+  --ex-fg: var(--mcb-fg, #e8eaed); --ex-muted: var(--mcb-muted, #9aa3af);
+  --ex-bg: var(--v2-bg, #1a1d24); --ex-border: var(--mcb-border, #ffffff1f);
+  --ex-input: var(--mcb-input-bg, #ffffff11); color-scheme: dark;
+}
+.mcb-export-select-count { font-weight: 650; }
+.mcb-export-select-hint { color: var(--ex-muted); font-size: 12px; }
+#mcb-export-select .mcb-export-btn { background: var(--ex-input); }
+#mcb-export-select .mcb-export-primary:disabled { opacity: .45; cursor: default; }
+.mcb-export-seg { flex-wrap: wrap; }
+@media (max-width: 640px) {
+  button.mcb-export-check { width: 40px; height: 40px; }
+  .mcb-export-select-hint { display: none; }
+  #mcb-export-select { left: 12px; right: 12px; transform: none; max-width: none; }
+  #mcb-export-select :is(.mcb-export-btn, .mcb-export-primary) { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #mcb-export-select, button.mcb-export-check { animation: none; transition: none; }
+}

@@ -59,7 +59,10 @@ console.log(JSON.stringify({ bytes, gzip, lines, tooLong }));
 // v0.23 export batch 1 (PNG long-image layout + canvas draw/encode, dialog theme/width/shards):
 // measured 613.7 kB / gzip 172.5 kB / 12,023 lines after dedupe (layout+png 503 lines, at the
 // low end of design §16.2 estimates), caps -> measured +~3% per R16; PDF batch re-measures.
-if (bytes > 632000 || gzip > 177500 || lines > 12380 || tooLong.length) {
+// v0.23 export batch 2 (PDF print document + in-place selection with range/long-press):
+// measured 642.7 kB / gzip 179.6 kB / 12,627 lines after dedupe (ROLE_LABEL and the message
+// selector unified across export modules), caps -> measured +~3% per R16.
+if (bytes > 662000 || gzip > 185000 || lines > 13000 || tooLong.length) {
   console.error('Release blocked: userscript or source exceeds the §2.4 budget.');
   process.exitCode = 1;
 }
