@@ -350,6 +350,11 @@ describe('side panel material customization', () => {
     expect(runtimeCss).toMatch(/--mcb-pn-paper: #fafbff/);
     expect(runtimeCss).toContain('--mcb-pn-bg');
     expect(runtimeCss).toContain(':not(.mcb-panel-on)');
+    // Regression (2026-12-17 real device): flush full-height side list must not get a frame.
+    expect(runtimeCss).toContain(
+      'html.mcb-panel-on :is([data-mcb-bg-side="1"], [data-testid="hatch-side-chats-panel-shell"] nav) { border: 0 !important; border-radius: 0 !important; box-shadow: none !important; outline: none !important; }',
+    );
+    expect(runtimeCss).toContain('html.mcb-panel-on [data-hatch-status-panel-surface] {');
     expect(read('src/runtime/style.css')).toMatch(/html\.mcb-dark \{ --mcb-pn-paper: #181c28;/);
   });
   it('layout tab exposes panel toggles and independent controls', () => {

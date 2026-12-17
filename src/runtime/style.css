@@ -88,15 +88,20 @@ html.mcb-phycat { --mcb-pn-tint: var(--phycat-primary, var(--mcb-accent)); }
 html.mcb-dark { --mcb-pn-paper: #181c28; --mcb-pn-edge: rgb(255 255 255 / .14); --mcb-pn-shade: rgb(0 0 0 / .36); }
 html.mcb-panel-on :is([data-mcb-bg-side="1"], [data-testid="hatch-side-chats-panel-shell"] nav, [data-hatch-status-panel-surface]) {
   background: var(--mcb-pn-bg, var(--mcb-glass-side)) !important;
+  -webkit-backdrop-filter: var(--mcb-pn-backdrop, var(--mcb-msg-backdrop)) !important; backdrop-filter: var(--mcb-pn-backdrop, var(--mcb-msg-backdrop)) !important;
+}
+/* Full-height flush side list: material only, no frame — an all-around border/radius/shadow
+   reads as a stray border line around the panel (real-device report 2026-12-17). */
+html.mcb-panel-on :is([data-mcb-bg-side="1"], [data-testid="hatch-side-chats-panel-shell"] nav) { border: 0 !important; border-radius: 0 !important; box-shadow: none !important; outline: none !important; }
+html.mcb-panel-on [data-hatch-status-panel-surface] {
   border-radius: var(--mcb-pn-radius, 16px) !important;
   border: 1px solid var(--mcb-pn-border, var(--mcb-glass-border)) !important;
   box-shadow: var(--mcb-pn-shadow, none) !important;
-  -webkit-backdrop-filter: var(--mcb-pn-backdrop, var(--mcb-msg-backdrop)) !important; backdrop-filter: var(--mcb-pn-backdrop, var(--mcb-msg-backdrop)) !important;
 }
 @media (prefers-reduced-transparency: reduce) { html.mcb-panel-on :is([data-mcb-bg-side="1"], [data-testid="hatch-side-chats-panel-shell"] nav, [data-hatch-status-panel-surface]) { background: var(--mcb-pn-paper) !important; } }
 html.mcb-bg-on.mcb-bg-scope-global:not(.mcb-panel-on) :is([data-mcb-bg-side="1"], [data-hatch-status-panel-surface]) {
   background-color: var(--mcb-side-bg, var(--mcb-glass-side)) !important; background-image: none !important;
-  border-color: var(--mcb-side-border, var(--mcb-glass-border)) !important; -webkit-backdrop-filter: var(--mcb-msg-backdrop) !important; backdrop-filter: var(--mcb-msg-backdrop) !important;
+  border-color: #0000 !important; -webkit-backdrop-filter: var(--mcb-msg-backdrop) !important; backdrop-filter: var(--mcb-msg-backdrop) !important;
 }
 html.mcb-bg-scope-global.mcb-side-fg :is([data-mcb-bg-side="1"], [data-hatch-status-panel-surface]) { color: var(--mcb-side-fg) !important; }
 html.mcb-bg-scope-global.mcb-side-fg :is([data-mcb-bg-side="1"], [data-hatch-status-panel-surface]) :is(p,span,div,a,li,h1,h2,h3,h4,label,small,strong,svg):not(#mcb-root,#mcb-root *,[role="dialog"],[role="dialog"] *,[role="tablist"],[role="tablist"] *) { color: inherit; }
