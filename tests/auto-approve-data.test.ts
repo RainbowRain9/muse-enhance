@@ -726,4 +726,27 @@ describe('能力探测', () => {
     document.body.append(el);
     expect(approvalDataLevel()).toBe('A');
   });
+
+  it('C 级不永久缓存：首次扫描早于 hydration 时，fiber 挂载后恢复 A 级（修复信任按钮不生效）', () => {
+    expect(approvalDataLevel()).toBe('C');
+    const el = withFiber(document.createElement('div'), { memoizedProps: {} });
+    document.body.append(el);
+    expect(approvalDataLevel()).toBe('A');
+  });
+
+  it('沙箱节点看不到 fiber 时经 unsafeWindow 映射页面节点读 A 级（动作卡信任按钮生效的前提）', () => {
+    const { node } = tree({ current: ordinary() });
+    const pageEl = withFiber(document.createElement('div'), node);
+    const sandboxEl = document.createElement('div');
+    document.body.append(sandboxEl);
+    const g = globalThis as { unsafeWindow?: unknown };
+    g.unsafeWindow = { document: { evaluate: () => ({ singleNodeValue: pageEl }) } };
+    try {
+      expect(Object.keys(sandboxEl).some((k) => k.startsWith('__reactFiber$'))).toBe(false);
+      expect(canReadFibers()).toBe(true);
+      expect(marksFor(sandboxEl)).toMatchObject({ approvalId: 'a1', found: true, purchase: false });
+    } finally {
+      delete g.unsafeWindow;
+    }
+  });
 });

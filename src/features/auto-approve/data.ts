@@ -241,9 +241,48 @@ function writeOption(button: Element, mark: OptionMark | null): void {
   for (const [field, name] of Object.entries(OPTION_ATTRS) as [keyof OptionMark, string][]) setAttr(button, name, mark?.[field]);
 }
 
+// 油猴沙箱（Chrome isolated world）看不到页面对象上的 __reactFiber$ 扩展属性，但 canReadFibers 探测到的页面
+// 实际有 fiber（否则 A 级退化为 C 级：动作卡 purchase 恒为 null，信任按钮永远不生效）。经 unsafeWindow 按
+// XPath 找回同一 DOM 节点的页面世界包装；成功后按沙箱节点缓存（节点身份不变，移动/重绘后仍指向同一页面节点）。
+const fiberKeyOf = (el: Element): string | undefined => Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
+const xpathOf = (el: Element): string => {
+  const parts: string[] = [];
+  for (let cur: Element | null = el; cur; cur = cur.parentElement) {
+    let i = 1;
+    for (let sib = cur.previousElementSibling; sib; sib = sib.previousElementSibling) if (sib.tagName === cur.tagName) i++;
+    parts.push(`${cur.tagName.toLowerCase()}[${i}]`);
+  }
+  return `/${parts.join('/')}`;
+};
+const pageEls = new WeakMap<Element, Element>();
+const pageWindow = (): Window | null => {
+  try {
+    const uw = (globalThis as { unsafeWindow?: Window }).unsafeWindow;
+    return uw && uw !== window && uw.document ? uw : null;
+  } catch {
+    return null;
+  }
+};
+function pageElement(el: Element): Element | null {
+  const cached = pageEls.get(el);
+  if (cached) return cached;
+  try {
+    const uw = pageWindow();
+    if (!uw || !el.isConnected) return null;
+    const node = uw.document.evaluate(xpathOf(el), uw.document, null, 1, null).singleNodeValue;
+    if (node?.nodeType === 1) {
+      pageEls.set(el, node as Element);
+      return node as Element;
+    }
+  } catch { /* fall through to null */ }
+  return null;
+}
 export const fiberOf = (el: Element): ReactFiber | null => {
-  const key = Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
-  return key ? (el as unknown as Record<string, ReactFiber>)[key] : null;
+  const key = fiberKeyOf(el);
+  if (key) return (el as unknown as Record<string, ReactFiber>)[key];
+  const page = pageElement(el);
+  const pageKey = page ? fiberKeyOf(page) : undefined;
+  return pageKey ? (page as unknown as Record<string, ReactFiber>)[pageKey] : null;
 };
 
 function onChatCard(el: Element): boolean {
@@ -381,9 +420,15 @@ export const forceApprovalDataLevel = (level: ApprovalDataLevel | null): void =>
 /** A 级探测：页面上 React 管理的节点能否在当前执行环境看到 fiber 键。 */
 export function canReadFibers(doc: Document = document): boolean {
   const nodes = doc.querySelectorAll('[data-testid], main div, body div');
-  let checked = 0;
+  let checked = 0, pageProbes = 0;
   for (const n of nodes) {
-    if (fiberOf(n)) return true;
+    if (fiberKeyOf(n)) return true;
+    // 沙箱不可见时最多映射前 4 个节点，避免 hydration 前每帧 60 次 XPath 探测
+    if (pageProbes < 4 && pageWindow()) {
+      const page = pageElement(n);
+      if (page && fiberKeyOf(page)) return true;
+      pageProbes++;
+    }
     if (++checked >= 60) break;
   }
   return false;
@@ -391,9 +436,12 @@ export function canReadFibers(doc: Document = document): boolean {
 
 export function approvalDataLevel(): ApprovalDataLevel {
   if (forcedLevel) return forcedLevel;
-  if (cachedLevel) return cachedLevel;
-  cachedLevel = canReadFibers() ? 'A' : document.documentElement.hasAttribute(BRIDGE_ATTR) ? 'B' : 'C';
-  return cachedLevel;
+  if (cachedLevel === 'A' || cachedLevel === 'B') return cachedLevel;
+  const level = canReadFibers() ? 'A' : document.documentElement.hasAttribute(BRIDGE_ATTR) ? 'B' : 'C';
+  // C 不缓存：插件在 document-start 首次扫描时页面还没 hydration（无 fiber），若把早期 C 钉死，
+  // 动作卡的 purchase 永远 null，信任按钮就再也不会触发点击；A / B 之后固定缓存。
+  if (level !== 'C') cachedLevel = level;
+  return level;
 }
 
 // ---- 级别感知的读面（AA3 的 card/click 只用这一组） ----

@@ -9,6 +9,8 @@ import { stillAllowed, type ScanCtx } from '../src/features/auto-approve/click';
 import { cardOf } from '../src/features/auto-approve/card';
 import { cardKey } from '../src/features/auto-approve/labels';
 import type { ReactFiber } from '../src/features/auto-approve/data';
+import { resetApprovalDataLevel } from '../src/features/auto-approve/data';
+import { APPROVAL_RULES_KEY, saveApprovalRules, loadApprovalRules } from '../src/core/approval-store';
 import { ALL_CONFIG_KEYS, sanitizeConfigPatch } from '../src/config/defaults';
 import type { MuseConfig } from '../src/types/config';
 
@@ -240,6 +242,45 @@ describe('扫描与点击流程（AA3）', () => {
     scanNow();
     HTMLElement.prototype.click = orig;
     expect(clicks).toBe(0);
+  });
+
+  it('首帧早于 hydration 的 C 级探测不钉死：动作卡命中信任规则后补点（浮层信任按钮生效）', async () => {
+    resetApprovalDataLevel();
+    approvalPlugin.init?.(pluginCtxOf());
+    scanNow(); // empty document: early probe returns C and must not be cached forever
+    const prevRules = localStorage.getItem(APPROVAL_RULES_KEY);
+    saveApprovalRules({
+      ...loadApprovalRules(),
+      actions: [{ id: 'rule-action-1', title: '允许Kain在Cloudflare中运行 Cloudflare API 代码', chats: [], on: true }],
+    });
+    try {
+      const approval = {
+        approvalId: 'appr-action-1',
+        policySubject: '',
+        host: '',
+        payloadPreview: '',
+        decisionOptions: ['allow_once', 'deny'],
+        serverPresentation: { decisionOptions: [opt('allow_once', 'allow_once', '允许'), DENY_OPT] },
+      };
+      const { buttons } = grantCard({ approval, text: '允许Kain在Cloudflare中运行 Cloudflare API 代码？' });
+      const clicked: Element[] = [];
+      const orig = HTMLElement.prototype.click;
+      HTMLElement.prototype.click = function (this: HTMLElement) {
+        clicked.push(this);
+        return orig.call(this);
+      };
+      try {
+        scanNow();
+        await flushStore();
+      } finally {
+        HTMLElement.prototype.click = orig;
+      }
+      expect(clicked).toEqual([buttons[0]]);
+    } finally {
+      if (prevRules == null) localStorage.removeItem(APPROVAL_RULES_KEY);
+      else localStorage.setItem(APPROVAL_RULES_KEY, prevRules);
+      resetApprovalDataLevel();
+    }
   });
 
   it('无标记的文本回退卡：网站卡被点、非网站卡不点（清单 10）', () => {
