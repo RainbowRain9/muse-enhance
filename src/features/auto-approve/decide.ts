@@ -69,10 +69,16 @@ export function takesTextRules({ state, policy, menu, buttons }: { state: string
   return grants.length === 1 && buttons.every((b) => grants.includes(b) || optionRole(b) === 'deny');
 }
 
-// The button to click for the setting. Once data has been read, "once" never falls back to an always button
-export function clickTarget(buttons: PickedButtons | null, preferAlways: boolean): HTMLElement | null {
+/** 按钮选择策略：prefer* 是偏好（可回退另一档），requireOnce 是授权上限（astra P0-2），只许已确认的 once。 */
+export type ButtonStrategy = 'preferAlways' | 'preferOnce' | 'requireOnce';
+
+// The button to click for the setting. requireOnce（用户「仅此一次」）永不回退 always：无 once 返回 null。
+// preferOnce 保留上游语义：读过数据后不回退文案 always，无数据时可回退。
+export function clickTarget(buttons: PickedButtons | null, strategy: ButtonStrategy | boolean): HTMLElement | null {
   if (!buttons) return null;
-  if (preferAlways) return buttons.always || buttons.once;
+  const mode: ButtonStrategy = strategy === true ? 'preferAlways' : strategy === false ? 'preferOnce' : strategy;
+  if (mode === 'requireOnce') return buttons.once;
+  if (mode === 'preferAlways') return buttons.always || buttons.once;
   return buttons.once || (buttons.data ? null : buttons.always);
 }
 
@@ -90,6 +96,7 @@ export function samePick(before: PickedButtons, after: PickedButtons | null, tar
 // "仅此一次". card.purchase is null when data.ts gave no fresh answer for the card: an action card may then be a checkout
 // whose wording the text rule misses, so only website cards keep the usual rules
 export function canAutoApprove(settings: ApprovalPolicy, card: ApprovalCardInfo, onceOnly: boolean): boolean {
+  if (settings.mode === 'off') return false;
   if (onceOnly) return true;
   if (isPurchase(card)) return false;
   if (card.purchase == null && !card.host && !card.site) return false;

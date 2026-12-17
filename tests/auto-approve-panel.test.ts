@@ -303,7 +303,10 @@ describe('作用域按钮（浮层）', () => {
     panel!.querySelector<HTMLButtonElement>('.aa-scopes button')!.click();
     await flush();
     expect(scanRequested).toBe(true);
-    expect(loadApprovalState().allowOnce).toEqual([waitKey]);
+    // 一次性授权绑具体审批实例落盘（astra P0-1）：记录带 approvalId，不再是纯业务键
+    expect(loadApprovalState().allowOnce).toHaveLength(1);
+    expect(loadApprovalState().allowOnce[0].key).toBe(waitKey);
+    expect(loadApprovalState().allowOnce[0].approvalId).toBeTruthy();
     // 立即扫描：卡被点一次，allowOnce 被消费移除；再来一轮不再点（恰好一次）
     let clicks = 0;
     const orig = HTMLElement.prototype.click;
@@ -315,7 +318,7 @@ describe('作用域按钮（浮层）', () => {
       scanNow();
       await flush();
       expect(clicks).toBe(1);
-      expect(loadApprovalState().allowOnce).not.toContain(waitKey);
+      expect(loadApprovalState().allowOnce).toEqual([]);
       scanNow();
       await flush();
       expect(clicks).toBe(1);

@@ -598,7 +598,7 @@ describe('sanitizeApprovalRules / sanitizeApprovalState（上游 import/export �
     }));
     const out = sanitizeApprovalState({
       log: rows,
-      allowOnce: ['a', '', 7, 'b'],
+      allowOnce: ['a', '', 7, { key: 'k', approvalId: 'appr-1', ts: 5 }],
       dismissed: ['d'],
       approvals: 3,
       museChats: ['Chat A', 42],
@@ -607,7 +607,7 @@ describe('sanitizeApprovalRules / sanitizeApprovalState（上游 import/export �
     });
     expect(out.log.length).toBe(LOG_LIMIT);
     expect(out.log[0]).toEqual({ ts: 0, key: 'k0', result: 'pending' });
-    expect(out.allowOnce).toEqual(['a', 'b']);
+    expect(out.allowOnce).toEqual([{ key: 'k', approvalId: 'appr-1', ts: 5 }]);
     expect(out.dismissed).toEqual(['d']);
     expect(out.approvals).toBe(3);
     expect(out.museChats).toEqual(['Chat A']);
@@ -835,7 +835,7 @@ describe('属性测试', () => {
               false,
             ),
           ).toBe(false);
-          expect(canAutoApprove(settings, card, true)).toBe(true); // 仅此一次是唯一出口
+          expect(canAutoApprove(settings, card, true)).toBe(mode !== 'off'); // 仅此一次是唯一出口；off 时零点击（astra P0-3）
         }
       },
       { runs: 300, seed: 0xaa11 },
@@ -1078,7 +1078,7 @@ describe('approval-store 存储', () => {
 
     const state: ApprovalState = {
       ...emptyApprovalState(),
-      allowOnce: ['k'],
+      allowOnce: [{ key: 'k', approvalId: 'appr-1', ts: 1 }],
       approvals: 2,
       log: [{ ts: 1, key: 'k', result: 'allowed' }],
     };

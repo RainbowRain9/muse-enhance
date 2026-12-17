@@ -81,9 +81,11 @@ export interface ApprovalLogEntry {
   waitingInput?: Record<string, string>; inputChanged?: boolean; conflictsWith?: string[];
 }
 export interface UnreadableState { count: number; lastSeen: number; lang: string }
+/** 一次性授权记录：绑定具体审批实例（approvalId），业务键只作辅助核对，不单独构成授权。 */
+export interface OnceGrant { key: string; approvalId: string; ts: number }
 export interface ApprovalState {
   log: ApprovalLogEntry[];
-  allowOnce: string[];
+  allowOnce: OnceGrant[];
   dismissed: string[];
   approvals: number;
   museChats: string[];
@@ -171,7 +173,17 @@ export function sanitizeApprovalState(raw: unknown, limit = LOG_LIMIT): Approval
     if (entry) out.log.push(entry);
     if (out.log.length >= limit) break;
   }
-  out.allowOnce = strList(r.allowOnce, 64);
+  // 旧版 allowOnce 是纯业务键字符串数组：无实例身份，安全失效（astra P0-1），只保留绑 approvalId 的记录
+  if (Array.isArray(r.allowOnce)) {
+    const seen = new Set<string>();
+    for (const g of r.allowOnce as Record<string, unknown>[]) {
+      if (!g || typeof g !== 'object' || typeof g.key !== 'string' || !g.key || typeof g.approvalId !== 'string' || !g.approvalId) continue;
+      if (seen.has(g.approvalId)) continue;
+      seen.add(g.approvalId);
+      out.allowOnce.push({ key: g.key.slice(0, 512), approvalId: g.approvalId.slice(0, 200), ts: typeof g.ts === 'number' && Number.isFinite(g.ts) ? Math.max(0, Math.floor(g.ts)) : 0 });
+      if (out.allowOnce.length >= 64) break;
+    }
+  }
   out.dismissed = strList(r.dismissed, 512);
   out.museChats = strList(r.museChats, 200).map((c) => c.slice(0, 200));
   out.purchasePolicies = strList(r.purchasePolicies, 100).map((c) => c.slice(0, 200));
@@ -190,3 +202,11 @@ export function sanitizeApprovalState(raw: unknown, limit = LOG_LIMIT): Approval
 
 /** 深拷贝工具：规则合并函数与属性测试都要「入参不被改写」的克隆。 */
 export const cloneRules = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+
+/** 一次性授权是否属于这张卡：approvalId 必须严格相等，业务键也须一致；无 ID 的卡永不匹配持久化授权。 */
+export function onceGrantMatches(grant: OnceGrant, key: string, approvalId?: string): boolean {
+  return !!approvalId && grant.approvalId === approvalId && grant.key === key;
+}
+export function findOnceGrant(grants: OnceGrant[], key: string, approvalId?: string): OnceGrant | null {
+  return grants.find((g) => onceGrantMatches(g, key, approvalId)) ?? null;
+}

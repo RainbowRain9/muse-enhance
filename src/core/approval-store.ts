@@ -7,7 +7,8 @@ import {
   LOG_LIMIT, cardKey, sanitizeApprovalRules, sanitizeApprovalState,
   bareHost, hostMatches, newId,
 } from '../config/approval-rules';
-import type { ActionRule, ApprovalLogEntry, ApprovalRules, ApprovalState, ChatRule, SiteRule, WaitingItem } from '../config/approval-rules';
+import { findOnceGrant } from '../config/approval-rules';
+import type { ActionRule, ApprovalLogEntry, ApprovalRules, ApprovalState, ChatRule, OnceGrant, SiteRule, WaitingItem } from '../config/approval-rules';
 import { notifySave, readJsonCached, writeJson } from './storage';
 
 export const APPROVAL_RULES_KEY = 'muse-enhance:approval-rules:v1';
@@ -268,4 +269,47 @@ export function addWaiting(waiting: Map<string, WaitingItem>, item: WaitingItem,
   if (!prev) return void waiting.set(item.key, item);
   const inputChanged = !!prev.inputChanged || !!item.inputChanged || !sameInput(ruleInput(prev), ruleInput(item));
   waiting.set(item.key, { ...(keepEarlier ? prev : item), ...mergeCards(prev, item), ...(inputChanged && { inputChanged: true }) });
+}
+
+// ---- 一次性授权（astra P0-1）：有 approvalId 的绑实例持久化；无稳定 ID 的只存内存，
+// 只供当前页面刚选中的那张卡使用，不跨页面/标签恢复，短时过期、单次消费。
+export const ONCE_MEMORY_TTL_MS = 60000;
+const memoryOnce = new Map<string, { key: string; ts: number }>();
+const pruneMemoryOnce = (now: number) => { for (const [t, g] of memoryOnce) if (now - g.ts > ONCE_MEMORY_TTL_MS) memoryOnce.delete(t); };
+export function grantOnceMemory(key: string, now = Date.now()): string {
+  pruneMemoryOnce(now);
+  const token = `mem:${newId()}`;
+  memoryOnce.set(token, { key, ts: now });
+  return token;
+}
+export const hasMemoryOnce = (token: string): boolean => memoryOnce.has(token);
+export function clearMemoryOnce(): void { memoryOnce.clear(); }
+/** 这张卡可用的一次性授权令牌：有 ID 查持久化记录（严格匹配），无 ID 查内存授权。无则 null。 */
+export function matchOnceGrant(key: string, approvalId?: string, now = Date.now()): string | null {
+  if (approvalId) {
+    const grant = findOnceGrant(loadApprovalState().allowOnce, key, approvalId);
+    return grant ? `id:${grant.approvalId}` : null;
+  }
+  pruneMemoryOnce(now);
+  for (const [token, g] of memoryOnce) if (g.key === key) return token;
+  return null;
+}
+/** 点击前认领授权：同步从存储/内存移除，防同页重复与跨标签二次消费。认领不到返回 false。 */
+export function claimOnceGrant(token: string): boolean {
+  if (token.startsWith('mem:')) return memoryOnce.delete(token);
+  if (!token.startsWith('id:')) return false;
+  const approvalId = token.slice(3);
+  const data = loadApprovalState();
+  if (!data.allowOnce.some((g) => g.approvalId === approvalId)) return false;
+  return saveApprovalState({ ...data, allowOnce: data.allowOnce.filter((g) => g.approvalId !== approvalId) });
+}
+/** 点击被复核拒绝后把认领的授权放回去（同一实例仍可再试）；已存在则不重复。 */
+export function restoreOnceGrant(token: string, key: string, now = Date.now()): void {
+  if (token.startsWith('mem:')) { if (!memoryOnce.has(token)) memoryOnce.set(token, { key, ts: now }); return; }
+  if (!token.startsWith('id:')) return;
+  const approvalId = token.slice(3);
+  const data = loadApprovalState();
+  if (data.allowOnce.some((g) => g.approvalId === approvalId)) return;
+  const grant: OnceGrant = { key, approvalId, ts: now };
+  saveApprovalState({ ...data, allowOnce: [...data.allowOnce, grant].slice(-64) });
 }

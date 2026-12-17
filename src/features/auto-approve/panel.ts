@@ -3,7 +3,7 @@
 // 列出每一项与作用范围按钮；没有待决项时不出现。购买类只有「仅此一次」。信任后立即
 // 请求一次全量扫描把卡点掉（mcb:aa-scan）。解释文案并入 EXT8 的 explainApproval 语义。
 
-import { addChatRule, loadApprovalRules, patchApprovalRules, patchApprovalState, ruleChange } from '../../core/approval-store';
+import { addChatRule, grantOnceMemory, loadApprovalRules, patchApprovalRules, patchApprovalState, ruleChange } from '../../core/approval-store';
 import { approvalCss as css } from '../../styles';
 import { mountStyle, OWN } from '../../core/dom';
 import { isPurchase, type ApprovalCardInfo } from './labels';
@@ -50,7 +50,11 @@ export function scopeOptions(item: WaitingItem): string[] {
 // 依選的範圍加進信任清單；「仅此一次」交给扫描把卡点掉，但不记住
 async function allowPending(item: WaitingItem, scope: string): Promise<void> {
   if (scope === 'once') {
-    await patchApprovalState((data) => (data.allowOnce.includes(item.key) ? null : { allowOnce: [...new Set([...data.allowOnce, item.key])] }));
+    // 绑具体审批实例（astra P0-1）：有 approvalId 持久化记录；无稳定 ID 只给内存授权，不跨页面恢复
+    if (item.approvalId) {
+      const grant = { key: item.key, approvalId: item.approvalId, ts: Date.now() };
+      await patchApprovalState((data) => (data.allowOnce.some((g) => g.approvalId === grant.approvalId) ? null : { allowOnce: [...data.allowOnce, grant].slice(-64) }));
+    } else grantOnceMemory(item.key);
   } else if (scope === 'chat') {
     patchApprovalRules((rules) => ({ chats: addChatRule(rules.chats, item.chat || '') }));
   } else {

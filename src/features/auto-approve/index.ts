@@ -8,14 +8,14 @@
 import { cleanText } from '../../config/approval-rules';
 import type { WaitingItem } from '../../config/approval-rules';
 import {
-  loadApprovalRules, loadApprovalState, logEvidence, markConflicts, markInputChanged, mergeCards, patchApprovalRules,
-  patchApprovalState, ruleInput, sameInput, shareEvidence,
+  clearMemoryOnce, hasMemoryOnce, loadApprovalRules, loadApprovalState, logEvidence, markConflicts, markInputChanged,
+  matchOnceGrant, mergeCards, patchApprovalRules, patchApprovalState, ruleInput, sameInput, shareEvidence,
 } from '../../core/approval-store';
 import { LOG_LIMIT } from '../../config/approval-rules';
 import type { ApprovalRules, ApprovalState } from '../../config/approval-rules';
 import type { FeatureContext, FeaturePlugin, MuseConfig } from '../../types/config';
 import { cardKey, isPurchase, type ApprovalCardInfo } from './labels';
-import { canAutoApprove, clickTarget, type ApprovalPolicy } from './decide';
+import { canAutoApprove, clickTarget, type ApprovalPolicy, type ButtonStrategy } from './decide';
 import {
   approvalCards, cardOf, hasDeny, isClickable, PRIMARY_SELECTOR, SUB_APPROVAL_SELECTOR, CHAT_CARD_SELECTOR, prefilterHit,
   type CardButtons,
@@ -52,13 +52,20 @@ let lastReported = '';
 // AA5 后台审批状态（content.js 同名变量）
 const reviewState = { lastReviewAt: 0, lastClickedBanner: '', blockedBanner: { text: '', at: 0 } };
 
+// 生命周期（astra P0-3）：每次 init 新建，关闭审批/dispose/重初始化 abort 旧的，异步等待随之撤销
+let lifecycle: AbortController | null = null;
+const rotateLifecycle = () => { lifecycle?.abort(); lifecycle = new AbortController(); };
+
 const ctx: ScanCtx = {
   policy: () => {
     const cfg = pluginCtx?.getConfig();
-    return cfg ? policyOf(cfg) : { ...loadApprovalRules(), mode: 'trusted', includeActions: false };
+    // 上下文不存在时默认拒绝（astra P0-3），不再回退 trusted
+    return cfg ? policyOf(cfg) : { sites: [], chats: [], actions: [], mode: 'off', includeActions: false };
   },
   preferAlways: () => pluginCtx?.getConfig()?.approvalAlways ?? true,
   allowOnce: () => loadApprovalState().allowOnce,
+  signal: () => lifecycle?.signal,
+  onceGrant: (key, approvalId) => matchOnceGrant(key, approvalId),
   openBackground: () => pluginCtx?.getConfig()?.approvalBackground ?? true,
   reviewState,
   waitingState, approving, heldRows, usedOnce, handledAt, handledKeys, handledIds, settleUntil,
@@ -92,7 +99,7 @@ function handledElsewhere(buttons: CardButtons, key: string, now: number): boole
   return !!last && last.surface !== buttons.surface && now - last.at < RETRY_AFTER_MS;
 }
 
-const onceAllowed = (key: string, allowOnce: string[]): boolean => allowOnce.includes(key) && !usedOnce.has(key);
+const onceTokenFor = (key: string, approvalId?: string): string | null => { const t = matchOnceGrant(key, approvalId); return t && !usedOnce.has(t) ? t : null; };
 
 // 舊版信任的動作只記標題；看到同標題的卡就把權限種類補進規則。無標題卡不碰規則。
 function linkActionPolicy(card: ApprovalCardInfo, rules: ApprovalRules): void {
@@ -248,9 +255,10 @@ function reuseWaitingRow(log: ApprovalState['log'], w: WaitingItem): ApprovalSta
   });
 }
 
-// A spent key leaves usedOnce once storage drops it, so a later「仅此一次」for the same card works again
-function forgetUsedOnce(allowOnce: string[]): void {
-  for (const key of usedOnce) if (!allowOnce.includes(key)) usedOnce.delete(key);
+// A spent token leaves usedOnce once its grant is gone, so a later「仅此一次」works again
+function forgetUsedOnce(): void {
+  const ids = new Set(loadApprovalState().allowOnce.map((g) => `id:${g.approvalId}`));
+  for (const token of usedOnce) if (!ids.has(token) && !hasMemoryOnce(token)) usedOnce.delete(token);
 }
 
 // 掃描頁面上的審批卡：信任的按掉（AA4 起不信任的列進等你決定）。dirty.cards 由预筛给出。
@@ -258,11 +266,10 @@ function scan(tracking: boolean, denyFallback: boolean): void {
   const cfg = pluginCtx?.getConfig();
   const now = Date.now();
   const rules = loadApprovalRules();
-  const allowOnce = loadApprovalState().allowOnce;
   recordChats();
   const cards = tracking && cfg ? [...approvalCards(denyFallback)] : [];
   rememberSeen(cards.map(([, b]) => b.approvalId));
-  forgetUsedOnce(allowOnce);
+  forgetUsedOnce();
   const previews = tracking && cfg ? panelPreviews() : [];
   rememberSeen(previews.map((p) => p.getAttribute('data-mcb-aa-approval-id') || ''));
   const waiting = new Map<string, WaitingItem>();
@@ -281,8 +288,10 @@ function scan(tracking: boolean, denyFallback: boolean): void {
       busyCards.add(buttons.body);
       continue;
     }
-    const onceOnly = onceAllowed(key, allowOnce);
-    const clickable = !!clickTarget(buttons, (cfg?.approvalAlways ?? true) && !onceOnly);
+    const onceToken = onceTokenFor(key, card.approvalId);
+    const onceOnly = !!onceToken;
+    const strategy: ButtonStrategy = onceOnly ? 'requireOnce' : cfg?.approvalAlways ?? true ? 'preferAlways' : 'preferOnce';
+    const clickable = !!clickTarget(buttons, strategy);
     if (!clickable || !canAutoApprove(policy, card, onceOnly)) {
       if (!waiting.has(key)) {
         waiting.set(key, {
@@ -298,7 +307,7 @@ function scan(tracking: boolean, denyFallback: boolean): void {
     // 按完 muse 會重畫整張卡（剩一項時變回單張卡、換新節點），等它畫完再按下一項，免得同一項又被按一次
     if (busyCards.has(buttons.body) || now < (settleUntil.get(buttons.body) || 0)) continue;
     busyCards.add(buttons.body);
-    if (now - (handledAt.get(node) || 0) >= RETRY_AFTER_MS) void approve(ctx, node, buttons, card, key, onceOnly);
+    if (now - (handledAt.get(node) || 0) >= RETRY_AFTER_MS) void approve(ctx, node, buttons, card, key, onceOnly, onceToken);
   }
   trusted += reviewPreviews(ctx, previews, now, waiting, !trusted, trustedKeys);
   const banner = bannerText();
@@ -391,6 +400,7 @@ export const approvalPlugin: FeaturePlugin = {
     pluginCtx = pctx;
     if (alive) return;
     alive = true;
+    rotateLifecycle();
     observer = new MutationObserver(applyMutationBatch);
     observer.observe(document.documentElement, { childList: true, subtree: true });
     document.addEventListener('mcb:aa-scan', onScanRequest);
@@ -399,6 +409,8 @@ export const approvalPlugin: FeaturePlugin = {
   },
   // 配置 / 规则变化与路由变化都走这里：全量扫描
   onRefresh() {
+    // 关闭审批即撤销进行中的异步点击（astra P0-3）；重开用新生命周期
+    if (pluginCtx?.getConfig()?.approvalMode === 'off') rotateLifecycle();
     scheduleScan(true);
   },
   onAppearance() {
@@ -406,6 +418,9 @@ export const approvalPlugin: FeaturePlugin = {
   },
   dispose() {
     alive = false;
+    lifecycle?.abort();
+    lifecycle = null;
+    clearMemoryOnce();
     observer?.disconnect();
     observer = null;
     pluginCtx = null;
