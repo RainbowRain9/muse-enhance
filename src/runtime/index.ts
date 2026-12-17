@@ -340,7 +340,7 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
     });
   };
   const onRoute = () => {
-    lastHref = location.href; domGen++; anchorGuard.reset(); stopActions(); pendingRows.clear(); safe('mount', ensureMounted);
+    lastHref = location.href; domGen++; anchorGuard.reset(); stopActions(); pendingRows.clear(); engine.invalidateQuestions(); safe('mount', ensureMounted);
     const routeRows = [...document.querySelectorAll<HTMLElement>(ROW)].filter(needsSurface);
     runPass({ widen: true, bg: 'fast', gen: domGen, rows: routeRows.length ? routeRows : undefined });
     queuePending(routeRows);
@@ -388,7 +388,7 @@ export function bootRuntime(hooks: RuntimeHooks = {}): RuntimeHandle {
     if (dirtyRows.size || layout) pUi = true;
     for (const r of full) sc.delete(r);
     if (dirtyRows.size || layout) runPass({ widen: layout, bg: layout ? 'fast' : undefined, gen: domGen, rows: dirtyRows.size ? dirtyRows : undefined, phy: phyRows, sc });
-    queuePending(dirtyRows);
+    if (dirtyRows.size) engine.invalidateQuestions(dirtyRows); queuePending(dirtyRows);
     if (pBg || pUi || pFeat) schedule();
   });
   const refreshTheme = () => safe('theme', () => syncTheme(false));

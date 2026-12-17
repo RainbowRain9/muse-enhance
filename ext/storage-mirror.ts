@@ -90,6 +90,17 @@ export const syncBytes = (rec: MirrorRecord): number => new TextEncoder().encode
 export const newer = (a?: MirrorRecord | null, b?: MirrorRecord | null): MirrorRecord | null =>
   !a ? (b ?? null) : !b ? a : a.updatedAt >= b.updatedAt ? a : b;
 
+/** 按字段归属合并（astra P1-2）：sync 只拥有 SYNC_KEYS，local 拥有完整配置。
+ *  sync 较新时只覆盖它的外观子集，local 独有字段保留；local 较新时整条胜出。 */
+export function mergeMirrorRecords(sync?: MirrorRecord | null, local?: MirrorRecord | null): MirrorRecord | null {
+  if (!local) return sync ?? null;
+  if (!sync || sync.updatedAt <= local.updatedAt) return local;
+  const subset = Object.fromEntries(
+    SYNC_KEYS.filter((k) => k in (sync.cfg ?? {})).map((k) => [k, sync.cfg[k]]),
+  ) as Partial<MuseConfig>;
+  return { updatedAt: sync.updatedAt, cfg: { ...local.cfg, ...subset } };
+}
+
 let ownUpdatedAt = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 const localTs = (): number => {
@@ -100,8 +111,11 @@ const localTs = (): number => {
   }
 };
 
-function applyMirror(rec: MirrorRecord): void {
+function applyMirror(rec: MirrorRecord, keys: readonly (keyof MuseConfig)[] = ALL_CONFIG_KEYS): void {
   if (!rec || rec.updatedAt <= Math.max(localTs(), ownUpdatedAt)) return;
+  // 远端更新胜出：取消本地待写任务，防旧快照 800ms 后回写覆盖（astra P1-2）
+  clearTimeout(timer);
+  timer = undefined;
   let current: Record<string, unknown> = {};
   try {
     const raw = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
@@ -109,7 +123,7 @@ function applyMirror(rec: MirrorRecord): void {
   } catch {
     current = {};
   }
-  const merged = { ...current, ...sanitizeConfigPatch(rec.cfg, ALL_CONFIG_KEYS).patch };
+  const merged = { ...current, ...sanitizeConfigPatch(rec.cfg, keys).patch };
   const raw = JSON.stringify({ v: 2, cfg: merged });
   try {
     localStorage.setItem(STORE_KEY, raw);
@@ -129,15 +143,21 @@ export function initStorageMirror(): void {
         chrome.storage.sync.get(SYNC_KEY).catch(() => ({})),
         chrome.storage.local.get(LOCAL_KEY).catch(() => ({})),
       ]);
-      const rec = newer(sync?.[SYNC_KEY], local?.[LOCAL_KEY]);
+      const rec = mergeMirrorRecords(sync?.[SYNC_KEY], local?.[LOCAL_KEY]);
       if (rec) applyMirror(rec);
     } catch {
       /* sync unavailable (no browser account): silent local-only */
     }
   })();
   chrome.storage.onChanged.addListener((changes, area) => {
-    const rec = area === 'sync' ? changes[SYNC_KEY]?.newValue : area === 'local' ? changes[LOCAL_KEY]?.newValue : null;
-    if (rec && rec.updatedAt !== ownUpdatedAt) applyMirror(rec);
+    // 读入与写出同一白名单：sync 记录只允许带回 SYNC_KEYS（astra P1-2）
+    if (area === 'sync') {
+      const rec = changes[SYNC_KEY]?.newValue;
+      if (rec && rec.updatedAt !== ownUpdatedAt) applyMirror(rec, SYNC_KEYS);
+    } else if (area === 'local') {
+      const rec = changes[LOCAL_KEY]?.newValue;
+      if (rec && rec.updatedAt !== ownUpdatedAt) applyMirror(rec);
+    }
   });
   window.addEventListener('mcb:config-saved', (e) => {
     const cfg = (e as CustomEvent<MuseConfig>).detail;

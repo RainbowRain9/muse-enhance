@@ -448,8 +448,18 @@ export class DomEngine {
     syncAttrSet(this.scrollBtnSet, next, 'data-mcb-scroll-bottom');
   }
 
+  // 提问文本采集缓存（astra P1-3）：按元素缓存全文，dirty 行/路由切换精确失效，
+  // 无关刷新不再对全部用户消息做 TreeWalker 全文提取。Map 在每次采集时剪掉已断开元素。
+  private questionText = new Map<Element, string>();
+  invalidateQuestions(rows?: Iterable<Element>): void {
+    if (!rows) { this.questionText.clear(); return; }
+    for (const el of [...this.questionText.keys()])
+      for (const row of rows) if (row === el || row.contains(el) || el.contains(row)) { this.questionText.delete(el); break; }
+  }
+
   getChat(): ChatSnapshot & { via: string } {
     const scroll = findScrollContainer(), chat = scroll || findMessageLog() || document;
+    for (const el of [...this.questionText.keys()]) if (!el.isConnected) this.questionText.delete(el);
     // Preview title is truncated to 512 chars, but search text stays FULL: a keyword past the
     // preview head must still match (batch-3 head-only search was reverted for this).
     const fullText = (el: Element): string => {
@@ -462,17 +472,24 @@ export class DomEngine {
       }
       return raw.replace(/\s+/g, ' ').trim().replace(/^(用户消息|助手消息|你|You)\s*[:：]\s*/i, '');
     };
+    const cachedText = (el: Element): string => {
+      const hit = this.questionText.get(el);
+      if (hit !== undefined) return hit;
+      const text = fullText(el);
+      this.questionText.set(el, text);
+      return text;
+    };
     for (const sel of USER_SELS) {
       const questions: ChatSnapshot['questions'] = [];
       for (const element of chat.querySelectorAll<HTMLElement>(sel)) {
         const parent = element.parentElement?.closest(sel);
-        const searchText = fullText(element), text = searchText.slice(0, 512);
-        if (element.closest(`${OWN},[data-hatch-status-panel-surface]`) || (parent && chat.contains(parent) && fullText(parent) === searchText)) continue;
+        const searchText = cachedText(element), text = searchText.slice(0, 512);
+        if (element.closest(`${OWN},[data-hatch-status-panel-surface]`) || (parent && chat.contains(parent) && cachedText(parent) === searchText)) continue;
         if (text || element.dataset.messageId) questions.push({ element, text: text || '图片或附件', searchText: searchText || '图片或附件' });
       }
       if (questions.length) return { scroll, via: sel, questions };
     }
     return { scroll, via: 'none', questions: [] };
   }
-  dispose(): void { this.scrollRO?.disconnect(); this.observedScroll = null; this.anchorEl?.removeAttribute('data-mcb-no-anchor'); this.anchorEl = null; syncAttrSet(this.sendBtnSet, new Set(), 'data-mcb-send'); }
+  dispose(): void { this.questionText.clear(); this.scrollRO?.disconnect(); this.observedScroll = null; this.anchorEl?.removeAttribute('data-mcb-no-anchor'); this.anchorEl = null; syncAttrSet(this.sendBtnSet, new Set(), 'data-mcb-send'); }
 }

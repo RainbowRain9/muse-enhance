@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -49,5 +49,14 @@ if (existsSync(join(root, 'ext/store/locales')))
   cpSync(join(root, 'ext/store/locales'), join(out, '_locales'), { recursive: true });
 mkdirSync(join(root, 'dist-ext-zip'), { recursive: true });
 const zip = join(root, 'dist-ext-zip', `enhance-for-muse-chrome-edge-${subset ? 'store' : 'full'}-v${pkg.version}.zip`);
-execFileSync('zip', ['-qr', zip, '.'], { cwd: out, stdio: 'inherit' });
+// 全新临时 ZIP 再替换（astra P1-5）：同版本重建时旧条目不会残留在目标包里
+const tmpZip = `${zip}.tmp-${process.pid}.zip`;
+rmSync(tmpZip, { force: true });
+try {
+  execFileSync('zip', ['-qr', tmpZip, '.'], { cwd: out, stdio: 'inherit' });
+  renameSync(tmpZip, zip);
+} catch (err) {
+  rmSync(tmpZip, { force: true });
+  throw err;
+}
 console.log(JSON.stringify({ subset, out, zip }));

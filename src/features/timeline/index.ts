@@ -203,8 +203,9 @@ function refresh(ctx: FeatureContext) {
   if (current?.matches(root, scroll) && location.href === lastHref && keys.every((k) => before[k] === previous[k])
     && questions.length === lastQuestions.length && questions.every((q, i) => q.element === lastQuestions[i].element && q.text === lastQuestions[i].text && q.searchText === lastQuestions[i].searchText)
     && document.getElementById('mcb-timeline')?.isConnected) return;
-  lastQuestions = questions; lastHref = location.href;
   if (!current?.matches(root, scroll)) { dispose(); current = new Timeline(root, scroll, ctx.setConfig); }
+  // 缓存赋值在 dispose 之后（astra P1-3）：dispose 会清 lastQuestions，先赋值会被抹掉
+  lastQuestions = questions; lastHref = location.href;
   current.refresh(questions, previous);
 }
 

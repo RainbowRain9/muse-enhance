@@ -2,10 +2,10 @@ import { DEFAULTS, MAX_CUSTOM_CSS, sanitizeConfigPatch } from '../config/default
 import { getCustomPhycatPalette, sanitizeCustomPhycatPalettes } from '../config/phycat-palettes';
 import { THEME_KEYS } from '../config/theme-bundles';
 import type { CustomPhycatPalette, MuseConfig } from '../types/config';
-import { guardImportedPatch, parseImportedConfig, type PendingExternal } from './config-io';
+import { guardImportedPatch, parseImportedConfig, type PendingBehavior, type PendingExternal } from './config-io';
 
 export interface ShareCodeOptions { includeCss?: boolean; includePhycat?: boolean }
-export interface ShareDecodeResult { patch: Partial<MuseConfig>; includesCss: boolean; palettes?: CustomPhycatPalette[]; pendingExternal?: PendingExternal[]; droppedExternal?: string[] }
+export interface ShareDecodeResult { patch: Partial<MuseConfig>; includesCss: boolean; palettes?: CustomPhycatPalette[]; pendingExternal?: PendingExternal[]; droppedExternal?: string[]; pendingBehavior?: PendingBehavior }
 
 export const MAX_SHARE_CODE_LENGTH = Math.ceil(((MAX_CUSTOM_CSS * 2 + 8192) * 4) / 3) + 32;
 const PREFIX_DEFLATE = 'MUSE1:';
@@ -107,8 +107,8 @@ export async function decodeThemeShareCode(
     if (includesCss) { patch.customCssEnabled = false; patch.customCssLive = false; }
     const palettes = sanitizeCustomPhycatPalettes(parsed.phycatPalettes).filter(p => p.id === patch.phycatCustomId);
     if (!palettes.length) delete patch.phycatCustomId;
-    const { pendingExternal, droppedExternal } = guardImportedPatch(patch);
-    return { ok: true, patch, includesCss, ...(palettes.length ? { palettes } : {}), ...(pendingExternal.length ? { pendingExternal } : {}), ...(droppedExternal.length ? { droppedExternal } : {}) };
+    const { pendingExternal, droppedExternal, pendingBehavior } = guardImportedPatch(patch);
+    return { ok: true, patch, includesCss, ...(palettes.length ? { palettes } : {}), ...(pendingExternal.length ? { pendingExternal } : {}), ...(droppedExternal.length ? { droppedExternal } : {}), ...(pendingBehavior ? { pendingBehavior } : {}) };
   } catch {
     return fail('分享码不完整或无效');
   }
@@ -117,7 +117,7 @@ export async function decodeThemeShareCode(
 export async function parseConfigInput(
   text: string,
 ): Promise<
-  { ok: true; patch: Partial<MuseConfig>; via: 'share' | 'json'; includesCss: boolean; palettes?: CustomPhycatPalette[]; pendingExternal?: PendingExternal[]; droppedExternal?: string[] } | { ok: false; error: string }
+  { ok: true; patch: Partial<MuseConfig>; via: 'share' | 'json'; includesCss: boolean; palettes?: CustomPhycatPalette[]; pendingExternal?: PendingExternal[]; droppedExternal?: string[]; pendingBehavior?: PendingBehavior } | { ok: false; error: string }
 > {
   const share = isThemeShareCode(text);
   const res = share ? await decodeThemeShareCode(text) : parseImportedConfig(text);

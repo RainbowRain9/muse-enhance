@@ -35,12 +35,12 @@ const CHAT_ROW_SELECTOR = '[data-testid="hatch-thread-row"][data-slot="context-m
 // 本插件持有的内存状态（content.js 同名集合；dispose 全清）。
 const waitingState = new Map<string, WaitingItem>();
 const usedOnce = new Set<string>();
-const handledAt = new WeakMap<HTMLElement, number>();
+let handledAt = new WeakMap<HTMLElement, number>();
 const handledKeys = new Map<string, { at: number; surface: string }>();
 const handledIds = new Map<string, number>();
 const seenIds = new Set<string>();
 const linkedTitles = new Set<string>();
-const settleUntil = new WeakMap<HTMLElement, number>();
+let settleUntil = new WeakMap<HTMLElement, number>();
 const approving = new Map<string, number>();
 const heldRows = new Set<string>();
 // Log only: keys this tab had waiting or held when tracking was off, settled at the next tracking scan
@@ -262,9 +262,18 @@ function forgetUsedOnce(): void {
 }
 
 // 掃描頁面上的審批卡：信任的按掉（AA4 起不信任的列進等你決定）。dirty.cards 由预筛给出。
+const HANDLED_LIMIT = 2000;
+/** 冷却回收（astra P1-4）：过期条目扫描时顺手清，容量有界，不新增轮询。 */
+export function pruneHandled(now: number, ids: Map<string, number> = handledIds, keys: Map<string, { at: number; surface: string }> = handledKeys): void {
+  for (const [id, at] of ids) if (now - at >= RETRY_AFTER_MS) ids.delete(id);
+  for (const [key, v] of keys) if (now - v.at >= RETRY_AFTER_MS) keys.delete(key);
+  for (const map of [ids, keys]) if (map.size > HANDLED_LIMIT) for (const k of map.keys()) { map.delete(k); if (map.size <= HANDLED_LIMIT / 2) break; }
+}
+
 function scan(tracking: boolean, denyFallback: boolean): void {
   const cfg = pluginCtx?.getConfig();
   const now = Date.now();
+  pruneHandled(now);
   const rules = loadApprovalRules();
   recordChats();
   const cards = tracking && cfg ? [...approvalCards(denyFallback)] : [];
@@ -401,6 +410,11 @@ export const approvalPlugin: FeaturePlugin = {
     if (alive) return;
     alive = true;
     rotateLifecycle();
+    // 每生命周期新建 WeakMap（astra P1-4）：快速重初始化不继承旧冷却
+    handledAt = new WeakMap();
+    settleUntil = new WeakMap();
+    ctx.handledAt = handledAt;
+    ctx.settleUntil = settleUntil;
     observer = new MutationObserver(applyMutationBatch);
     observer.observe(document.documentElement, { childList: true, subtree: true });
     document.addEventListener('mcb:aa-scan', onScanRequest);

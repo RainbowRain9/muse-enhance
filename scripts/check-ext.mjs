@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -78,6 +79,26 @@ for (const [dir, subset] of [
     for (const marker of ['mcb-v2-custom-css', 'mcb-font-url', '分享码附带自定义 CSS'])
       if (all.includes(marker)) fail(`store subset still contains ${marker}`);
   } else if (!all.includes('mcb-v2-custom-css')) fail('full ext missing custom CSS editor');
+  // 验收对象是最终 ZIP 本身（astra P1-5）：条目清单必须与输出目录文件清单完全一致
+  const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  const zipPath = join(
+    root,
+    'dist-ext-zip',
+    `enhance-for-muse-chrome-edge-${subset ? 'store' : 'full'}-v${pkg.version}.zip`,
+  );
+  if (!existsSync(zipPath)) fail(`${dir} missing release zip ${zipPath}`);
+  else {
+    const zipEntries = execFileSync('unzip', ['-Z1', zipPath], { encoding: 'utf8' })
+      .split('\n')
+      .filter((f) => f && !f.endsWith('/'))
+      .sort();
+    const dirEntries = readdirSync(out, { recursive: true })
+      .filter((f) => statSync(join(out, f)).isFile())
+      .map((f) => f.split('\\').join('/'))
+      .sort();
+    if (JSON.stringify(zipEntries) !== JSON.stringify(dirEntries))
+      fail(`${dir} zip entries differ from directory: zip=${zipEntries.join(',')} dir=${dirEntries.join(',')}`);
+  }
   const bytes = readdirSync(out, { recursive: true }).reduce((n, f) => {
     const p = join(out, f);
     return n + (statSync(p).isFile() ? statSync(p).size : 0);

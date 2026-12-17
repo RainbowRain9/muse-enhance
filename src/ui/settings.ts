@@ -422,13 +422,13 @@ export function mountSettings(
       for (const k of SHARE_KEYS) dst[k] = DEFAULTS[k];
       cfg.bgHasLocal = false; cfg.bgLocalMeta = cfg.activeThemeId = cfg.phycatCustomId = '';
     }
-    Object.assign(cfg, res.patch); adoptThemeOrigin(cfg, res.patch, res.via === 'share');
-    refreshConfig();
+    Object.assign(cfg, res.patch); adoptThemeOrigin(cfg, res.patch, res.via === 'share'); refreshConfig();
     const pendingBox = q('#mcb-v2-pending-ext'); pendingBox.replaceChildren();
     for (const p of res.pendingExternal ?? [])
       pendingBox.append(pendingExternalRow(p.label, p.hosts, () => { cfg[p.key] = p.urls.join('\n'); refreshConfig(); showIo(`已启用导入的${p.label}（${p.hosts.join('、')}）`, 'ok'); }));
+    if (res.pendingBehavior) { const b = res.pendingBehavior; pendingBox.append(pendingExternalRow('行为设置', b.labels, () => { Object.assign(cfg, b.patch); refreshConfig(); showIo(`已应用导入的行为设置（${b.labels.join('、')}）`, 'ok'); })); }
     const summary = count ? `已从${src}导入 ${count} 项配置` : '已从分享码还原默认外观';
-    showIo(`${summary}${res.includesCss ? (__MCB_STORE_SUBSET__ ? '；含完整版功能字段，已保留但本版本不生效' : '；自定义 CSS 默认关闭，请检查后在高级自定义开启') : ''}${res.pendingExternal?.length ? '；外部链接待逐项确认，未确认前不会加载' : ''}${res.droppedExternal?.length ? `；已丢弃非 https 链接：${res.droppedExternal.join('、')}` : ''}`, 'ok');
+    showIo(`${summary}${res.includesCss ? (__MCB_STORE_SUBSET__ ? '；含完整版功能字段，已保留但本版本不生效' : '；自定义 CSS 默认关闭，请检查后在高级自定义开启') : ''}${res.pendingExternal?.length ? '；外部链接待逐项确认，未确认前不会加载' : ''}${res.pendingBehavior ? '；审批等行为设置待确认，未确认前不生效' : ''}${res.droppedExternal?.length ? `；已丢弃非 https 链接：${res.droppedExternal.join('、')}` : ''}`, 'ok');
   };
   q('#mcb-diag').onclick = async (e) => {
     const btn = e.currentTarget as HTMLButtonElement, txt = JSON.stringify(runtime?.getDiagnostics() ?? { version }, null, 2);
