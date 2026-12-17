@@ -3,13 +3,17 @@
 // 链接/图片再过 policy 白名单（绝对 http/https、图片仅 https 且已每次确认），无远程样式/字体。
 import type { ConversationSnapshot, ExportBlock, ExportInline } from '../../types/export';
 import { EXPORT_TEMPLATES, FONT_MONO, FONT_SANS, FONT_SERIF, type ResolvedExportStyle } from './appearance';
+import { FONT_PRESETS } from '../../config/presets';
+import type { ExportPdfPaper } from '../../types/config';
 import { ROLE_LABEL, exportScopeNote } from './markdown';
 import { imageUrl, safeUrl } from './policy';
 
 export type PrintTheme = 'light' | 'dark';
 /** style 为统一样式快照（v0.24）：仅阅读/Phycat/极简三模板进打印，其余回退阅读
  * （调用方用 resolvePdfStyle 保留配色并提示）；缺省按 theme 的旧版打印。 */
-export interface PrintOptions { theme: PrintTheme; timestamps: boolean; title: string; docTitle: string; style?: ResolvedExportStyle }
+export interface PrintOptions { theme: PrintTheme; timestamps: boolean; title: string; docTitle: string; style?: ResolvedExportStyle;
+  /** 纸张与页边距 mm（8–28 钳制）；缺省 A4 / 14mm，与旧版一致。 */
+  paper?: ExportPdfPaper; margin?: number }
 /** 打印硬上限：与采集总量同量级，超限明确中止不静默截断（§16.5）。 */
 export const PRINT_LIMITS = { chars: 8 * 1024 * 1024, nodes: 250000, depth: 64 } as const;
 export class PrintError extends Error {}
@@ -23,7 +27,7 @@ const CALLOUT_LABEL: Record<string, string> = {
 
 // 打印样式：静态字面量，无插值、无远程资源；不依赖背景色理解内容（关「打印背景图形」仍可读）。
 const PRINT_CSS = `
-@page { size: A4; margin: 16mm 14mm; @bottom-center { content: counter(page) " / " counter(pages); font-size: 9pt; color: #888; } }
+@page { @bottom-center { content: counter(page) " / " counter(pages); font-size: 9pt; color: #888; } }
 :root { --fg: #171717; --muted: #5b6472; --border: #d4d0c4; --code-bg: #f4f2ec; --accent: #2f4fd0; --callout-bg: #eef2f8; }
 html.print-dark { --fg: #e8eaed; --muted: #aeb6c2; --border: #454c5a; --code-bg: #131519; --accent: #9db9ff; --callout-bg: #232833; } html.print-dark body { background: #1c1e24; }
 body { color: var(--fg); background: #fff; font: 11pt/1.65 -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -52,7 +56,7 @@ mark.hl-blue { background: #c9def8; } mark.hl-purple { background: #e2d4f8; } ht
 
 // 风格层 CSS：只用变量与模板属性选择器，无插值正文；变量值来自解析器并再过颜色白名单。
 const PRINT_STYLE_CSS = `
-body { background: var(--bg, #fff); font-family: var(--font-body, inherit); }
+body { background: var(--bg, #fff); font-family: var(--font-body, inherit); font-size: var(--font-size, 11pt); line-height: var(--line-height, 1.65); }
 h1 { color: var(--h1, var(--fg)); } section.msg.user { background: var(--user-bg, transparent); padding: 2pt 10pt 4pt; border-radius: 6px; }
 code, .math { color: var(--code-fg, var(--fg)); } th { background: var(--table-bg, var(--code-bg)); }
 th, td { border-color: var(--table-border, var(--border)); }
@@ -79,8 +83,12 @@ function printVars(style: ResolvedExportStyle): string {
   put('--table-bg', c.tableBg); put('--table-border', c.tableBorder); put('--hl', c.hl);
   for (let i = 1; i <= 6; i++) put(`--h${i}`, c[`h${i}`]);
   for (const k of ['red', 'orange', 'yellow', 'green', 'blue', 'purple']) put(`--hl-${k}`, c[`hl-${k}`]);
-  const font = [FONT_SANS, FONT_SERIF, FONT_MONO].includes(style.fonts.body) ? style.fonts.body : FONT_SANS;
+  // 字体只认已知栈（系统/具名预设）或清洗后的自定义族名（无 ;{}<> 等 CSS 注入字符）。
+  const known = [FONT_SANS, FONT_SERIF, FONT_MONO, ...FONT_PRESETS.map((p) => p.family).filter(Boolean)];
+  const font = known.includes(style.fonts.body) || /^[A-Za-z0-9\s,"'._\-\u0080-\uffff]+$/.test(style.fonts.body) ? style.fonts.body : FONT_SANS;
   vars.push(`--font-body:${font}`);
+  if (style.fontSize) vars.push(`--font-size:${(style.fontSize * 0.75).toFixed(2)}pt`);
+  if (style.lineHeight) vars.push(`--line-height:${style.lineHeight}`);
   let css = `:root{${vars.join(';')}}`;
   for (const kind of CALLOUT_TYPES) {
     const bg = c[`calloutBg:${kind}`], bar = c[`callout:${kind}`], title = c[`calloutTitle:${kind}`];
@@ -240,7 +248,10 @@ export function buildPrintDocument(doc: Document, snap: ConversationSnapshot, op
   doc.documentElement.dataset.exportLayout = style?.layout ?? 'reader';
   const meta = mk(doc, budget, 'meta');
   meta.setAttribute('charset', 'utf-8');
-  doc.head.replaceChildren(meta, mk(doc, budget, 'style', style ? PRINT_CSS + PRINT_STYLE_CSS + printVars(style) : PRINT_CSS));
+  // 纸张/边距只拼枚举与钳制后的数字，不拼用户字符串（I18）。
+  const margin = Math.min(28, Math.max(8, Math.round(opts.margin ?? 14) || 14));
+  const page = `@page { size: ${opts.paper === 'letter' ? 'Letter' : 'A4'}; margin: ${margin + 2}mm ${margin}mm; }`;
+  doc.head.replaceChildren(meta, mk(doc, budget, 'style', page + (style ? PRINT_CSS + PRINT_STYLE_CSS + printVars(style) : PRINT_CSS)));
   doc.title = opts.docTitle.slice(0, 200); // 浏览器打印页眉/另存 PDF 默认文件名
   const body = doc.body;
   body.replaceChildren();

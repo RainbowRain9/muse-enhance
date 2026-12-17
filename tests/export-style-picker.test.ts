@@ -111,7 +111,9 @@ describe('样式选择器', () => {
     select.value = 'phycat:sky';
     select.dispatchEvent(new Event('change'));
     segBtn('tone', 'dark').click();
-    segBtn('font', 'serif').click();
+    const fontSelect = q<HTMLSelectElement>('[aria-label="导出字体"]');
+    fontSelect.value = 'serif';
+    fontSelect.dispatchEvent(new Event('change'));
     segBtn('density', 'compact').click();
     expect(counters).toEqual(before);
     expect(picker.textContent).not.toContain(SECRET);

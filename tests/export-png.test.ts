@@ -354,7 +354,9 @@ describe('PNG 绘制编码与图片策略（§10.4/§10.5）', () => {
     // 明暗默认跟随（mcb-dark → 深色），可切浅色与宽度
     expect(document.querySelector('[data-seg="tone"][data-value="auto"]')!.classList.contains('is-on')).toBe(true);
     document.querySelector<HTMLButtonElement>('[data-seg="tone"][data-value="light"]')!.click();
-    document.querySelector<HTMLButtonElement>('[data-png-width="720"]')!.click();
+    const widthNum = document.querySelector<HTMLInputElement>('[data-num="pngWidth"] input[type="number"]')!;
+    widthNum.value = '720';
+    widthNum.dispatchEvent(new Event('change'));
     document.querySelector<HTMLButtonElement>('[data-act="export"]')!.click();
     await vi.waitFor(() => expect(downloads).toHaveLength(1));
     expect(downloads[0]).toMatch(/\.png$/);

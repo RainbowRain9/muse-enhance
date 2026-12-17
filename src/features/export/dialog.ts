@@ -75,8 +75,7 @@ export function openExportDialog(cfg: MuseConfig, preselected?: ReadonlySet<stri
   let keepImages = false; // 每次单独确认：默认关、不持久化（§13.3）
   let reviewed = false;
   // 样式选择器（v0.24 批次 3）：模板/配色/明暗/字体/密度/MD 结构取持久化偏好，
-  // 记住开时写回 cfg、关时只经 opts 覆盖本次；宽度默认 1080，仅本次窗口内选择。
-  let pngWidth = 1080;
+  // 记住开时写回 cfg、关时只经 opts 覆盖本次（含字体/字号/行高/宽度/纸张/边距）。
   let generating = false;
   let backfilling = false;
   let historyAbort: AbortController | null = null;
@@ -104,9 +103,6 @@ export function openExportDialog(cfg: MuseConfig, preselected?: ReadonlySet<stri
       <button type="button" data-format="markdown">Markdown</button><button type="button" data-format="json">JSON</button><button type="button" data-format="png">PNG 长图</button><button type="button" data-format="pdf">PDF 打印</button></div></div>
     <p class="mcb-export-note" data-pdf-note hidden>将打开浏览器打印窗口，在里面选择「另存为 PDF」保存；脚本无法确认你是否已经保存。</p>
     <div data-style-slot></div>
-    <div class="mcb-export-row" data-width-row hidden><span>图片宽度</span>
-      <div class="mcb-export-seg" role="group" aria-label="长图宽度">
-      <button type="button" data-png-width="720">720</button><button type="button" data-png-width="1080">1080</button><button type="button" data-png-width="1440">1440</button></div></div>
     <div class="mcb-export-shards" hidden></div>
     <label class="mcb-export-field">标题<input type="text" data-field="title" value="Muse 对话导出"></label>
     <label class="mcb-export-field">文件名<span class="mcb-export-name"><input type="text" data-field="filename"><span data-ext></span></span></label>
@@ -174,14 +170,9 @@ export function openExportDialog(cfg: MuseConfig, preselected?: ReadonlySet<stri
     pickEl.hidden = scope !== 'selected' || !session.found;
     q('[data-pick-count]').textContent = `已选择 ${session.selected.size} / ${n}`;
     q('[data-ext]').textContent = format === 'json' ? '.json' : format === 'png' ? '.png' : format === 'pdf' ? '.pdf' : '.md';
-    q('[data-width-row]').hidden = format !== 'png';
     q('[data-pdf-note]').hidden = format !== 'pdf';
     picker.sync(format);
     picker.setDisabled(generating || backfilling);
-    for (const b of root.querySelectorAll<HTMLButtonElement>('[data-png-width]')) {
-      const on = Number(b.dataset.pngWidth) === pngWidth;
-      b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on));
-    }
     opt('frontmatter').disabled = format !== 'markdown';
     opt('timestamps').disabled = format === 'json';
     q('[data-image-note]').hidden = !keepImages;
@@ -260,7 +251,7 @@ export function openExportDialog(cfg: MuseConfig, preselected?: ReadonlySet<stri
       const conservative = window.innerWidth < 720 || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
       const style = picker.resolved('png');
       const { blobs, error } = await generatePng(snapshot,
-        { width: pngWidth, theme: style.tone, style, timestamps: opt('timestamps').checked, conservative, bitmaps, aspects },
+        { width: picker.sel.pngWidth, theme: style.tone, style, timestamps: opt('timestamps').checked, conservative, bitmaps, aspects },
         genAbort.signal);
       if (!session.checkRoute()) return;
       if (!blobs.length) { session.limit = error ?? '长图生成失败，请改用更窄宽度或减少选择范围。'; invalidate(); return; }
@@ -294,6 +285,7 @@ export function openExportDialog(cfg: MuseConfig, preselected?: ReadonlySet<stri
       const pdfStyle = picker.resolved('pdf');
       void printSnapshot(snapshot, {
         theme: pdfStyle.tone, timestamps: opt('timestamps').checked, style: pdfStyle,
+        paper: picker.sel.pdfPaper, margin: picker.sel.pdfMargin,
         title: titleEl.value.trim() || 'Muse 对话导出',
         docTitle: sanitizeFilename(filenameEl.value, 'pdf').replace(/\.pdf$/, ''),
       }).then(() => { if (dialogClosed) cancelActivePrint(); else close(); }) // 打印文档独立存活，afterprint/超时清理；不提示「已保存」（§11.2）
@@ -326,8 +318,6 @@ export function openExportDialog(cfg: MuseConfig, preselected?: ReadonlySet<stri
     }
     const formatBtn = t?.closest<HTMLButtonElement>('[data-format]');
     if (formatBtn) { format = formatBtn.dataset.format as typeof format; invalidate(); render(); return; }
-    const widthBtn = t?.closest<HTMLButtonElement>('[data-png-width]');
-    if (widthBtn) { pngWidth = Number(widthBtn.dataset.pngWidth); invalidate(); render(); return; }
     const act = t?.closest<HTMLElement>('[data-act]')?.dataset.act;
     if (act === 'close') close();
     else if (act === 'history') { void doHistory(); }

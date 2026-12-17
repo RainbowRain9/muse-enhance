@@ -57,6 +57,11 @@ export const EXPORT_DEFAULTS: ExportConfig = {
   exportPaletteId: '',
   exportTone: 'auto',
   exportFont: 'auto',
+  exportFontSize: 0,
+  exportLineHeight: 0,
+  exportPngWidth: 1080,
+  exportPdfPaper: 'a4',
+  exportPdfMargin: 14,
   exportDensity: 'normal',
   exportMdStyle: 'standard',
   exportRememberStyle: true,
@@ -190,7 +195,8 @@ const ENUM_CONFIG_SETS: Partial<Record<keyof MuseConfig, ReadonlySet<string>>> =
   exportLayout: choices('reader phycat bubble document poster terminal'),
   exportPalette: choices('default current phycat custom'),
   exportTone: choices('auto light dark'),
-  exportFont: choices('auto sans serif mono'),
+  exportFont: choices('auto chat sans serif noto-serif noto-sans wenkai harmony misans sarasa mono'),
+  exportPdfPaper: choices('a4 letter'),
   exportDensity: choices('compact normal relaxed'),
   exportMdStyle: choices('standard note compact'),
 };
@@ -205,11 +211,16 @@ export const RANGES = {
   panelOpacity: [0, 100, 2], panelBlur: [0, 32, 1], panelSaturate: [100, 200, 5], panelRadius: [6, 26, 1],
   rowActiveOpacity: [0, 60, 2],
   fontSize: [12.5, 20, 0.5], fontWeight: [300, 700, 50], lineHeight: [1.35, 2.1, 0.05], letterSpacing: [0, 0.08, 0.005],
+  exportFontSize: [0, 20, 0.5], exportLineHeight: [0, 2, 0.05], exportPngWidth: [480, 1920, 20], exportPdfMargin: [8, 28, 1],
 } as const;
 export function sanitizeConfigNumber(key: keyof MuseConfig, n: number): number {
   if (key === 'bgToneOverlay') key = 'bgOverlay';
   if (!Object.hasOwn(RANGES, key)) return n;
-  const [min, max] = RANGES[key as keyof typeof RANGES];
+  // 导出字号/行高 0 = 自动哨兵；非零钳制到区间并按步进吸附（宽度吸附 20）。
+  if (key === 'exportFontSize') return n <= 0 ? 0 : clamp(Math.round(n * 2) / 2, 13, 20);
+  if (key === 'exportLineHeight') return n <= 0 ? 0 : clamp(Math.round(n * 20) / 20, 1.4, 2);
+  const [min, max, step] = RANGES[key as keyof typeof RANGES];
+  if (key === 'exportPngWidth') return clamp(Math.round(n / step) * step, min, max);
   if (key === 'fontSize' && n < 13 || key === 'lineHeight' && n < 1.4 || key === 'mdPreviewWidth' && n < 680) return 0;
   const scale = key === 'fontWeight' ? 0.02 : key === 'fontSize' ? 2 : key === 'lineHeight' ? 100 : key === 'letterSpacing' ? 1000 : 1;
   return clamp(Math.round(n * scale) / scale, min, max);

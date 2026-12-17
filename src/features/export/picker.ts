@@ -6,10 +6,11 @@ import { PHYCAT_THEMES } from '../../config/presets';
 import { saveConfig } from '../../core/storage';
 import type {
   CustomPhycatPalette, ExportDensity, ExportFontPref, ExportLayoutId, ExportMdStyle,
-  ExportPaletteSource, ExportTonePref, MuseConfig,
+  ExportPaletteSource, ExportPdfPaper, ExportTonePref, MuseConfig,
 } from '../../types/config';
 import { el } from '../../ui/controls';
 import {
+  clampExportFontSize, clampExportLineHeight, clampPngWidth, EXPORT_FONT_OPTIONS,
   EXPORT_LAYOUT_IDS, EXPORT_TEMPLATES, resolveExportStyle, resolvePdfStyle,
   type ExportStyleOptions, type ResolvedExportStyle,
 } from './appearance';
@@ -17,11 +18,17 @@ import {
 export interface ExportStyleSel {
   layout: ExportLayoutId; palette: ExportPaletteSource; paletteId: string;
   tone: ExportTonePref; font: ExportFontPref; density: ExportDensity;
+  /** 字号/行高 0 = 自动；宽度 px；纸张/边距 mm。均是非敏感样式偏好。 */
+  fontSize: number; lineHeight: number; pngWidth: number;
+  pdfPaper: ExportPdfPaper; pdfMargin: number;
   mdStyle: ExportMdStyle; remember: boolean;
 }
 export const selFromConfig = (cfg: MuseConfig): ExportStyleSel => ({
   layout: cfg.exportLayout, palette: cfg.exportPalette, paletteId: cfg.exportPaletteId,
   tone: cfg.exportTone, font: cfg.exportFont, density: cfg.exportDensity,
+  fontSize: clampExportFontSize(cfg.exportFontSize), lineHeight: clampExportLineHeight(cfg.exportLineHeight),
+  pngWidth: clampPngWidth(cfg.exportPngWidth), pdfPaper: cfg.exportPdfPaper,
+  pdfMargin: Math.min(28, Math.max(8, Math.round(cfg.exportPdfMargin) || 14)),
   mdStyle: cfg.exportMdStyle, remember: cfg.exportRememberStyle,
 });
 /** 记忆落盘（S8）：记住开写全部样式偏好；关只写开关本身，本次选择只经 opts 覆盖生效。 */
@@ -30,6 +37,8 @@ export function applyStyleSel(cfg: MuseConfig, sel: ExportStyleSel): void {
   if (sel.remember) {
     cfg.exportLayout = sel.layout; cfg.exportPalette = sel.palette; cfg.exportPaletteId = sel.paletteId;
     cfg.exportTone = sel.tone; cfg.exportFont = sel.font; cfg.exportDensity = sel.density;
+    cfg.exportFontSize = sel.fontSize; cfg.exportLineHeight = sel.lineHeight;
+    cfg.exportPngWidth = sel.pngWidth; cfg.exportPdfPaper = sel.pdfPaper; cfg.exportPdfMargin = sel.pdfMargin;
     cfg.exportMdStyle = sel.mdStyle;
   }
   saveConfig(cfg);
@@ -82,7 +91,10 @@ export function createStylePicker(cfg: MuseConfig, onChange: (sel: ExportStyleSe
       <div class="mcb-export-row"><span>导出风格</span></div>
       <div class="mcb-export-thumbs" role="radiogroup" aria-label="导出风格"></div>
       <label class="mcb-export-field">配色<span data-palette-slot></span></label>
+      <label class="mcb-export-field">字体<span data-font-slot></span></label>
       <div data-segs></div>
+      <div data-type-rows></div>
+      <p class="mcb-export-note">字体、字号、行高与宽度只影响 PNG / PDF；Markdown 是纯文本，不受影响。具名字体未安装/未加载时按字体栈回退。</p>
     </div>
     <div data-md-segs></div>
     <label class="mcb-export-remember"><input type="checkbox" data-opt="remember">记住导出样式</label>
@@ -121,7 +133,68 @@ export function createStylePicker(cfg: MuseConfig, onChange: (sel: ExportStyleSe
   }
   paletteSelect.onchange = () => change(parsePaletteValue(paletteSelect.value));
   q('[data-palette-slot]').appendChild(paletteSelect);
-  const segRow = <K extends 'tone' | 'font' | 'density' | 'mdStyle'>(
+  const fontSelect = document.createElement('select');
+  fontSelect.className = 'mcb-export-select'; fontSelect.setAttribute('aria-label', '导出字体');
+  for (const [value, label] of EXPORT_FONT_OPTIONS) {
+    const opt = document.createElement('option'); opt.value = value; opt.textContent = label; fontSelect.appendChild(opt);
+  }
+  fontSelect.onchange = () => change({ font: fontSelect.value as ExportFontPref });
+  q('[data-font-slot]').appendChild(fontSelect);
+  // 数值行：滑杆拖动只更新 sel 与徽标/缩略图（不落盘不重采集），松手 change 才通知。
+  interface NumRow { row: HTMLElement; paint: () => void }
+  const numRows: NumRow[] = [];
+  const numRow = (label: string, min: number, max: number, step: number,
+    get: () => number, set: (n: number) => void, fmt: (n: number) => string,
+    opts: { auto?: boolean; number?: boolean; data: string }): NumRow => {
+    const row = el('<div class="mcb-export-numrow"><span></span><input type="range"><span class="mcb-export-badge"></span></div>');
+    row.dataset.num = opts.data;
+    const range0 = row.querySelector<HTMLInputElement>('input[type="range"]')!;
+    range0.min = String(min); range0.max = String(max); range0.step = String(step);
+    if (opts.number) {
+      const num0 = document.createElement('input');
+      num0.type = 'number'; num0.min = String(min); num0.max = String(max); num0.step = String(step);
+      num0.className = 'mcb-export-num';
+      row.insertBefore(num0, row.querySelector('.mcb-export-badge'));
+    }
+    if (opts.auto) {
+      const auto0 = document.createElement('button');
+      auto0.type = 'button'; auto0.className = 'mcb-export-btn'; auto0.dataset.auto = ''; auto0.textContent = '自动';
+      row.appendChild(auto0);
+    }
+    row.querySelector('span')!.textContent = label;
+    const range = row.querySelector<HTMLInputElement>('input[type="range"]')!;
+    range.setAttribute('aria-label', label);
+    const num = row.querySelector<HTMLInputElement>('input[type="number"]');
+    if (num) num.setAttribute('aria-label', `${label}数值`);
+    const badge = row.querySelector('.mcb-export-badge')!;
+    const autoBtn = row.querySelector<HTMLButtonElement>('[data-auto]');
+    const paint = (): void => {
+      const v = get();
+      range.value = String(v || min);
+      if (num) num.value = String(v);
+      badge.textContent = fmt(v);
+      range.setAttribute('aria-valuetext', badge.textContent);
+      autoBtn?.classList.toggle('is-on', v === 0);
+      autoBtn?.setAttribute('aria-pressed', String(v === 0));
+    };
+    range.oninput = () => { set(range.valueAsNumber); paint(); paintThumbs(); };
+    range.onchange = () => onChange(sel);
+    if (num) num.onchange = () => { set(num.valueAsNumber); paint(); paintThumbs(); onChange(sel); };
+    if (autoBtn) autoBtn.onclick = () => change({ [opts.data === 'fontSize' ? 'fontSize' : 'lineHeight']: 0 } as Partial<ExportStyleSel>);
+    q('[data-type-rows]').appendChild(row);
+    const entry = { row, paint };
+    numRows.push(entry);
+    return entry;
+  };
+  const widthRow = numRow('图片宽度', 480, 1920, 20, () => sel.pngWidth,
+    (n) => { sel.pngWidth = clampPngWidth(n); }, (n) => `${n}px`, { number: true, data: 'pngWidth' });
+  numRow('字号', 13, 20, 0.5, () => sel.fontSize,
+    (n) => { sel.fontSize = clampExportFontSize(n); }, (n) => (n ? `${n}px` : '自动'), { auto: true, data: 'fontSize' });
+  numRow('行高', 1.4, 2, 0.05, () => sel.lineHeight,
+    (n) => { sel.lineHeight = clampExportLineHeight(n); }, (n) => (n ? n.toFixed(2) : '自动'), { auto: true, data: 'lineHeight' });
+  const marginRow = numRow('页边距', 8, 28, 1, () => sel.pdfMargin,
+    (n) => { sel.pdfMargin = Math.min(28, Math.max(8, Math.round(n) || 14)); }, (n) => `${n}mm`, { data: 'pdfMargin' });
+  const segRow = <K extends 'tone' | 'density' | 'mdStyle' | 'pdfPaper'>(
     host: HTMLElement, label: string, key: K, items: [ExportStyleSel[K], string][],
   ): void => {
     const row = el('<div class="mcb-export-row"><span></span><div class="mcb-export-seg" role="group"></div></div>');
@@ -137,15 +210,27 @@ export function createStylePicker(cfg: MuseConfig, onChange: (sel: ExportStyleSe
     host.appendChild(row);
   };
   segRow(q('[data-segs]'), '明暗', 'tone', [['auto', '跟随'], ['light', '浅色'], ['dark', '深色']]);
-  segRow(q('[data-segs]'), '字体', 'font', [['auto', '自动'], ['sans', '无衬线'], ['serif', '衬线'], ['mono', '等宽']]);
   segRow(q('[data-segs]'), '密度', 'density', [['compact', '紧凑'], ['normal', '标准'], ['relaxed', '宽松']]);
+  const paperHost = el('<div data-paper-row></div>');
+  q('[data-type-rows]').insertBefore(paperHost, marginRow.row);
+  segRow(paperHost, '纸张', 'pdfPaper', [['a4', 'A4'], ['letter', 'Letter']]);
   segRow(q('[data-md-segs]'), '文本结构', 'mdStyle', [['standard', '标准归档'], ['note', '笔记'], ['compact', '紧凑对话']]);
   const rememberBox = q<HTMLInputElement>('[data-opt="remember"]');
   rememberBox.onchange = () => change({ remember: rememberBox.checked });
   const opts = (layout: ExportLayoutId = sel.layout): ExportStyleOptions => ({
     layout, palette: sel.palette, paletteId: sel.paletteId, tone: sel.tone,
-    font: sel.font, density: sel.density, dark: pageDark(), customPalettes: custom,
+    font: sel.font, density: sel.density, fontSize: sel.fontSize, lineHeight: sel.lineHeight,
+    dark: pageDark(), customPalettes: custom,
   });
+  function paintThumbs(): void {
+    const fs = (sel.fontSize || 15) / 15;
+    const lh = (sel.lineHeight || { compact: 1.45, normal: 1.6, relaxed: 1.78 }[sel.density]) / 1.6;
+    for (const btn of thumbBtns) {
+      btn.style.setProperty('--tfs', String(fs));
+      btn.style.setProperty('--tlh', String(lh));
+      btn.style.setProperty('--tfont', resolveExportStyle(cfg, opts()).fonts.body);
+    }
+  }
   function paint(): void {
     for (const [i, id] of EXPORT_LAYOUT_IDS.entries()) {
       const btn = thumbBtns[i], on = id === sel.layout;
@@ -156,6 +241,9 @@ export function createStylePicker(cfg: MuseConfig, onChange: (sel: ExportStyleSe
       btn.tabIndex = on ? 0 : -1;
     }
     paletteSelect.value = paletteValue(sel.palette, sel.paletteId);
+    fontSelect.value = sel.font;
+    for (const r of numRows) r.paint();
+    paintThumbs();
     rememberBox.checked = sel.remember;
     for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-seg]')) {
       const on = sel[btn.dataset.seg as 'tone'] === btn.dataset.value;
@@ -174,6 +262,9 @@ export function createStylePicker(cfg: MuseConfig, onChange: (sel: ExportStyleSe
     sync(format) {
       root.hidden = format === 'json'; // JSON 隐藏全部样式配置（§8.4）
       q('[data-visual]').hidden = format !== 'png' && format !== 'pdf';
+      widthRow.row.hidden = format !== 'png';
+      marginRow.row.hidden = format !== 'pdf';
+      q('[data-paper-row]').hidden = format !== 'pdf';
       q('[data-md-segs]').hidden = format !== 'markdown';
       const notes: string[] = [];
       if (format === 'png' || format === 'pdf') {

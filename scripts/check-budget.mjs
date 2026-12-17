@@ -69,7 +69,7 @@ console.log(JSON.stringify({ bytes, gzip, lines, tooLong }));
 // 208 kB / 14,400 lines. Batch 2 (bubble/document/poster/terminal + PDF/Markdown styles,
 // text wrap split into export/text.ts first) measured 694.1 kB / gzip 193.2 kB / 13,585 lines;
 // caps rise to measured +~3% per R16. Batch 3 re-measures; end state reclaims slack.
-if (bytes > 714000 || gzip > 199000 || lines > 14000 || tooLong.length) {
+if (bytes > 722000 || gzip > 202000 || lines > 14100 || tooLong.length) {
   console.error('Release blocked: userscript or source exceeds the §2.4 budget.');
   process.exitCode = 1;
 }

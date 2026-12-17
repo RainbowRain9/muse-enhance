@@ -4,9 +4,9 @@
 // 不开放任意 CSS/模板脚本；纯函数不读存储，自定义配色由调用方在任务创建时传入，
 // 整个导出任务用同一份快照，中途切换聊天主题不影响已生成分片（I17/I18）。
 import { isPhycatColor, resolveCustomPhycatPalette } from '../../config/phycat-palettes';
-import { CALLOUT_META, getBgPreset, getPhycatTheme, PHYCAT_THEMES } from '../../config/presets';
+import { CALLOUT_META, FONT_PRESETS, getBgPreset, getPhycatTheme, PHYCAT_THEMES } from '../../config/presets';
 import { clamp, mixRgb, parseRgb, rgbaStr, srgbRelativeLuminance, wcagContrast, type RgbTuple } from '../../core/utils';
-import { computeReadableFg, fitContrast, readableSurface } from '../../runtime/tokens';
+import { computeReadableFg, fitContrast, readableSurface, resolveBodyFont, resolveMonoFont } from '../../runtime/tokens';
 import type {
   CustomPhycatPalette, ExportDensity, ExportFontPref, ExportLayoutId, ExportPaletteSource,
   ExportTonePref, MuseConfig, PhycatFullPalette,
@@ -36,6 +36,21 @@ export const EXPORT_LAYOUT_IDS = Object.keys(EXPORT_TEMPLATES) as ExportLayoutId
 export const FONT_SANS = '-apple-system,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif';
 export const FONT_SERIF = '"Source Han Serif SC","Noto Serif SC","Songti SC","SimSun",serif';
 export const FONT_MONO = 'ui-monospace,"SF Mono",Consolas,"Noto Sans Mono CJK SC",monospace';
+/** 导出字体选项（UI 共用）：只取现有字体体系的族名栈，不加载任意外部字体 URL；
+ * 具名 WebFont 仅当页面已加载/系统已装时生效，否则按栈回退（Canvas 实测度量）。 */
+export const EXPORT_FONT_OPTIONS: [ExportFontPref, string][] = [
+  ['auto', '自动（随风格）'], ['chat', '跟随聊天字体'], ['sans', '系统无衬线'], ['serif', '衬线'],
+  ['noto-serif', '思源宋体'], ['noto-sans', '思源黑体'], ['wenkai', '霞鹜文楷'],
+  ['harmony', 'HarmonyOS Sans'], ['misans', 'MiSans'], ['sarasa', '更纱黑体'], ['mono', '等宽'],
+];
+const PRESET_FONT: Record<string, string> = {
+  'noto-serif': 'noto-serif', 'noto-sans': 'noto-sans', wenkai: 'lxgw-wenkai',
+  harmony: 'harmony', misans: 'misans', sarasa: 'sarasa',
+};
+/** 字号/行高/宽度钳制吸附（与唯一清洗器同口径，解析器对直传 opts 再守一遍 I18）。 */
+export const clampExportFontSize = (n: number): number => (!Number.isFinite(n) || n <= 0 ? 0 : clamp(Math.round(n * 2) / 2, 13, 20));
+export const clampExportLineHeight = (n: number): number => (!Number.isFinite(n) || n <= 0 ? 0 : clamp(Math.round(n * 20) / 20, 1.4, 2));
+export const clampPngWidth = (n: number): number => (!Number.isFinite(n) ? 1080 : clamp(Math.round(n / 20) * 20, 480, 1920));
 
 /** 语义颜色 Token：bg/fg/muted/accent/secondary/bold/italic/userBg/codeBg/codeFg/border/
  * calloutBg/tableBg/tableBorder/primary/gradStart/gradMid/gradEnd/h1..h6/h2Color/hl/hl-<color>，
@@ -46,6 +61,8 @@ export interface ResolvedExportStyle {
   layout: ExportLayoutId; requestedLayout: ExportLayoutId;
   palette: ExportPaletteSource; paletteLabel: string;
   tone: ExportTone; font: ExportFontPref; density: ExportDensity;
+  /** 自定义字号/行高（0 = 自动）；metrics.bodyPx/line 已反映，PDF 据此换算 pt。 */
+  fontSize: number; lineHeight: number;
   colors: ExportColors;
   fonts: { body: string; mono: string };
   metrics: { line: number; blockGap: number; msgGap: number; padRatio: number; bodyPx: number };
@@ -63,6 +80,7 @@ export interface ExportStyleOptions {
   /** 本次导出覆盖（选择器未保存的选择），缺省取 cfg 中的持久化偏好。 */
   layout?: ExportLayoutId; palette?: ExportPaletteSource; paletteId?: string;
   tone?: ExportTonePref; font?: ExportFontPref; density?: ExportDensity;
+  fontSize?: number; lineHeight?: number;
 }
 
 // 阅读长图固定色板（v0.23 原值，默认输出等价的锚点；勿改数值）。
@@ -341,15 +359,22 @@ export function resolveExportStyle(cfg: Partial<MuseConfig>, opts: ExportStyleOp
   const phyDecor = layout === 'phycat' || ((layout === 'bubble' || layout === 'poster')
     && (palette === 'phycat' || palette === 'custom' || !!cfg.phycat));
   const d = DENSITY[density] ?? DENSITY.normal;
-  const bodyFont = font === 'serif' || (font === 'auto' && layout === 'document') ? FONT_SERIF
-    : font === 'mono' || (font === 'auto' && layout === 'terminal') ? FONT_MONO : FONT_SANS;
+  const fontSize = clampExportFontSize(opts.fontSize ?? cfg.exportFontSize ?? 0);
+  const lineHeight = clampExportLineHeight(opts.lineHeight ?? cfg.exportLineHeight ?? 0);
+  const presetFamily = PRESET_FONT[font] ? FONT_PRESETS.find((p) => p.id === PRESET_FONT[font])?.family : '';
+  const bodyFont = font === 'chat' ? resolveBodyFont(cfg as MuseConfig) || FONT_SANS
+    : presetFamily || (font === 'serif' || (font === 'auto' && layout === 'document') ? FONT_SERIF
+    : font === 'mono' || (font === 'auto' && layout === 'terminal') ? FONT_MONO : FONT_SANS);
+  const monoFont = font === 'chat' ? resolveMonoFont(cfg as MuseConfig) || FONT_MONO : FONT_MONO;
   return Object.freeze({
-    layout, requestedLayout, palette, paletteLabel, tone, font, density,
+    layout, requestedLayout, palette, paletteLabel, tone, font, density, fontSize, lineHeight,
     colors: Object.freeze(colors),
-    fonts: Object.freeze({ body: bodyFont, mono: FONT_MONO }),
+    fonts: Object.freeze({ body: bodyFont, mono: monoFont }),
     metrics: Object.freeze({
-      line: d.line, blockGap: 0.55 * d.gap, msgGap: 1.1 * d.gap,
-      padRatio: EXPORT_TEMPLATES[layout].padRatio, bodyPx: EXPORT_TEMPLATES[layout].bodyPx,
+      // 自定义行高覆盖密度行高（间距仍随密度）；字号以 1080 宽为基准（15px = 模板 30px）。
+      line: lineHeight || d.line, blockGap: 0.55 * d.gap, msgGap: 1.1 * d.gap,
+      padRatio: EXPORT_TEMPLATES[layout].padRatio,
+      bodyPx: fontSize ? fontSize * 2 : EXPORT_TEMPLATES[layout].bodyPx,
     }),
     decor: Object.freeze({
       heading: phyDecor ? 'phycat' as const : 'reader' as const,

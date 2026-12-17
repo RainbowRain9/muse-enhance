@@ -2,7 +2,7 @@
 // 快照块模型 → 绘制指令行 → 安全分片。纯函数：文本测量由调用方注入（Canvas measureText），
 // 不读 DOM、不截图宿主页面；正文只进绘制指令，不落盘。超分片上限抛 PngLimitError，绝不静默截断。
 import type { ConversationSnapshot, ExportBlock, ExportInline } from '../../types/export';
-import { FONT_MONO, FONT_SANS, resolveExportStyle, type ExportTone, type ResolvedExportStyle } from './appearance';
+import { clampPngWidth, FONT_MONO, FONT_SANS, resolveExportStyle, type ExportTone, type ResolvedExportStyle } from './appearance';
 import { exportScopeNote, ROLE_LABEL } from './markdown';
 import { familyOf, plainRuns, wrapRuns, type Measure, type PngRun, type RawRun, type RunStyle } from './text';
 
@@ -324,7 +324,7 @@ function naturalWidth(ctx: Ctx, blocks: ExportBlock[]): number {
  * 按消息合并，跨片续段直角、真首尾圆角，不逐行胶囊化。 */
 export function planPng(snap: ConversationSnapshot, opts: PngLayoutOptions): PngPlan {
   const style = opts.style ?? resolveExportStyle({}, { tone: opts.theme }), layout = style.layout;
-  const width = opts.width, s = width / 1080, body = style.metrics.bodyPx * s, pad = Math.round(width * style.metrics.padRatio);
+  const width = clampPngWidth(opts.width), s = width / 1080, body = style.metrics.bodyPx * s, pad = Math.round(width * style.metrics.padRatio);
   const cap = opts.maxShardHeight ?? shardHeightCap(width, opts.conservative), maxShards = opts.maxShards ?? (opts.conservative ? 10 : 20);
   const topPad = 56 * s, footerH = 64 * s, usable = cap - topPad - footerH;
   if (usable < body * 4) throw new PngLimitError('图片尺寸上限过小，无法排版，请改用更窄宽度。');

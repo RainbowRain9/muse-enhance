@@ -400,10 +400,10 @@ describe('导出窗口 PDF 与勾选互通', () => {
     expect(q('[data-pdf-note]').hidden).toBe(false);
     expect(q('[data-pdf-note]').textContent).toContain('另存为 PDF');
     expect(q('[data-visual]').hidden).toBe(false);
-    expect(q('[data-width-row]').hidden).toBe(true);
+    expect(q('[data-num="pngWidth"]').hidden).toBe(true);
     expect(q('[data-act="export"]').textContent).toContain('打印 / 保存 PDF');
     q('[data-format="png"]').click();
-    expect(q('[data-width-row]').hidden).toBe(false);
+    expect(q('[data-num="pngWidth"]').hidden).toBe(false);
     expect(q('[data-pdf-note]').hidden).toBe(true);
   });
 

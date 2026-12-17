@@ -93,7 +93,9 @@ export type ExportLayoutId = 'reader' | 'phycat' | 'bubble' | 'document' | 'post
 /** 导出配色来源：模板推荐 / 跟随当前聊天主题 / 指定 Phycat 内置 / 指定自定义配色库条目。 */
 export type ExportPaletteSource = 'default' | 'current' | 'phycat' | 'custom';
 export type ExportTonePref = 'auto' | 'light' | 'dark';
-export type ExportFontPref = 'auto' | 'sans' | 'serif' | 'mono';
+export type ExportFontPref = 'auto' | 'chat' | 'sans' | 'serif' | 'noto-serif' | 'noto-sans' | 'wenkai' | 'harmony' | 'misans' | 'sarasa' | 'mono';
+/** PDF 纸张（打印窗口另存时生效）。 */
+export type ExportPdfPaper = 'a4' | 'letter';
 export type ExportDensity = 'compact' | 'normal' | 'relaxed';
 /** Markdown 文本组织方式（调研设计 §七），与视觉模板独立。 */
 export type ExportMdStyle = 'standard' | 'note' | 'compact';
@@ -112,6 +114,15 @@ export interface ExportConfig {
   exportPaletteId: string;
   exportTone: ExportTonePref;
   exportFont: ExportFontPref;
+  /** 导出字号（1080 宽基准 px，13–20）；0 = 自动（模板默认）。仅 PNG/PDF。 */
+  exportFontSize: number;
+  /** 导出行高（1.4–2.0）；0 = 自动（随密度）。仅 PNG/PDF。 */
+  exportLineHeight: number;
+  /** PNG 长图宽度 px（480–1920，吸附 20）。 */
+  exportPngWidth: number;
+  exportPdfPaper: ExportPdfPaper;
+  /** PDF 页边距 mm（8–28）。 */
+  exportPdfMargin: number;
   exportDensity: ExportDensity;
   exportMdStyle: ExportMdStyle;
   exportRememberStyle: boolean;

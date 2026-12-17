@@ -28,15 +28,15 @@ it('checks the built asset before either release path and blocks every budget in
       expect(status).toBe(expected);
       return JSON.parse(stdout);
     };
-    // Caps: 714 kB raw, 199 kB gzip, 14,000 source lines (v0.24 export styles batch 2,
-    // measured 694.1 kB / gzip 193.2 kB / 13,585 lines +~3%),
+    // Caps: 722 kB raw, 202 kB gzip, 14,100 source lines (v0.24 typography/width custom,
+    // measured 719.8 kB / gzip 200.1 kB / 14,017 lines, minimal raise),
     // 450 effective lines per file (500 for the two core files).
-    expect(measure('x'.repeat(714000), '\n'.repeat(14000), 0).lines).toBe(14000);
-    expect(measure('x'.repeat(714001), '', 1).bytes).toBe(714001);
+    expect(measure('x'.repeat(722000), '\n'.repeat(14100), 0).lines).toBe(14100);
+    expect(measure('x'.repeat(722001), '', 1).bytes).toBe(722001);
     // Incompressible payload: past the retired 106 kB gzip cap, still inside the current one.
     expect(measure(randomBytes(108000), '', 0).gzip).toBeGreaterThan(106000);
-    expect(measure(randomBytes(200000), '', 1).gzip).toBeGreaterThan(199000);
-    expect(measure('x', '\n'.repeat(14001), 1).lines).toBe(14001);
+    expect(measure(randomBytes(210000), '', 1).gzip).toBeGreaterThan(202000);
+    expect(measure('x', '\n'.repeat(14101), 1).lines).toBe(14101);
     expect(measure('x', 'x();\n'.repeat(451), 1).tooLong).toEqual(['feature.ts']);
   } finally {
     rmSync(dir, { recursive: true, force: true });
