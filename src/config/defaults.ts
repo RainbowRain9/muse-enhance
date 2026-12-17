@@ -51,6 +51,15 @@ export const EXPORT_DEFAULTS: ExportConfig = {
   exportFrontmatter: true,
   exportTimestamps: false,
   exportMessageActions: true,
+  // v0.24 多风格：默认阅读长图 + 模板推荐配色，升级后默认视觉不变（S3）。
+  exportLayout: 'reader',
+  exportPalette: 'default',
+  exportPaletteId: '',
+  exportTone: 'auto',
+  exportFont: 'auto',
+  exportDensity: 'normal',
+  exportMdStyle: 'standard',
+  exportRememberStyle: true,
 };
 export const MAX_CODE_FOLD_AFTER = 200;
 export const MAX_CUSTOM_CSS = 32768;
@@ -178,6 +187,12 @@ const ENUM_CONFIG_SETS: Partial<Record<keyof MuseConfig, ReadonlySet<string>>> =
   chatSuggestionStyle: choices('rail pill soft'),
   approvalMode: choices('off trusted all'),
   exportFormat: choices('markdown json png pdf'),
+  exportLayout: choices('reader phycat bubble document poster terminal'),
+  exportPalette: choices('default current phycat custom'),
+  exportTone: choices('auto light dark'),
+  exportFont: choices('auto sans serif mono'),
+  exportDensity: choices('compact normal relaxed'),
+  exportMdStyle: choices('standard note compact'),
 };
 
 // Slider step is a UI increment, not the precision of an imported value (e.g. lineHeight 1.78).
@@ -223,7 +238,7 @@ export function sanitizeConfigPatch<K extends keyof MuseConfig>(
     else if (typeof value === 'string') {
       if (key === 'customCss') { if (value.length > MAX_CUSTOM_CSS) diag(`customCss 超过 ${MAX_CUSTOM_CSS} 字符，已截断（原 ${value.length} 字符）`); patch[key] = value.slice(0, MAX_CUSTOM_CSS); continue; }
       if (value.length > 2048 || ((key === 'activeThemeId' || key === 'themeOriginId') && value.length > 64)) { diag(`${key} 字符串超长（${value.length} 字符），已丢弃该字段`); continue; }
-      if (key === 'phycatCustomId' && value && !THEME_ID_RE.test(value)) continue;
+      if ((key === 'phycatCustomId' || key === 'exportPaletteId') && value && !THEME_ID_RE.test(value)) continue;
       if (key === 'entryMode' && !VALID_ENTRY_MODES.has(value)) continue;
       if (ENUM_CONFIG_SETS[key]?.has(value) === false) continue;
       patch[key] = key === 'entryMode' ? normalizeEntryMode(value) : COLOR_CONFIG_KEYS.has(key) ? normalizeHex(value, String(fallback)) : value;

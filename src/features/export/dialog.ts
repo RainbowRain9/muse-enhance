@@ -2,7 +2,9 @@
 // 图片链接每次单独确认（默认关、不持久化）；有降级警告时先展开摘要确认再下载。
 import { mountStyle } from '../../core/dom';
 import { exportCss } from '../../styles';
-import type { ExportConfig } from '../../types/config';
+import { loadCustomPhycatPalettes } from '../../config/phycat-palettes';
+import type { MuseConfig } from '../../types/config';
+import { resolveExportStyle } from './appearance';
 import type { ExportWarning, ExportWarningCode } from '../../types/export';
 import { el, trapTab } from '../../ui/controls';
 import { renderJson } from './json';
@@ -62,7 +64,7 @@ export function showCopyFallback(text: string): void {
   area.select();
 }
 
-export function openExportDialog(cfg: ExportConfig, preselected?: ReadonlySet<string>): HTMLElement | null {
+export function openExportDialog(cfg: MuseConfig, preselected?: ReadonlySet<string>): HTMLElement | null {
   if (current?.root.isConnected) { current.root.querySelector<HTMLElement>('.mcb-export-card')?.focus({ preventScroll: true }); return current.root; }
   const mount = host();
   if (!mount) return null;
@@ -71,11 +73,13 @@ export function openExportDialog(cfg: ExportConfig, preselected?: ReadonlySet<st
   const session = new ExportSession();
   let scope: 'loaded' | 'selected' = preselected?.size ? 'selected' : 'loaded';
   let pickAnchor: number | null = null;
-  let format: ExportConfig['exportFormat'] = cfg.exportFormat;
+  let format: MuseConfig['exportFormat'] = cfg.exportFormat;
   let keepImages = false; // 每次单独确认：默认关、不持久化（§13.3）
   let reviewed = false;
-  // PNG（§10）：主题默认跟随当前明暗、宽度默认 1080，仅本次窗口内选择，不持久化。
-  let pngTheme: PngTheme = document.documentElement.classList.contains('mcb-dark') ? 'dark' : 'light';
+  // PNG（§10）：明暗默认跟随样式偏好/当前明暗、宽度默认 1080，仅本次窗口内选择；
+  // 模板/配色/字体/密度取持久化样式偏好（选择器 UI 在 v0.24 批次 3），生成时冻结快照。
+  let pngTheme: PngTheme = cfg.exportTone === 'light' || cfg.exportTone === 'dark' ? cfg.exportTone
+    : document.documentElement.classList.contains('mcb-dark') ? 'dark' : 'light';
   let pngWidth = 1080;
   let generating = false;
   let backfilling = false;
@@ -259,8 +263,9 @@ export function openExportDialog(cfg: ExportConfig, preselected?: ReadonlySet<st
     try {
       const { bitmaps, aspects } = harvestImages(chosen(), snapshot);
       const conservative = window.innerWidth < 720 || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
+      const style = resolveExportStyle(cfg, { tone: pngTheme, dark: pngTheme === 'dark', customPalettes: loadCustomPhycatPalettes() });
       const { blobs, error } = await generatePng(snapshot,
-        { width: pngWidth, theme: pngTheme, timestamps: opt('timestamps').checked, conservative, bitmaps, aspects },
+        { width: pngWidth, theme: pngTheme, style, timestamps: opt('timestamps').checked, conservative, bitmaps, aspects },
         genAbort.signal);
       if (!session.checkRoute()) return;
       if (!blobs.length) { session.limit = error ?? '长图生成失败，请改用更窄宽度或减少选择范围。'; invalidate(); return; }

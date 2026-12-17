@@ -62,7 +62,12 @@ console.log(JSON.stringify({ bytes, gzip, lines, tooLong }));
 // v0.23 export batch 2 (PDF print document + in-place selection with range/long-press):
 // measured 642.7 kB / gzip 179.6 kB / 12,627 lines after dedupe (ROLE_LABEL and the message
 // selector unified across export modules), caps -> measured +~3% per R16.
-if (bytes > 662000 || gzip > 185000 || lines > 13000 || tooLong.length) {
+// v0.24 export styles batch 1 (unified appearance resolver + Reader equivalence + Phycat
+// note style on the PNG canvas): measured 673.0 kB / gzip 187.9 kB / 13,270 lines after
+// dedupe (old PNG palette/callout/highlight tables folded into the resolver); caps rise to
+// measured +~3% per R16, within the approved v0.24 end-state candidate 741 kB / gzip
+// 208 kB / 14,400 lines. Batches 2-3 re-measure; end state reclaims slack.
+if (bytes > 694000 || gzip > 194000 || lines > 13700 || tooLong.length) {
   console.error('Release blocked: userscript or source exceeds the §2.4 budget.');
   process.exitCode = 1;
 }

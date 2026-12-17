@@ -88,12 +88,33 @@ export interface ApprovalConfig {
   approvalBackground: boolean;
 }
 
-/** 对话导出偏好（EXPORT_DESIGN §13）；图片外链等隐私选项不持久化，每次导出单独确认。 */
+/** 导出排版模板（v0.24 多风格，调研设计 §五/§六）：与配色、明暗、字体、密度解耦组合。 */
+export type ExportLayoutId = 'reader' | 'phycat' | 'bubble' | 'document' | 'poster' | 'terminal';
+/** 导出配色来源：模板推荐 / 跟随当前聊天主题 / 指定 Phycat 内置 / 指定自定义配色库条目。 */
+export type ExportPaletteSource = 'default' | 'current' | 'phycat' | 'custom';
+export type ExportTonePref = 'auto' | 'light' | 'dark';
+export type ExportFontPref = 'auto' | 'sans' | 'serif' | 'mono';
+export type ExportDensity = 'compact' | 'normal' | 'relaxed';
+/** Markdown 文本组织方式（调研设计 §七），与视觉模板独立。 */
+export type ExportMdStyle = 'standard' | 'note' | 'compact';
+
+/** 对话导出偏好（EXPORT_DESIGN §13）；图片外链等隐私选项不持久化，每次导出单独确认。
+ * 样式字段是非敏感偏好（模板/配色来源/明暗/字体/密度），可记忆且可关闭记忆
+ * （exportRememberStyle，S8）；不含正文、选中消息或授权。 */
 export interface ExportConfig {
   exportFormat: 'markdown' | 'json' | 'png' | 'pdf';
   exportFrontmatter: boolean;
   exportTimestamps: boolean;
   exportMessageActions: boolean;
+  exportLayout: ExportLayoutId;
+  exportPalette: ExportPaletteSource;
+  /** exportPalette 为 phycat/custom 时的配色 ID；其余来源忽略。失效时解析器回退。 */
+  exportPaletteId: string;
+  exportTone: ExportTonePref;
+  exportFont: ExportFontPref;
+  exportDensity: ExportDensity;
+  exportMdStyle: ExportMdStyle;
+  exportRememberStyle: boolean;
 }
 
 export interface MuseConfig extends CodeBlockConfig, TimelineConfig, PanelConfig, MdPreviewConfig, ApprovalConfig, ExportConfig {

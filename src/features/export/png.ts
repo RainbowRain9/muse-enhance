@@ -2,30 +2,23 @@
 // toBlob 编码后立即释放；图片只用页面已加载且探测可读的位图，不为导出请求外链，
 // 跨域污染/超大/SVG 一律占位。取消经 AbortSignal 在分片间生效，无残留 Canvas/Blob。
 import type { ConversationSnapshot, MessageRef } from '../../types/export';
-import { fontOf, planPng, PngLimitError, type PngLayoutOptions, type PngPlan, type PngShard, type PngTheme } from './layout';
+import { resolveExportStyle, type ExportColors, type ResolvedExportStyle } from './appearance';
+import { fontOf, planPng, PngLimitError, type PngLayoutOptions, type PngOp, type PngPlan, type PngShard, type PngTheme } from './layout';
 
 export { PngLimitError };
-const CALLOUT: Record<string, string> = {
-  note: '#4d7dd1', abstract: '#2a9d8f', info: '#3a86c8', todo: '#4d7dd1', tip: '#2a9d8f',
-  success: '#2e9e5b', question: '#b8860b', warning: '#d97b06', failure: '#d64545',
-  danger: '#d64545', bug: '#d64545', example: '#7c5cd6', quote: '#8a8f98',
+/** 阅读长图色板（统一样式解析器的默认解析结果，与 v0.23 原值一致）。 */
+export const PNG_PALETTES: Record<PngTheme, ExportColors> = {
+  light: resolveExportStyle({}, { tone: 'light' }).colors,
+  dark: resolveExportStyle({}, { tone: 'dark' }).colors,
 };
-const HL: Record<string, string> = {
-  red: '#f6c9c9', orange: '#f8dcbc', yellow: '#f7ecc0', green: '#cdeccb', blue: '#c9def8', purple: '#e2d4f8',
-};
-export const PNG_PALETTES: Record<PngTheme, Record<string, string>> = {
-  light: {
-    bg: '#f7f5f0', fg: '#1f2328', muted: '#565f6e', accent: '#2f4fd0', userBg: '#e7ebfb',
-    codeBg: '#ece9e1', codeFg: '#24292f', border: '#c6c0b2', calloutBg: '#edf1f7',
-  },
-  dark: {
-    bg: '#1c1e24', fg: '#e8eaed', muted: '#aeb6c2', accent: '#9db9ff', userBg: '#2b3350',
-    codeBg: '#131519', codeFg: '#e6e8eb', border: '#454c5a', calloutBg: '#232833',
-  },
-};
-const toneOf = (theme: PngTheme, tone: string): string =>
-  tone.startsWith('callout:') ? CALLOUT[tone.slice(8)] ?? PNG_PALETTES[theme].accent
-    : PNG_PALETTES[theme][tone] ?? PNG_PALETTES[theme].fg;
+const toneOf = (style: ResolvedExportStyle, tone: string): string => style.colors[tone] ?? style.colors.fg;
+function fillOf(g: CanvasRenderingContext2D, style: ResolvedExportStyle, op: Extract<PngOp, { k: 'rect' | 'line' }>): string | CanvasGradient {
+  if (!op.grad?.length || typeof g.createLinearGradient !== 'function') return toneOf(style, op.tone);
+  const grad = g.createLinearGradient(op.x, 0, op.x + op.w, 0);
+  const stops = op.grad;
+  stops.forEach((tone, i) => { grad.addColorStop(stops.length === 1 ? 0 : i / (stops.length - 1), toneOf(style, tone)); });
+  return grad;
+}
 
 export interface HarvestedImages { bitmaps: Map<number, HTMLImageElement>; aspects: Map<number, number> }
 /**
@@ -80,15 +73,20 @@ function drawShard(plan: PngPlan, shard: PngShard, bitmaps: ReadonlyMap<number, 
   const g = canvas.getContext('2d');
   if (!g) return null;
   g.scale(scale, scale);
-  g.fillStyle = PNG_PALETTES[plan.theme].bg;
+  const style = plan.style;
+  g.fillStyle = style.colors.bg;
   g.fillRect(0, 0, plan.width, shard.height);
   g.textBaseline = 'alphabetic';
   for (const op of shard.ops) {
     if (op.k === 'rect') {
-      if (op.stroke) { g.strokeStyle = toneOf(plan.theme, op.tone); g.lineWidth = 1.5; g.strokeRect(op.x, op.y, op.w, op.h); }
-      else { g.fillStyle = toneOf(plan.theme, op.tone); g.fillRect(op.x, op.y, op.w, op.h); }
+      if (op.stroke) { g.strokeStyle = toneOf(style, op.tone); g.lineWidth = 1.5; g.strokeRect(op.x, op.y, op.w, op.h); }
+      else {
+        g.fillStyle = fillOf(g, style, op);
+        if (op.r && typeof g.roundRect === 'function') { g.beginPath(); g.roundRect(op.x, op.y, op.w, op.h, Math.min(op.r, op.h / 2)); g.fill(); }
+        else g.fillRect(op.x, op.y, op.w, op.h);
+      }
     } else if (op.k === 'line') {
-      g.strokeStyle = toneOf(plan.theme, op.tone); g.lineWidth = 1.5;
+      g.strokeStyle = fillOf(g, style, op); g.lineWidth = op.lw ?? 1.5; g.lineCap = 'round';
       g.beginPath(); g.moveTo(op.x, op.y); g.lineTo(op.x + op.w, op.y); g.stroke();
     } else if (op.k === 'image') {
       const img = bitmaps.get(op.ord);
@@ -96,12 +94,17 @@ function drawShard(plan: PngPlan, shard: PngShard, bitmaps: ReadonlyMap<number, 
     } else {
       let x = op.x;
       for (const run of op.runs) {
-        if (run.hl !== undefined || run.mono) {
-          g.fillStyle = run.hl ? HL[run.hl] ?? HL.yellow : toneOf(plan.theme, 'codeBg');
+        // hl=null 为默认高亮（须绘制），undefined 为未高亮；高亮优先于行内代码底色。
+        if (run.hl !== undefined) {
+          g.fillStyle = toneOf(style, run.hl ? `hl-${run.hl}` : 'hl');
+          if (style.decor.highlight === 'marker') g.fillRect(x - 2, op.y - op.size * 0.6, run.w + 4, op.size * 0.8);
+          else g.fillRect(x - 2, op.y - op.size * 0.92, run.w + 4, op.size * 1.28);
+        } else if (run.mono) {
+          g.fillStyle = toneOf(style, 'codeBg');
           g.fillRect(x - 2, op.y - op.size * 0.92, run.w + 4, op.size * 1.28);
         }
-        g.font = fontOf(op.size, run);
-        g.fillStyle = toneOf(plan.theme, run.link ? 'accent' : op.tone);
+        g.font = fontOf(op.size, run, run.mono ? style.fonts.mono : style.fonts.body);
+        g.fillStyle = toneOf(style, run.link ? 'accent' : run.tone ?? op.tone);
         g.fillText(run.text, x, op.y);
         if (run.strike) {
           g.strokeStyle = g.fillStyle; g.lineWidth = Math.max(1, op.size / 18);
@@ -130,8 +133,8 @@ export async function generatePng(
   const probe = document.createElement('canvas');
   const pg = probe.getContext('2d');
   if (!pg) throw new PngLimitError('当前浏览器无法创建 Canvas，无法生成长图，请改用 Markdown。');
-  const measure = (text: string, size: number, bold: boolean, italic: boolean, mono: boolean): number => {
-    pg.font = fontOf(size, { bold, italic, mono });
+  const measure = (text: string, size: number, bold: boolean, italic: boolean, mono: boolean, family?: string): number => {
+    pg.font = fontOf(size, { bold, italic, mono }, family);
     return pg.measureText(text).width;
   };
   const plan = planPng(snap, { ...opts, measure, imageAspects: opts.aspects });

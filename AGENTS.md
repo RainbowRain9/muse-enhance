@@ -25,7 +25,7 @@
 - `docs/ROADMAP.md`：同类 AI 聊天美化产品调研与分阶段开发路线图。
 - `docs/USER_GUIDE.md`：面向用户的分步使用教程（README 操作说明与截图位的展开）。
 - `docs/README.md`：文档索引与归档规则——长期文档在顶层，`design/` 设计稿、`plans/` 进行中的计划、`archive/` 已完成。
-- `docs/design/`：设计稿——`EXTENSION_DESIGN.md`（Chrome 扩展阶段五 EXT0–EXT8 定稿与商店上架物料结论）、`APPROVAL_DESIGN.md`（阶段六自动审批，参考 homieyangg/muse-auto-approve，MIT；涉及审批卡识别、自动点击或 `src/features/auto-approve/` 的改动前必读 §7–§8）、`EXPORT_DESIGN.md`（对话导出，v0.22 文本双格式与 v0.23 批次 1 PNG 长图、批次 2 PDF 打印/原位勾选、批次 3 历史补采条件交付已实现（未发版）；涉及 `src/features/export/` 的改动前必读 §15–§17）。
+- `docs/design/`：设计稿——`EXTENSION_DESIGN.md`（Chrome 扩展阶段五 EXT0–EXT8 定稿与商店上架物料结论）、`APPROVAL_DESIGN.md`（阶段六自动审批，参考 homieyangg/muse-auto-approve，MIT；涉及审批卡识别、自动点击或 `src/features/auto-approve/` 的改动前必读 §7–§8）、`EXPORT_DESIGN.md`（对话导出，v0.22 文本双格式、v0.23 PNG 长图/PDF 打印/原位勾选/历史补采与 v0.24 批次 1 统一样式解析器/Reader 等价/Phycat 笔记风格已实现（未发版）；涉及 `src/features/export/` 的改动前必读 §15–§17 与文首实现记录）。
 - `docs/plans/`：进行中的计划——`todo.md`（滚动跟踪，只留在进行中的阶段与暂缓项）、`PLAN-AUTO-APPROVE.md`（阶段六实施计划 AA1–AA8；AA1–AA7 已实现，真机验收与收尾进行中）。
 - `docs/archive/`：已完成——`EXTENSION_TODO.md`（阶段五 EXT0–EXT8）、`HARDENING_TODO.md`（v0.20 硬化四批）、`PLAN-v021-100x.md` / `INVARIANTS-v021.md`（v0.21 计划，代号；内容已随 v0.20.1–v0.20.4 发版；Bug→属性测试映射与不变量清单）。
 - `.agents/skills/`：本项目已安装的专业开发与设计 Skill：
@@ -51,7 +51,7 @@ pnpm check:budget  # 产物 / gzip / 源码行数预算（verify 之外单独跑
 
 ## 编码约定
 
-> 完整架构边界、体积/性能红线、16 条核心不变量与“一 Bug 一属性测试”门禁见 `docs/ENGINEERING_SPEC.md`。
+> 完整架构边界、体积/性能红线、18 条核心不变量与“一 Bug 一属性测试”门禁见 `docs/ENGINEERING_SPEC.md`。
 
 1. 保持 `@name`、`@namespace`（`https://github.com/RainbowRain9/muse-enhance`）与 `@run-at document-start` 稳定，避免油猴将更新识别为新脚本或退化首屏加载速度。
 2. 任何 DOM 注入（Callout、高亮、按钮栏等）必须遵循 React/Next.js Hydration 安全原则：不在 `document.body` 头部强行 `prepend`、避免破坏 React 管理的文本节点结构、保证可逆且在 `MutationObserver` 中过滤脚本自生节点。

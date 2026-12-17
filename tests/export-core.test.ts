@@ -446,6 +446,14 @@ describe('policy：URL、文件名、配置', () => {
       exportFrontmatter: true,
       exportTimestamps: false,
       exportMessageActions: true,
+      exportLayout: 'reader',
+      exportPalette: 'default',
+      exportPaletteId: '',
+      exportTone: 'auto',
+      exportFont: 'auto',
+      exportDensity: 'normal',
+      exportMdStyle: 'standard',
+      exportRememberStyle: true,
     });
     expect(DEFAULTS.exportFormat).toBe('markdown');
     const once = sanitizeConfigPatch(
@@ -460,6 +468,41 @@ describe('policy：URL、文件名、配置', () => {
     expect(sanitizeConfigPatch({ exportFormat: 'pdf' }, ALL_CONFIG_KEYS).patch.exportFormat).toBe('pdf');
     expect(sanitizeConfigPatch({ exportFormat: 'docx' }, ALL_CONFIG_KEYS).patch.exportFormat).toBeUndefined();
     expect(sanitizeConfigPatch(once, ALL_CONFIG_KEYS).patch).toEqual(once);
+    // v0.24 样式字段：枚举白名单 + 配色 ID 形状校验，非法值丢弃不抛错、清洗幂等。
+    const style = sanitizeConfigPatch(
+      {
+        exportLayout: 'phycat',
+        exportPalette: 'custom',
+        exportPaletteId: 'my-palette_1',
+        exportTone: 'dark',
+        exportFont: 'serif',
+        exportDensity: 'compact',
+        exportMdStyle: 'note',
+        exportRememberStyle: false,
+      },
+      ALL_CONFIG_KEYS,
+    ).patch;
+    expect(style).toMatchObject({
+      exportLayout: 'phycat',
+      exportPaletteId: 'my-palette_1',
+      exportRememberStyle: false,
+    });
+    expect(sanitizeConfigPatch(style, ALL_CONFIG_KEYS).patch).toEqual(style);
+    const bad = sanitizeConfigPatch(
+      {
+        exportLayout: 'fancy',
+        exportPalette: 'rainbow',
+        exportPaletteId: 'a/b c',
+        exportTone: 'sepia',
+        exportDensity: 3,
+      },
+      ALL_CONFIG_KEYS,
+    ).patch;
+    expect(bad.exportLayout).toBeUndefined();
+    expect(bad.exportPalette).toBeUndefined();
+    expect(bad.exportPaletteId).toBeUndefined();
+    expect(bad.exportTone).toBeUndefined();
+    expect(bad.exportDensity).toBeUndefined();
     for (const key of Object.keys(EXPORT_DEFAULTS)) {
       expect(THEME_KEYS as readonly string[]).not.toContain(key);
       expect(SHARE_KEYS as readonly string[]).not.toContain(key);
