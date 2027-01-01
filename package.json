@@ -37,12 +37,12 @@
     "check:ext": "node scripts/check-ext.mjs"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.11",
+    "@biomejs/biome": "^2.6.12",
     "@types/tampermonkey": "^5.5.0",
     "happy-dom": "^21.0.4",
-    "typescript": "^7.0.2",
-    "vite": "^8.4.2",
-    "vite-plugin-monkey": "^8.1.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vite-plugin-monkey": "^9.0.1",
     "vitest": "^5.1.2"
   }
 }
